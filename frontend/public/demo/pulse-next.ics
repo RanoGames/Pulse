@@ -1,0 +1,29 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Pulse Student//Career Assistant//RU
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+SUMMARY:Онлайн-консультации по AI-хакатону С
+ бера и Сколтеха
+DTSTART;VALUE=DATE:20261215
+DTEND;VALUE=DATE:20261226
+DTSTAMP:20261213T043315Z
+UID:ml-consult-3@pulse.student
+DESCRIPTION:15–25 декабря. Период консультаций 
+ для участников хакатона по переносу ML-мо
+ делей. Точное время уточни у организатор
+ а.\nhttps://student.sber.ru/events/ai-ml-modeli\n\nОсталось 2 и
+ з 3 · Аналитик данных\n1. [x] Использование 
+ функции DATETRUNC() в SQL\nhttp://127.0.0.1:8784/api/v1/catalog/de
+ v-156\n2. [ ] Tableau для "чайников"\nhttp://127.0.0.1:8784/api
+ /v1/catalog/dev-223\n3. [ ] Python venv\nhttp://127.0.0.1:8784/api/v1/cata
+ log/dev-205
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://student.sber.ru/events/ai-ml-modeli
+X-MICROSOFT-CDO-ALLDAYEVENT:TRUE
+X-MICROSOFT-CDO-BUSYSTATUS:FREE
+X-PULSE-NEXT:http://127.0.0.1:8784/api/v1/catalog/dev-223
+X-PULSE-NEXT:http://127.0.0.1:8784/api/v1/catalog/dev-205
+END:VEVENT
+END:VCALENDAR

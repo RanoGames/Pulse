@@ -1,0 +1,14 @@
+.gallery .pwaOffer{display:flex;align-items:center;width:min(510px,calc(100% - 2*var(--gutter)));margin:0 auto 4px;background:var(--accent-soft);color:var(--green);border:1px solid var(--border-subtle);border-radius:16px}
+.pwaOffer button{min-height:44px;font-size:.94rem;line-height:1.28;font-weight:580;border-radius:14px}
+.pwaOffer button:first-child{flex:1;justify-content:flex-start;gap:10px;padding:7px 12px;text-align:left}
+.pwaOffer svg{flex-shrink:0}
+.pwaOffer button:last-child{min-width:44px;color:var(--muted)}
+.pwaOffer button:hover{background:var(--bg-surface)}
+.pwaSteps svg{vertical-align:text-bottom;color:var(--green)}
+@media(max-height:730px) and (max-width:710px){
+  .welcome:has(.pwaOffer) .gGrid.start{margin:5px auto 10px;gap:10px}
+  .welcome:has(.pwaOffer) .gGrid.start .gArt{width:min(42vw,clamp(64px,calc(100dvh - 540px),168px))}
+}
+@media(max-height:612px) and (max-width:710px){
+  .welcome:has(.pwaOffer) .gGrid.start .gArt{display:none}
+}
