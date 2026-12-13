@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import type {ReactNode} from 'react'
-import {ArrowLeft, ArrowRight, Check, ClipboardCheck, Download, Printer, RotateCcw, Timer} from 'lucide-react'
+import {ArrowLeft, ArrowRight, Check, ClipboardCheck, Download, Printer, RotateCcw, Timer, Upload} from 'lucide-react'
 import './UxStudy.css'
 
 type Route = 'form'|'assistant'
@@ -16,10 +16,11 @@ const label:Record<Route,string> = {form:'Опросник', assistant:'Помо
 const stopLabel:Record<Stop,string> = {choice:'Выбрано',undecided:'Без выбора',error:'Технический сбой'}
 const storeKey='pulse.ux.study.v1'
 const initial:Study={attempts:[],changes:['','',''],exclusions:['','',''],setting:''}
+const hasRecords=(d:Study)=>d.attempts.length>0||d.changes.some(Boolean)||d.exclusions.some(Boolean)||!!d.setting.trim()
 const teamChecks=[
-  ['Навигация', 'На карте «Диалог» выглядел открытым. Убрали постоянную подсветку. Проверь, понятно ли после закрытия чата, что снова видна карта.'],
-  ['Примерь роль', 'Любой ответ казался верным, выбор можно было изменить. Добавили разбор и закрепили ответ. Проверь, видна ли причина ошибки и заблокирован ли повторный выбор.'],
-  ['Диалог на телефоне', 'Клавиатура перекрывала переписку. Уменьшили шапку и расширили чат на всю доступную высоту. Проверь, видны ли при наборе конец ответа и кнопка отправки.']
+  ['Примерка роли', 'Раньше можно было поменять ответ после подсказки. Выбери неверный вариант и проверь, что видишь объяснение и уже не можешь сменить ответ.'],
+  ['Разбор ошибки', 'На карте было трудно понять, что повторить. Проверь, что для каждой ошибки в примерке появилось задание по нужному навыку.'],
+  ['Сохранение замеров', 'Закрытие вкладки приводило к потере записей. Скачай копию JSON и открой её через пустой протокол в другой вкладке. Сравни время и отзывы.']
 ]
 const number=(n:number)=>'У'+(n+1)
 const sequence=(n:number):Route[]=>n%2===0?['form','assistant']:['assistant','form']
@@ -33,6 +34,31 @@ function readStudy():Study {
     if(Array.isArray(data?.attempts)&&data.attempts.length<=6&&data.changes?.length===3)return {...initial,...data}
   } catch { /* Continue without storage in private mode. */ }
   return initial
+}
+
+// Only the protocol is portable. A running timer, chat and consent never travel with it.
+function fields(value:unknown,keys:string[]):value is Record<string,unknown>{
+  return !!value&&typeof value==='object'&&!Array.isArray(value)&&
+    Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key))
+}
+const isText=(v:unknown,limit:number):v is string=>typeof v==='string'&&v.length<=limit
+function validTrial(t:unknown,i:number):t is Trial{
+  const person=Math.floor(i/2)
+  if(!fields(t,['person','route','end','seconds','role','reason','action','solo','ease','note']))return false
+  if(t.person!==person||t.route!==sequence(person)[i%2]||
+    typeof t.seconds!=='number'||t.seconds<0||!Number.isSafeInteger(t.seconds*10)||
+    typeof t.ease!=='number'||!Number.isInteger(t.ease)||t.ease<0||t.ease>5||
+    !isText(t.note,400)||typeof t.solo!=='boolean')return false
+  if(t.end==='choice')return isText(t.role,240)&&!!t.role.trim()&&isText(t.reason,240)&&isText(t.action,240)
+  return (t.end==='undecided'||t.end==='error')&&t.role===''&&t.reason===''&&t.action===''&&!t.solo
+}
+function validStudy(d:unknown):d is Study{
+  if(!fields(d,['attempts','changes','exclusions','setting']))return false
+  const {attempts,changes,exclusions,setting}=d
+  return Array.isArray(attempts)&&attempts.length<=6&&attempts.every(validTrial)&&isText(setting,400)&&
+    Array.isArray(changes)&&changes.length===3&&changes.every(s=>isText(s,520))&&
+    Array.isArray(exclusions)&&exclusions.length===3&&
+    exclusions.every((s,i)=>isText(s,300)&&(!s||attempts.length>=2*(i+1)))
 }
 
 // Snapshot of titles, daily tasks and sample next steps from backend/catalogue.py.
@@ -148,6 +174,10 @@ function Quiz({choose}:{choose:(s:string)=>void}){
   </section>
 }
 
+function download(name:string,contents:string,type:string){
+  const url=URL.createObjectURL(new Blob([contents],{type}))
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
 function exportCSV({attempts,exclusions,setting}:Study){
   const rows=[
     ['Участник','Порядок','Этап','Способ','Статус','До остановки, с','До выбора, с','Роль','Причина','Следующий шаг','Самостоятельно','Осознанный выбор по самоотчёту','Удобство от 1 до 5','Отзыв','Экономия в полной паре, с','Причина исключения пары ведущим','Условия теста'],
@@ -165,8 +195,49 @@ function exportCSV({attempts,exclusions,setting}:Study){
     return '"'+protectedText.replaceAll('"','""')+'"'
   }
   const csv='\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\r\n')
-  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
-  const a=document.createElement('a');a.href=url;a.download='pulse-study.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+  download('pulse-study.csv',csv,'text/csv;charset=utf-8')
+}
+
+function Backup({data}:{data:Study}){
+  return <div className="ux-backup">
+    <p>Ведущему · Скачай копию перед закрытием вкладки. Она содержит замеры, отзывы и записи ведущего. Храни файл у себя и удали после проверки.</p>
+    <button className="link" type="button" data-testid="ux-backup" onClick={()=>{
+      const stamp=new Date().toISOString().slice(0,19).replaceAll(':','-')
+      download('pulse-study-'+stamp+'.json',JSON.stringify({format:storeKey,data}),'application/json')
+    }}><Download size={18}/>Скачать копию JSON</button>
+  </div>
+}
+
+function Restore({restore}:{restore:(data:Study)=>void}){
+  const picker=useRef<HTMLInputElement>(null)
+  const [preview,setPreview]=useState<Study|null>(null)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  async function read(file:File){
+    setError('')
+    if(file.size>64*1024){setError('Файл больше 64 КБ. Выбери копию JSON из протокола.');return}
+    setBusy(true)
+    try {
+      const json:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+      if(fields(json,['format','data'])&&json.format===storeKey&&validStudy(json.data)&&hasRecords(json.data)){
+        setPreview(json.data)
+      }else setError('Проверь версию копии, порядок попыток и значения полей. Данные не загружены.')
+    }catch{setError('Не удалось прочитать файл. Выбери копию JSON из протокола.')}
+    finally{setBusy(false)}
+  }
+  return <div className="ux-backup">
+    {preview?<><p role="status">Попыток в копии — {preview.attempts.length} из 6. Восстановить замеры и записи ведущего в этой вкладке?</p>
+      <div className="ux-tools">
+        <button className="link" type="button" data-testid="ux-restore-confirm" onClick={()=>restore(preview)}>Восстановить</button>
+        <button className="minor" type="button" onClick={()=>setPreview(null)}>Отмена</button>
+      </div></>:<>
+      <p>Есть резервная копия? Открой её в пустом протоколе. Файл останется на устройстве.</p>
+      <input hidden ref={picker} type="file" accept=".json,application/json" aria-label="Резервная копия протокола" data-testid="ux-backup-file"
+        onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void read(file)}}/>
+      <button className="link" type="button" data-testid="ux-restore" disabled={busy} onClick={()=>picker.current?.click()}><Upload size={18}/>Восстановить из JSON</button>
+      {error&&<p role="alert">{error}</p>}
+    </>}
+  </div>
 }
 function difference(pair:Trial[]){
   return pair.find(t=>t.route==='form')!.seconds-pair.find(t=>t.route==='assistant')!.seconds
@@ -208,7 +279,8 @@ function Feedback({trial,save}:{trial:Trial,save:(t:Trial)=>void}){
   </form>
 }
 
-function Report({data,change}:{data:Study,change:(d:Study)=>void}){
+function Report({data,change,restore}:{data:Study,change:(d:Study)=>void,restore:(d:Study)=>void}){
+  const [restored,setRestored]=useState(false)
   const groups=[0,1,2].map(n=>data.attempts.filter(t=>t.person===n)).filter(group=>group.length>0)
   const paired=groups.filter(g=>g.length===2&&g.every(informed)&&!data.exclusions[g[0].person].trim())
   const diffs=paired.map(difference)
@@ -222,6 +294,8 @@ function Report({data,change}:{data:Study,change:(d:Study)=>void}){
       <button className="link" onClick={()=>window.print()}><Printer size={18}/>Печать / PDF</button>
     </div>
     </div>
+    {restored&&<p className="ux-restored" role="status">Копия восстановлена. Проверь протокол или нажми «К началу», чтобы продолжить тест.</p>}
+    {hasRecords(data)?<Backup data={data}/>:<Restore restore={d=>{restore(d);setRestored(true)}}/>}
     <div className="ux-report-data">
     <div className="ux-comparison"><h2>Сравнение времени</h2>
     {!groups.length?<p className="ux-callout">Пока нет замеров. Проведи тест с двумя или тремя добровольцами из других команд.</p>:<>
@@ -270,7 +344,7 @@ function Report({data,change}:{data:Study,change:(d:Study)=>void}){
       </div>}
     </div>)}
     <h2>Что заметила и исправила команда</h2>
-    <p>Проверь эти изменения в обычном режиме после замеров.</p>
+    <p>Первые две проверки проведи в обычном режиме после замеров. Третья относится к этому протоколу.</p>
     <div className="ux-ideas">{teamChecks.map(([title,text])=><div key={title}>
       <strong>{title}.</strong> {text}
     </div>)}</div>
@@ -298,7 +372,7 @@ export default function UxStudy({renderAssistant}:Props){
   const route=sequence(person)[idx%2]
   useEffect(()=>{
     try{
-      if(data.attempts.length||data.changes.some(Boolean)||data.setting.trim())sessionStorage.setItem(storeKey,JSON.stringify(data))
+      if(hasRecords(data))sessionStorage.setItem(storeKey,JSON.stringify(data))
       else sessionStorage.removeItem(storeKey)
     } catch {warning(true)}
   },[data])
@@ -326,6 +400,11 @@ export default function UxStudy({renderAssistant}:Props){
     feedback(null)
     consent(false)
     setScreen(second?'welcome':'ready')
+  }
+  function restore(d:Study){
+    change(d)
+    consent(false)
+    confirm(null)
   }
   function cancel(){
     timer.current=null
@@ -355,7 +434,7 @@ export default function UxStudy({renderAssistant}:Props){
     </div>
     {memory&&<div className="ux-warn" role="status">Браузер не сохраняет замеры. Выгрузи протокол до обновления страницы.</div>}
     {ask&&<div className="ux-warn" role="alert">
-      {ask==='all'?'Удалить все замеры и записи ведущего?':'Выйти и удалить обе попытки этого участника?'}
+      {ask==='all'?'Удалить все замеры и записи ведущего?':'Выйти и удалить обе попытки этого участника?'} Скачанные копии удали отдельно.
       <button className="link" onClick={cancel}>Да, удалить</button>
       <button className="minor" onClick={()=>confirm(null)}>Отмена</button>
     </div>}
@@ -371,12 +450,13 @@ export default function UxStudy({renderAssistant}:Props){
           <button type="button" className="primary" data-testid="ux-ready" disabled={!privacy} onClick={()=>setScreen('ready')}>{second?'Продолжить':'Получить задание'}<ArrowRight/></button>
           {second&&<button className="minor" onClick={()=>confirm('current')}>Удалить незавершённую пару</button>}
         </div></>}
-      <p className="ux-muted">Без регистрации · замеры доступны до закрытия вкладки</p>
+      <p className="ux-muted">Замеры доступны до закрытия вкладки. Чтобы открыть копию, выбери «Протокол» → «Восстановить из JSON» в новой вкладке.</p>
+      {hasRecords(data)&&<Backup data={data}/>}
     </section>}
-    {screen==='ready'&&<section className="ux-panel ux-ready">{test}</section>}
+    {screen==='ready'&&<section className="ux-panel ux-ready">{test}{second&&<Backup data={data}/>}</section>}
     {task&&(route==='form'?<Quiz choose={role=>stop('choice',role)}/>:renderAssistant(role=>stop('choice',role)))}
     {screen==='feedback'&&trial&&<Feedback trial={trial} save={save}/>}
-    {report&&<><Report data={data} change={change}/><div className="ux-bottom">
+    {report&&<><Report data={data} change={change} restore={restore}/><div className="ux-bottom">
       <button type="button" className="back" onClick={()=>{confirm(null);setScreen('welcome')}}><ArrowLeft/>К началу</button>
       <button type="button" className="minor" onClick={()=>{confirm('all');window.scrollTo(0,0)}}><RotateCcw/>Удалить замеры</button>
     </div></>}

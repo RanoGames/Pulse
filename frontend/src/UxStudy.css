@@ -40,6 +40,12 @@
 .ux-report h2{margin:24px 0 9px}
 .ux-report-head,.ux-pair,.ux-roles,.ux-ideas,.ux-report-data{display:grid;gap:16px 26px;align-items:start}
 .ux-report-head{grid-template-columns:1fr auto;align-items:center;margin-bottom:22px}
+.ux-backup{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;padding:12px 16px;margin-top:18px;border-radius:14px;background:var(--tint)}
+.ux-panel .ux-backup p{flex:1 1 330px;font-size:14px;margin:0}
+.ux-panel .ux-backup [role=alert]{flex-basis:100%;color:#932b17}
+.ux-backup button{font-size:15px;min-height:44px}
+.ux-report .ux-backup{margin:0 0 16px}
+.ux-report p.ux-restored{margin-bottom:10px;color:var(--green)}
 .ux-comparison h2{font-size:21px;margin:0}
 .ux-comparison p.ux-callout{margin-top:10px;padding:12px 15px}
 .ux-method summary{font-weight:540;color:var(--green);cursor:pointer;padding:12px 0;width:fit-content}
@@ -137,6 +143,7 @@
   .ux-ready .actions{margin-top:14px}
 }
 @media print{
+  .ux-study :is(.ux-backup,.ux-restored){display:none}
   .ux-study :is(.ux-report-head,.ux-ideas,.ux-pair,.ux-report-data){display:block}
   .ux-study .ux-method summary{display:none}
   .ux-study .ux-method::details-content{content-visibility:visible}

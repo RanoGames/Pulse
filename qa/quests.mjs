@@ -13,6 +13,8 @@ try{
    await page.goto(new URL('/demo.html',url).href)
    assert.equal(await page.locator('article').count(),5)
    assert.equal(await page.getByRole('link',{name:/Протокол UX-теста/}).getAttribute('href'),'/demo/protocol.pdf')
+   assert.equal(await page.getByRole('link',{name:/Инструкция студента/}).getAttribute('href'),'/api/v1/guide.pdf')
+   assert.equal(await page.getByRole('link',{name:/Автотест без участников/}).getAttribute('href'),'/demo/technical.csv')
    assert.equal(await page.locator('a[href$=".pptx"]').count(),1)
    for(const a of await page.locator('a').all()){
     const href=await a.getAttribute('href')
@@ -24,6 +26,12 @@ try{
       assert.match(r.headers()['content-disposition'],/attachment.*pulse-next\.ics/)
     }
     if(href.endsWith('.pdf'))assert.equal((await r.body()).subarray(0,4).toString(),'%PDF')
+    if(href==='/demo/technical.csv'){
+      const [header,...rows]=(await r.text()).trim().split(/\r?\n/)
+      assert.match(header,/^"source";"pair"/)
+      assert.equal(rows.length,4)
+      assert(rows.every(row=>row.startsWith('"AUTO";')))
+    }
     if(href.endsWith('.pptx'))assert.equal((await r.body()).subarray(0,2).toString(),'PK')
    }
    await capture('demo')

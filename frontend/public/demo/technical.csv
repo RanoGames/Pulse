@@ -1,0 +1,5 @@
+﻿"source";"pair";"order";"period";"mode";"scenario";"steps";"clicks";"user_messages";"assistant_messages";"choice_timer_ms";"wall_ms";"result";"choice"
+"AUTO";"AUTO-1";"AB";"1";"form";"Аналитика";"5";"9";"0";"0";"200";"245";"choice";"Аналитик SQL и VBA"
+"AUTO";"AUTO-1";"AB";"2";"assistant";"Аналитика";"7";"8";"5";"5";"900";"872";"choice";"Аналитик данных"
+"AUTO";"AUTO-2";"BA";"1";"assistant";"Аналитика";"7";"8";"5";"5";"500";"459";"choice";"Аналитик данных"
+"AUTO";"AUTO-2";"BA";"2";"form";"Аналитика";"5";"9";"0";"0";"200";"187";"choice";"Аналитик SQL и VBA"

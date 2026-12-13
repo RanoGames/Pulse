@@ -8,6 +8,8 @@
 *.pptx binary
 # Preserve iCalendar CRLF and spaces at folded content line boundaries.
 *.ics -text whitespace=cr-at-eol,-blank-at-eol
+/study/*.csv -text whitespace=cr-at-eol
+/frontend/public/demo/technical.csv -text whitespace=cr-at-eol
 *.png binary
 *.jpg binary
 *.bat text eol=crlf

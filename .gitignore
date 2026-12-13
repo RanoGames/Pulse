@@ -23,3 +23,5 @@ output/
 *.pem
 *.pfx
 *.p12
+pulse-study*.csv
+pulse-study*.json
