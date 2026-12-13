@@ -417,3 +417,57 @@ def test_direct_reformulates_once_and_never_relays_bad_output(monkeypatch):
     result=ask(dict(data,share_question=True),"Как попасть на стажировку без опыта?")
     assert result["engine"]=="gigachat" and "отчёт" in result["answer"]
     assert len(seen)==2 and "unsupported" not in seen[1]
+
+
+@pytest.mark.parametrize("question",["Чем отличаются мои направления?","Какая разница между двумя треками?"])
+def test_comparison_in_direct_mode_receives_both_roles(monkeypatch,question):
+    data=student("Анализ данных и SQL")
+    first,second=data["plan"]["tracks"]
+    sent=model_stub(monkeypatch,first["title"]+" строит отчёты. "+second["title"]+" автоматизирует расчёты.")
+    response=ask(dict(data,share_question=True),question)
+    assert response["engine"]=="gigachat" and sent[0]["роль"]==first["title"]
+    assert sent[0]["вторая роль"]["роль"]==second["title"] and sent[0]["текст вопроса"]==question
+
+
+@pytest.mark.parametrize("question",["С чего мне начать?","Что мне делать дальше?"])
+def test_direct_plan_request_returns_first_unfinished_card(monkeypatch,question):
+    data=student("Анализ данных и SQL")
+    one,two,*_=data["plan"]["tracks"][0]["steps"]
+    sent=model_stub(monkeypatch,"Построй график и проверь цифры по таблице, как аналитик данных.")
+    result=ask(dict(data,share_question=True,done=[one["id"]]),question)
+    assert result["items"]==[two] and sent[0]["задача"]==two["description"]
+    assert sent[0]["текст вопроса"]==question
+
+
+def test_current_material_comes_directly_from_plan(monkeypatch):
+    data=student("Анализ данных и SQL")
+    one,two,*_=data["plan"]["tracks"][0]["steps"]
+    sent=model_stub(monkeypatch,"Постороннее название курса.")
+    result=ask(dict(data,share_question=True,done=[one["id"]]),"Какой курс сейчас по плану?")
+    assert result["items"]==[two] and two["kind"].lower() in result["answer"]
+    assert not sent and not result["fallback"]
+
+
+@pytest.mark.parametrize("question",["Объясни, как работает калькулятор на Python",
+    "Как написать резюме Python-разработчика?","Объясни, что такое медиана","Как мне перейти на Python с Java?"])
+def test_general_questions_do_not_receive_exercise_or_code(monkeypatch,question):
+    data=student("Анализ данных и SQL")
+    sent=model_stub(monkeypatch,"Вот краткое объяснение с примером.")
+    result=ask(dict(data,share_question=True),question)
+    assert result["engine"]=="gigachat" and sent[0]["режим"]=="direct"
+    assert "задача" not in sent[0] and sent[0]["текст вопроса"]==question
+
+
+def test_find_sum_is_not_a_catalogue_search(monkeypatch):
+    data=student("Анализ данных и SQL")
+    sent=model_stub(monkeypatch,"print(sum([1, 2]))")
+    result=ask(dict(data,share_question=True),"Найди сумму чисел на Python")
+    assert result["engine"]=="gigachat" and sent[0]["упражнение"]=="sum"
+
+
+def test_comparison_phrase_is_not_a_blanket_filter_bypass(monkeypatch):
+    data=student("Анализ данных и SQL")
+    sent=model_stub(monkeypatch,"Нельзя отправлять текст с шумом.")
+    for msg in ("Какая разница?", "Фыва, какая разница между двумя треками?"):
+        assert ask(dict(data,share_question=True),msg)["engine"]=="local"
+    assert not sent

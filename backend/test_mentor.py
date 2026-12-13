@@ -150,6 +150,66 @@ def test_skills_feedback():
     assert new["steps"][0]["skill"]==t["scene"][-1]["skill"]
     assert new["communication"]==3 and len(outcome["feedback"])==3
     assert api.post(prefix+"plan/adjust",json={**data,"played":[7]}).status_code==422
+
+
+@pytest.mark.parametrize("mask",range(8))
+def test_scene_errors_change_the_plan_by_skill_and_count(mask):
+    data=payload()
+    initial=data["plan"]["tracks"][0]
+    original={s["id"]:s for s in initial["steps"]}
+    played=[next(i for i,c in enumerate(scene["choices"]) if c["correct"]!=bool(mask & 1<<n))
+            for n,scene in enumerate(initial["scene"])]
+    failed=[scene["skill"] for n,scene in enumerate(initial["scene"]) if mask & 1<<n]
+    def apply(plan,answers):
+        return submit("plan/adjust",{**data,"plan":plan,"played":answers}).json()["proposal"]["plan"]
+    one=apply(data["plan"],played)
+    gradual=data["plan"]
+    for stop in range(1,4):
+        gradual=apply(gradual,played[:stop])
+    assert one["tracks"]==gradual["tracks"] and one["tracks"][1]==data["plan"]["tracks"][1]
+    t=one["tracks"][0]
+    result=t["remediation"]
+    assert result["mistakes"]==len(result["items"])==len(failed) and result["answered"]==3
+    assert [i["skill"] for i in result["items"]]==failed
+    assert [s["skill"] for s in t["steps"][:len(failed)]]==failed
+    assert {s["id"] for s in t["steps"]}==original.keys()
+    for item in result["items"]:
+        step=next(s for s in t["steps"] if s["id"]==item["material_id"])
+        assert step["description"]==item["task"]!=original[step["id"]]["description"]
+        assert item["url"]==step["url"] and item["feedback"]
+    if not mask:
+        assert t["steps"]==initial["steps"]
+    assert apply(one,played)==one
+
+
+def test_feedback_respects_done_schedule_and_type_of_mistake():
+    data=payload()
+    track=data["plan"]["tracks"][0]
+    data["done"]=[track["steps"][1]["id"]]
+    wrong=[[i for i,c in enumerate(q["choices"]) if not c["correct"]] for q in track["scene"]]
+    answers=[choices[0] for choices in wrong]
+    def adjust(played):
+        return submit("plan/adjust",{**data,"played":played,"hours":1}).json()["proposal"]["plan"]["tracks"][0]
+    t=adjust(answers)
+    assert t["steps"][1]==track["steps"][1]
+    assert [step.get("week") for step in t["steps"]]==[1,None,2]
+    assert len(t["remediation"]["items"])==3 and "Заданий по ошибкам — 3" in t["advice"]
+    ix=next(i for i,row in enumerate(track["scene"]) if row["skill"]=="SQL")
+    answers[ix]=wrong[ix][1]
+    alt=adjust(answers)
+    assert t["remediation"]["items"][ix]["task"]!=alt["remediation"]["items"][ix]["task"]
+
+
+def test_scene_practice_without_materials(monkeypatch):
+    import remediation
+    assert set(trajectory.PRACTICE)==set(remediation.TASKS)
+    monkeypatch.setattr(trajectory,"CATALOG",{})
+    data=payload()
+    track=data["plan"]["tracks"][0]
+    wrong=[next(i for i,c in enumerate(q["choices"]) if not c["correct"]) for q in track["scene"]]
+    result=submit("plan/adjust",{**data,"played":wrong}).json()["proposal"]["plan"]["tracks"][0]
+    assert not result["steps"] and result["remediation"]["mistakes"]==3
+    assert all(x["task"] and "url" not in x for x in result["remediation"]["items"])
     assert api.post(prefix+"plan/adjust",json={**data,"soft":[1]}).status_code==422
 
 

@@ -8,7 +8,7 @@ from pptx.util import Pt
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from events import today
-from handout import B, F, fonts, lock
+from handout import B, F, fonts, lock, practice_summary
 
 INK, GREEN, MUTED = "123B33", "00724D", "45685E"
 WHITE, MINT, HAZE = "FFFFFF", "8DF0BC", "F1F8F3"
@@ -164,6 +164,27 @@ def _materials(deck, track, done, event, full_url, *, extra=None):
     slide.notes_slide.notes_text_frame.text = "\n\n".join(notes)
 
 
+def _practice(deck, track, review, full_url):
+    tag = "Разбор примерки · " + practice_summary(review)
+    slide = _page(deck, tag, False)
+    _text(slide, "Должность", 46, 63, 868, track["title"], 22, bold=True, lines=2)
+    notes = [track["title"], tag]
+    for j, item in enumerate(review["items"], 1):
+        y = 128 + (j-1)*121
+        _text(slide, f"Навык {j}", 46, y, 640, item["skill"], 16, bold=True)
+        _text(slide, f"Объяснение {j}", 46, y+24, 110, "Объяснение", 14, color=MUTED, bold=True)
+        _text(slide, f"Ошибка {j}", 166, y+24, 748, item["feedback"], 14, color=MUTED, lines=2)
+        _text(slide, f"Практика {j}", 46, y+63, 110, "Задание", 14, color=GREEN, bold=True)
+        _text(slide, f"Задание {j}", 166, y+63, 748, item["task"], 14, lines=3)
+        notes.append(f"{item['skill']}\n{item['feedback']}\n{item['task']}")
+        if item.get("url"):
+            url = full_url(item["url"])
+            _text(slide, f"Материал {j}", 694, y, 220, "Открыть материал →", 14,
+                  bold=True, color=GREEN, right=True, link=url)
+            notes.append(f"{item.get('title', '')}\n{url}")
+    slide.notes_slide.notes_text_frame.text = "\n\n".join(notes)
+
+
 def make_pptx(plan, selected, done, full_url):
     """Build the same selected and alternate roles as the application and PDF."""
     with lock:
@@ -180,6 +201,10 @@ def make_pptx(plan, selected, done, full_url):
         event = track.get("event", plan.get("event"))
         _portrait(deck, track, active, checked, event, full_url)
         _materials(deck, track, checked, event, full_url)
+    for track in tracks:
+        review = track.get("remediation")
+        if review and review["mistakes"]:
+            _practice(deck, track, review, full_url)
     for track in tracks:
         extra = track.get("continuation", [])
         for start in range(0, len(extra), 3):

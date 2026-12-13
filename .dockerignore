@@ -48,6 +48,7 @@
 !backend/skill_lab_bank.py
 !backend/main.py
 !backend/mentor.py
+!backend/remediation.py
 !backend/insight.py
 !backend/message_retry.py
 !backend/portfolio.py

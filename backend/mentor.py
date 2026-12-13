@@ -13,6 +13,7 @@ import economy
 import insight
 import message_retry
 import opportunities
+import remediation
 import trajectory
 import calibration
 from catalogue import BY_ID
@@ -149,6 +150,8 @@ def pace(t, done, hours, *, restart=True):
             step.pop("week",None)
             step.pop("due",None)
     t["advice"]=f"До {hours} ч в неделю. На практику по каждому шагу отведём один час. Длительность материалов в каталоге не указана."
+    if note:=remediation.summary(t):
+        t["advice"]+=" "+note
 
 
 def target(message, tracks, default):
@@ -418,8 +421,8 @@ async def _discuss(coach,t,topic,recent,follow,remaining,*,private=False,local=N
         question+=" Уточнение. "+_QUESTIONS[follow][0]
     if skill:
         question=f"Объясни навык «{skill}» на примере работы. "+question
-    # Step assignments are curated exercises from the signed map. Never send
-    # evidence, a user's free text, test results, or the full plan to the model.
+    # Only the current, explicitly authorised question can include user wording.
+    # Never send evidence, test results, history or the full plan to the model.
     context={"роль":role.title,"обязанности":role.work,"задача":step["description"] if step else role.step,
              "вопрос":question,"предыдущие темы":[_QUESTIONS[k][0] for k in recent],
              "навыки":[s["name"] for s in t["skills"]],
@@ -429,7 +432,7 @@ async def _discuss(coach,t,topic,recent,follow,remaining,*,private=False,local=N
         context["вторая роль"]={"роль":comparison.title,"обязанности":comparison.work,"задача":comparison.step}
     if direct_question:
         context["текст вопроса"]=direct_question
-        context["вопрос"]="Ответь на вопрос по выбранному материалу. "+question
+        context["вопрос"]=question+" Учти текущий вопрос студента."
     if step or topic=="apply":
         context["формат ответа"]=("Только два коротких предложения на русском языке. "
                                   "Без программного кода, ссылок, чисел, процентов и списков.")
@@ -473,22 +476,36 @@ _EXERCISES = (
     ("sort", r"сортир|отсортир", "сортировка списка чисел по возрастанию на Python"),
     ("sum", r"сумм|сложени", "сложение чисел из списка на Python"),
     ("factorial", r"факториал", "вычисление факториала неотрицательного числа на Python с циклом for"),
+    ("maximum", r"максимум|наибольш\w* (?:элемент|числ)", "поиск максимума в списке чисел на Python, включая пустой список"),
+    ("minimum", r"минимум|наименьш\w* (?:элемент|числ)", "поиск минимума в списке чисел на Python, включая пустой список"),
 )
 _TECH_TOPICS = (
     (r"\b(?:left|inner|right|full|cross)?\s*join\b|джойн", "INNER JOIN и LEFT JOIN в SQL"),
     (r"\bgroup by\b|группировк", "GROUP BY в SQL"),
     (r"\bsql\b", "SQL"),(r"\bvba\b", "VBA"),(_PYTHON.pattern, "Python"),
     (r"\bexcel\b|эксель", "Excel"),(r"\bgit\b", "Git"),(r"\bfigma\b|фигм", "Figma"),
+    (r"\bмедиан", "медиана"),(r"\bдедлайн", "дедлайн"),(r"\bjava\b", "Java"),
+    (r"\bкалькулятор", "калькулятор"),
 )
+
+
+def _code_request(text):
+    """Distinguish a programming task from writing about a programming job."""
+    if re.search(r"\b(?:резюме|cv\b|письм|отклик|ваканс|портфолио|собеседован|стажир|разработчик)",text):
+        return False
+    if re.search(r"\b(?:объясни|поясни|разбери|зачем|как работает|что такое|что делает|в чем разниц)",text):
+        return bool(re.search(r"\b(?:напиши|приведи|покажи|дай)\b.{0,30}\b(?:код|скрипт|программ[уы])\b",text))
+    return bool(_CODE.search(text) or "калькулятор" in text
+                or re.search(r"\b(?:найди|вычисли|посчитай|отсортируй)\b",text))
 
 
 def _exercise(text):
     """Keep only a server-defined task label, never the source of a previous message."""
-    if _CATALOG.search(text) or not (_PYTHON.search(text) or "калькулятор" in text):
+    if _CATALOG.search(re.sub(r"\bнайди\b","",text)) or not (_PYTHON.search(text) or "калькулятор" in text):
         return None
     if "калькулятор" in text and re.search(r"\b(?:javascript|js|java|ruby|go|vba|excel|sql|c\+\+|с\+\+|html|php)\b",text) and not _PYTHON.search(text):
         return None
-    if not (_CODE.search(text) or "калькулятор" in text):
+    if not _code_request(text):
         return None
     return next(((key,label) for key,pattern,label in _EXERCISES if re.search(pattern,text)),None)
 
@@ -502,13 +519,13 @@ def _chat_intent(text, history):
     for pattern,question,local in _SOCIAL:
         if re.fullmatch(pattern,text.rstrip(" .!?")):
             return "social",question,local,{}
-    if _CATALOG.search(text):
-        return None
     if task:=_exercise(text):
         key,label=task
         return ("python","Напиши работающий учебный скрипт. Задача — "+label,
                 "Сейчас не получилось подготовить код. Попробуй отправить вопрос ещё раз.",
                 {"упражнение":key,"язык":"Python"})
+    if _CATALOG.search(text):
+        return None
     # A follow-up can refer to an exercise without sending the actual transcript.
     if _FOLLOW_CODE.fullmatch(text):
         for turn in reversed(history):
@@ -569,9 +586,20 @@ async def _chat(coach,t,intent,private,question=None,recent=()):
     if mode=="direct":
         if extra.get("предыдущая тема"):
             context["вопрос"]="Разбери уточнение по теме «"+" и ".join(extra["предыдущая тема"])+"». Назови её в ответе."
-        else:
-            context.update({"роль":role.title,"задача":role.step,"навыки":[x["name"] for x in t["skills"]],
-                            "предыдущие темы":[_QUESTIONS[k][0] for k in recent]})
+        elif question:
+            # A role's stock assignment used to displace even definitions and
+            # short technical questions. Only include facts relevant to this turn.
+            context.pop("вопрос")
+            value=normalize(question)
+            if "калькулятор" in value and _PYTHON.search(value):
+                context["способ"]="Объясни словами ввод двух чисел и операции, выбор по if и проверку деления на ноль. Без eval и exec."
+            if re.search(r"\bмедиан",value):
+                context["определение"]="В отсортированном ряду возьми центральный элемент или среднее двух центральных. Равные медиане числа не меньше и не больше неё. Учитывай повторы."
+            if re.search(r"\b(?:мо[яеий]\b|роль|професси|направлени|работ[уыае]\b|навык|проект|ваканс|стажир|"
+                         r"карьер|портфолио|резюме|собеседован|отклик|рекрутер|наставник)",value):
+                context["роль"]=role.title
+            if recent and (_FOLLOWUP.search(value) or _topic(value) in {"novice","worry","example"}):
+                context["предыдущие темы"]=[_QUESTIONS[k][0] for k in recent[-2:]]
     if question and coach.engine=="gigachat":
         context["текст вопроса"]=question
     generated=await coach.discuss(context)
@@ -716,6 +744,20 @@ async def _answer(data:Ask, request:Request):
         if previous.startswith("Не нашёл совпадения.") and len(data.history)>=2:
             text=normalize(data.history[-2].text)+" "+text
         text=("стажировки " if "стажиров" in last else "вакансии " if "ваканси" in last else "материалы ")+text
+    if (re.search(r"\b(?:сравн|отлич|разниц|выбрать между|обе роли)",text)
+            and re.search(r"\b(?:направлени|рол[ьяиейю]|трек|професси|вариант|специальност)",text)
+            and not re.search(r"\b(?:подбери|найди|поищи|материал|видео|ваканс)",text)):
+        return await _compare_tracks(coach,t,tracks,private,data.message if direct else None)
+    if (re.fullmatch(r"(?:подскажи,? |скажи,? |а )?(?:с чего (?:мне |лучше )?начать|что (?:мне )?делать "
+                     r"(?:сейчас|дальше)|что (?:у меня )?дальше|что (?:у меня )?по плану)[?.! ]*",text)
+            or re.search(r"\bследующ\w* шаг\b",text)
+            or (re.search(r"\b(?:курс|задани|урок|материал|шаг)",text)
+                and re.search(r"\b(?:по (?:моему )?плану|сейчас (?:пройти|изучить)|в (?:моем )?плане)",text)
+                and not re.search(r"\b(?:найди|добавь|подбери|замени)",text))):
+        if remaining and re.search(r"\b(?:какой|какое|какая|что за)\s+(?:курс|материал|урок|задани)",text):
+            step=remaining[0]
+            return reply(t,f"Сейчас в плане — {step['kind'].lower()} по теме «{step['skill']}». "+step["description"],[step])
+        return await _next_step(coach,t,remaining,private,data.message if direct else None)
     step=re.search(r"(перв|втор|трет)\w*\s+шаг",text)
     if step:
         ix=["перв","втор","трет"].index(step[1])
@@ -723,7 +765,7 @@ async def _answer(data:Ask, request:Request):
             return reply(t,"Такого шага в карте пока нет. Можно выбрать доступный материал или обсудить пробел.")
         s=t["steps"][ix]
         return await _discuss(coach,t,"step",[],None,remaining,private=private,
-                              local=(s["description"],[s]),step=s)
+                              local=(s["description"],[s]),step=s,direct_question=data.message if direct else None)
     if re.search(r"\b(?:трет|четверт)\w*\s+(?:рол|трек|вариант|направлен|професси)|(?:роль|трек|вариант) [3-9]\b",text) and len(tracks)<3:
         return reply(t,"В этой карте только два направления. Уточни, какое сравнить, или предложи новую цель.")
     duration=re.sub(r"\b(один|два|три|четыре|пять)\b(?=\s+час)",lambda m:str(["","один","два","три","четыре","пять"].index(m[1])),text)
@@ -760,7 +802,8 @@ async def _answer(data:Ask, request:Request):
         if was_paused and not t["paused"] and t.get("hours"):
             pace(t,done,t["hours"])
         return reply(t,"Сохраню твои результаты. Вернуться можно в любое время." if t["paused"] else "Предлагаю продолжить с ближайшего незавершённого шага.",proposal=change(snapshot,t,"Взять паузу" if t["paused"] else "Возобновить план"))
-    if re.search(r"сменить|меняю цель|хочу (?:стать|быть|теперь|в )|перейти (?:в|на)|переквалифиц|поменяй|перепрофил",text) or (
+    if re.search(r"сменить (?:трек|направлени|професси|специальност|цел|рол)|меняю цель|хочу (?:стать|быть|теперь|в )|"
+                 r"(?:хочу|давай|готов|решил\w*) перейти (?:в|на)|^перейти (?:в|на)|переквалифиц|поменяй (?:цел|трек|направлени|рол)|перепрофил",text) or (
         data.history and "Какое занятие или профессию" in data.history[-1].text
     ):
         portrait_data=snapshot.get("portrait",{})
@@ -789,11 +832,11 @@ async def _answer(data:Ask, request:Request):
     tools=[name for pattern,name in _TECH_TOPICS if re.search(pattern,text)]
     teaching=bool(tools and re.search(r"как |что |объясн|зачем|когда |разниц|отлич|сравн|почему|расскажи|поясн|пример|код\b|напис|напиши|скрипт|покажи",text))
     if direct and not search and not control and topic!="salary":
-        code=bool(_PYTHON.search(text) and _CODE.search(text))
-        question=("Напиши короткий учебный пример на Python по текущему вопросу." if code else
-                  "Ответь на текст вопроса студента. Учитывай роль, только если она полезна для ответа.")
+        code=bool(_PYTHON.search(text) and _code_request(text))
+        question="Напиши короткий учебный пример на Python по текущему вопросу." if code else ""
         previous=_last_subject(data.history) if not tools and re.search(
-            r"пример|поясн|подробн|проще|продолж|как это|для чего|как им|зачем|объясни|расскажи ещё",text) else []
+            r"пример|поясн|подробн|проще|продолж|как это|для чего|как им|зачем|объясни|расскажи еще|"
+            r"как провер|зачем он|как его|как ее|а если|почему так",text) else []
         prompt=("python" if code else "direct",question,
                 "Не удалось получить ответ на этот вопрос. Попробуй ещё раз или уточни формулировку.",
                 {"предыдущая тема":previous} if previous else {})
@@ -840,12 +883,7 @@ async def _answer(data:Ask, request:Request):
             return reply(t,"В карте нет актуального мероприятия. Обнови подбор, чтобы сверить расписание.")
         return reply(t,ev["label"]+". "+ev["description"],[ev])
     if re.search(r"сравн|отлич|разниц|обе роли",text):
-        summary="\n\n".join(x["title"]+" — "+BY_ID[int(x["id"])].work+"." for x in tracks)
-        if len(tracks)!=2:
-            return reply(t,summary)
-        other=next(BY_ID[int(x["id"])] for x in tracks if x["id"]!=t["id"])
-        return await _discuss(coach,t,"compare",recent,None,remaining,private=private,
-                              local=(summary,[]),comparison=other)
+        return await _compare_tracks(coach,t,tracks,private)
     if re.search("поступ|абитури|вуз|егэ",text):
         return reply(t,school(t))
     overview=re.search(r"\b(?:важн|главн|задач|обязанност|требован|понадоб|пригод|потребу|"
@@ -882,11 +920,7 @@ async def _answer(data:Ask, request:Request):
             return _empty_search(t,"материалы",data.history)
         return reply(t,"По запросу нашлись материалы в разделе «Развитие». Это аннотации из каталога.",resources)
     if re.search("дальше|начать|следующ|остал|прогресс|продолж|план|первый шаг",text):
-        if not remaining:
-            return reply(t,"Все первые шаги выполнены. Попробуй продолжение или покажи результат наставнику." if t["steps"] else "Материала нет. Пройди мини-тест или начни с самостоятельной практики. "+t["next"],t.get("continuation",[]))
-        step=remaining[0]
-        return await _discuss(coach,t,"step",recent,None,remaining,private=private,
-                              local=(step["description"],[step]),step=step)
+        return await _next_step(coach,t,remaining,private)
     if re.search(r"нагрузк|успева|часов|врем\w* (?:на |для )?(?:уч[её]б|практик|занят|задан|удел|остал)|"
                  r"сколько времени|мало времени|нет времени|(?:план|график) занят",text):
         return reply(t,"Сколько времени оставим на практику? Например, напиши «2 часа в неделю».")
@@ -899,6 +933,23 @@ async def _answer(data:Ask, request:Request):
         if ideas:
             return reply(t,"По этой теме нашлись материалы в каталоге.",ideas)
     return await _discuss(coach,t,topic or "clarify",recent,follow,remaining,private=private)
+
+
+async def _next_step(coach,t,remaining,private,question=None):
+    if not remaining:
+        return reply(t,"Все первые шаги выполнены. Попробуй продолжение или покажи результат наставнику." if t["steps"] else "Материала нет. Пройди мини-тест или начни с самостоятельной практики. "+t["next"],t.get("continuation",[]))
+    step=remaining[0]
+    return await _discuss(coach,t,"step",[],None,remaining,private=private,
+                          local=(step["description"],[step]),step=step,direct_question=question)
+
+
+async def _compare_tracks(coach,t,tracks,private,question=None):
+    summary="\n\n".join(x["title"]+" — "+BY_ID[int(x["id"])].work+"." for x in tracks)
+    if len(tracks)!=2:
+        return reply(t,summary)
+    other=next(BY_ID[int(x["id"])] for x in tracks if x["id"]!=t["id"])
+    return await _discuss(coach,t,"compare",[],None,[],private=private,
+                          local=(summary,[]),comparison=other,direct_question=question)
 
 
 def school(t):
@@ -939,33 +990,29 @@ async def adjust(data:Adjust,request:Request):
     original=t.get("attempt",[])
     if data.played and data.played[:len(original)]!=original:
         raise HTTPException(409,"Эти решения уже учтены. Можно добавить только новые ответы.")
-    if data.played:
-        t["attempt"]=data.played
+    replay=bool(data.played and data.played==original and t.get("remediation") and not (
+        data.hours or data.soft or data.correction or data.dismiss or data.confirm))
     feedback=[]
-    misses=set()
-    for scene,choice in zip(t["scene"],data.played):
-        ok=scene["choices"][choice]["correct"]
-        for skill in t["skills"]:
-            if skill["name"]!=scene.get("skill"):
-                continue
-            if not ok:
-                misses.add(skill["name"])
-            if skill["status"]!="Нет материала":
-                skill["status"]="Решено на практике" if ok else "Разобрать ошибку"
-            skill["evidence"]=skill["evidence"].split(" Примерка.")[0]+" Примерка. "+scene["choices"][choice]["feedback"]
+    if data.played and not replay:
+        remediation.apply(t,data.played,data.done)
+    review=t.get("remediation",{})
+    misses=[item["skill"] for item in review.get("items",[])]
+    if replay:
+        reason=remediation.summary(t) or "Примерка без ошибок. Продолжай по плану."
+        proposal={"plan":data.plan,"track_id":t["id"],"label":"Применить изменения","reason":reason}
+        return {"proposal":proposal,"reason":reason,"feedback":[],"focus":misses}
     if data.soft:
         feedback=[{"correct":x==correct,"why":why} for (_,_,correct,why),x in zip(SOFT,data.soft)]
         t["communication"]=sum(x["correct"] for x in feedback)
         t["exercise"]=("Попроси сокурсника пересказать твой вывод. Уточни, где осталось непонимание."
                        if t["communication"] < 3 else "Объясни результат практики человеку другой специальности и собери отзыв.")
-    if misses:
-        t["steps"].sort(key=lambda s:(s["id"] not in data.done,s["skill"] not in misses))
-        t["advice"]="Потренируй «"+"», «".join(sorted(misses))+"». Ошибки в сценке помогают выбрать тему для практики."
     if data.hours:
         pace(t,data.done,data.hours)
         t.pop("paused",None)
-    elif misses and t.get("hours"):
+    elif data.played and misses and t.get("hours"):
         pace(t,data.done,t["hours"],restart=False)
+    elif data.played and misses:
+        t["advice"]=remediation.summary(t)
     reason=t["advice"] if misses or data.hours else "Учли решения заданий. Порядок шагов сохранился."
     portrait_data=snapshot.setdefault("portrait",{})
     if data.correction or data.dismiss or data.confirm:
@@ -990,7 +1037,7 @@ async def adjust(data:Adjust,request:Request):
         calibration.refresh_practice(portrait_data,snapshot["tracks"])
     proposal=change(snapshot,t,"Применить изменения")
     proposal["reason"]=reason
-    return {"proposal":proposal,"reason":reason,"feedback":feedback,"focus":sorted(misses)}
+    return {"proposal":proposal,"reason":reason,"feedback":feedback,"focus":misses}
 
 
 @router.post("/plan/feed")

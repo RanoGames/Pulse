@@ -23,6 +23,33 @@ type Adjustment={proposal:{plan:Plan,track_id:string,reason:string},reason:strin
 const CalendarView=lazy(()=>import('./CalendarView'))
 const noStepsDone:string[]=[]
 const score=(track:Track,answers:number[])=>answers.filter((index,i)=>track.scene[i]?.choices[index]?.correct).length
+const plural=new Intl.PluralRules('ru')
+function PracticeReview({track,openItem}:{track:Track,openItem:(s:Item)=>void}){
+ const result=track.remediation
+ if(!result?.answered)return null
+ const {answered,mistakes,items}=result
+ if(!mistakes)return <p className="gPracticeSuccess" data-testid="remediation"><Check size={16} aria-hidden/>
+   {answered===track.scene.length?'Примерка без ошибок':`Примерка · ${answered} из ${track.scene.length} · Пока без ошибок`}
+ </p>
+ const form=plural.select(mistakes)
+ return <details className="gMoreSteps gPracticeReview" data-testid="remediation">
+   <summary><span>{mistakes} {form==='one'?'ошибка':form==='few'?'ошибки':'ошибок'} в примерке · Что повторить</span><ChevronDown size={16} aria-hidden/></summary>
+   <ol>{items.map((item,i)=>{
+     const step=track.steps.findIndex(s=>s.id===item.material_id)
+     const scene=track.scene.findIndex(s=>s.skill===item.skill)
+     const choice=track.attempt?.[scene]
+     const answer=choice!=null?track.scene[scene].choices[choice]:undefined
+     return <li key={i}>
+       <strong>{item.skill}</strong>
+       {answer?.correct===false&&<p>{answer.feedback}</p>}
+       <p>{item.task}</p>
+       {step>=0?<button type="button" onClick={()=>openItem(track.steps[step])}>
+         <span>Шаг {step+1} · {track.steps[step].title}</span><ChevronRight size={16} aria-hidden/>
+       </button>:item.url?.startsWith('https://')&&<a href={item.url} target="_blank" rel="noopener noreferrer">{item.title||'Открыть материал'}<ArrowUpRight size={16} aria-hidden/></a>}
+     </li>
+   })}</ol>
+ </details>
+}
 const engines={qwen:'Qwen3 на устройстве',gigachat:'GigaChat',local:'Подбор по каталогу'}
 function afterChange(j:Journey,plan:Plan,selected?:string){
  const next:Journey={plan,admission:j.admission,legacyVisual:j.legacyVisual,done:{},played:{},history:{},selected}
@@ -341,6 +368,8 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
          {selected&&<div ref={feedback} className="gFeedback" role="status">
            <strong data-testid="verdict" className={selected.correct?'':'miss'}>{selected.correct?'Верно':'Неверно'}</strong>
            <p>{selected.feedback}{!selected.correct&&selected.feedback!==right.feedback?' '+right.feedback:''}</p>
+           {!selected.correct&&track.remediation?.items.some(item=>item.skill===moment.skill)&&
+             <p className="gPracticeAdded" data-testid="practice-added">В план добавлен разбор по теме «{moment.skill}».</p>}
            {lastStep&&<div className="gScore" data-testid="score">Верных решений — {score(track,answers)} из {track.scene.length}</div>}
            <div className="gReviewActions">{lastStep?<><button data-testid="choose" disabled={!!busy} className="gPrimary" onClick={()=>choose(track)}>Выбрать направление<ArrowRight size={17}/></button>
              <button className="gText" disabled={!!busy} onClick={overview}>Сравнить с другим</button></>:
@@ -371,6 +400,7 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
        <div className="gRoad" id="plan-steps">
          <div className="split"><h2>{done.length===track.steps.length&&done.length?'План выполнен':'Твой план'}</h2><span className="gCount" aria-live="polite">{done.length} из {track.steps.length}</span></div>
          <div className="gMeter"><i style={{transform:'scaleX('+done.length/Math.max(1,track.steps.length)+')'}}/></div>
+         <PracticeReview key={track.id} track={track} openItem={openItem}/>
          {progress.error&&<p className="gTip" role="alert">{progress.error}</p>}
          {progress.state?.telegram&&<small role="status">{progress.busy?'Сохраняю…':'Отметки связаны с Telegram'}</small>}
          {track.mentorNote&&<details className="gMoreSteps"><summary>Совет методиста<ChevronDown size={16}/></summary><p>{track.mentorNote}</p></details>}

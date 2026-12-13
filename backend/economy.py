@@ -545,6 +545,13 @@ def cloud_model():
     return "GigaChat-3-Lightning" if model in ("","GigaChat") else model
 
 
+def mentor_model():
+    """Keep the interview lightweight. Never silently change a custom base model."""
+    base=cloud_model()
+    return os.getenv("GIGACHAT_MENTOR_MODEL","").strip() or (
+        "GigaChat-3-Pro" if base=="GigaChat-3-Lightning" else base)
+
+
 def cache_key(*parts):
     turn = current.get()
     if not turn or not ttl():

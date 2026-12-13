@@ -7,6 +7,7 @@ export type Axis={id:string,label:string,value:number,evidence:string,source:str
 export type ScheduleEvent={id:string,title:string,description:string,label:string,source:string,url:string,start:string,end:string,
   document_required?:boolean,document_label?:string}
 export type Track=Role&{methodVersion?:number,mentorNote?:string,attempt?:number[],advice:string,skills:{name:string,status:string,evidence:string,practice?:string,selfReport?:string}[],steps:(Item&{week?:number,due?:string})[],scene:Scene[],
+  remediation?:{answered:number,mistakes:number,items:{skill:string,task:string,material_id?:string,title?:string,url?:string}[]},
   event?:ScheduleEvent|null,event_reason?:string,hours?:number,paused?:boolean,gaps?:string[],communication?:number,exercise?:string,school?:string,
   school_area?:string,continuation?:Item[],lab?:{score:number,total:number,advice:string}}
 export type Plan={signature:string,engine:Mode,tracks:Track[],event:ScheduleEvent|null,version?:number,methodVersion?:number,

@@ -37,6 +37,17 @@
 .gMap .gMoreSteps{border:0;margin:0;padding:5px 0 0}
 .gMap .gMoreSteps summary{width:100%;border:0;background:var(--bg-muted)}
 .gMap .gMoreSteps button{padding:9px}
+.gPracticeSuccess{display:flex;align-items:center;gap:6px;color:var(--green);font-size:.92rem;font-weight:540;margin-bottom:8px}
+.gMap .gPracticeReview{padding-top:0;margin-bottom:8px}
+.gMap .gPracticeReview summary{justify-content:space-between;text-wrap:pretty}
+.gPracticeReview ol{margin:0;padding:0 6px 0 1.65rem;font-size:.94rem;line-height:1.45}
+.gPracticeReview li{padding:12px 0 6px;overflow-wrap:anywhere}
+.gPracticeReview li+li{border-top:1px solid var(--edge)}
+.gPracticeReview li::marker,.gPracticeReview strong{font-weight:600}
+.gPracticeReview p{margin:4px 0;color:var(--muted)}
+.gMap .gPracticeReview :is(button,a){display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 0;color:var(--green);font-weight:530;line-height:1.4}
+.gPracticeReview button span{min-width:0;overflow-wrap:anywhere}
+.gPracticeReview :is(button,a):hover{text-decoration:underline;text-underline-offset:3px}
 .gMap .gTabs{background:var(--bg-muted);border-radius:15px}
 .gMap .gTabs button{font-size:.92rem;font-weight:540;padding-inline:5px}
 .gMap .gTabs button[aria-pressed=true]{color:var(--green);box-shadow:0 1px 5px #1637271f}
@@ -224,6 +235,7 @@
 .ecoHourGrid button{border:0;padding:0;display:block;width:100%;height:100%;position:relative;background:var(--bg-muted);border-radius:6px}
 .ecoHourGrid button i{position:absolute;inset:auto 0 0;background:var(--green);border-radius:6px}
 .ecoHourGrid button[aria-pressed=true]{outline:2px solid var(--focus-ring);outline-offset:1px}
+.gFeedback .gPracticeAdded{font-weight:600;color:var(--green);font-size:.92em;margin-top:6px}
 .ecoAxis{display:flex;justify-content:space-between;align-items:center;font-size:.86rem;color:var(--muted)}
 @media(max-width:680px){
  .cbHR .economy .ecoKpis article{padding:14px}

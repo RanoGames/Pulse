@@ -98,10 +98,10 @@ class Coach:
             # unsafe output back to the model. Each generation is metered.
             if (not accepted and engine=="gigachat" and mode=="direct" and "текст вопроса" in context
                     and (text or failure.get()=="validation")):
-                short={k:context[k] for k in ("текст вопроса","предыдущая тема","роль","стиль") if k in context}
-                short["вопрос"]=("Дай один конкретный совет или понятное объяснение в двух коротких предложениях. "
-                                 "Только обычные слова на русском без цифр, ссылок, цен, названий компаний, "
-                                 "упоминаний курсов, сайтов, вакансий и персональных данных.")
+                short={k:context[k] for k in ("текст вопроса","предыдущая тема","роль","стиль","способ","определение") if k in context}
+                short["вопрос"]=("Ответь прямо на вопрос в двух коротких предложениях по-русски. "
+                                 "Сохрани условия и числа из задачи. Только простой текст без ссылок, "
+                                 "цен, названий компаний, курсов, вакансий и персональных данных.")
                 async with asyncio.timeout(5):
                     text=await self.provider.complete(system,mentor_prompt(short))
                 accepted=text if valid_mentor_reply(text,context) else None

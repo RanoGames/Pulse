@@ -8,6 +8,7 @@ import gigachat
 
 def test_educational_word_and_arithmetic_do_not_trigger_contact_filters():
     ctx={"режим":"direct"}
+    assert not gigachat.valid_mentor_reply("Используй eval для подсчёта результата.",ctx)
     assert gigachat.valid_mentor_reply("Упорядочь числа по возрастанию и возьми среднее из двух центральных.",ctx)
     assert not gigachat.valid_mentor_reply("Для выбора мне нужен твой возраст.",ctx)
     assert not gigachat.valid_mentor_reply("Это зависит от возраста студента.",ctx)
@@ -69,7 +70,8 @@ def test_official_backup_only_for_failed_connection(monkeypatch):
     assert seen == [gigachat.CHAT, gigachat.LEGACY_CHAT, gigachat.LEGACY_CHAT, gigachat.CHAT]
 
 
-def test_legacy_endpoint_receives_a_model_it_supports(monkeypatch):
+@pytest.mark.parametrize("preferred,backup",[("GigaChat-3-Lightning","GigaChat-2"),("GigaChat-3-Pro","GigaChat-2-Pro")])
+def test_legacy_endpoint_receives_a_model_it_supports(monkeypatch,preferred,backup):
     import json
     seen=[]
     def transport(request):
@@ -81,11 +83,33 @@ def test_legacy_endpoint_receives_a_model_it_supports(monkeypatch):
         monkeypatch.setattr(gigachat,"LEGACY_END",float("inf"))
         provider=gigachat.GigaChat()
         async with httpx.AsyncClient(transport=httpx.MockTransport(transport)) as client:
-            body={"model":"GigaChat-3-Lightning"}
+            body={"model":preferred}
             await provider._post_chat(client,"test",body)
-            assert body["model"]=="GigaChat-3-Lightning"
+            assert body["model"]==preferred
     asyncio.run(run())
-    assert seen==[(gigachat.CHAT,"GigaChat-3-Lightning"),(gigachat.LEGACY_CHAT,"GigaChat-2")]
+    assert seen==[(gigachat.CHAT,preferred),(gigachat.LEGACY_CHAT,backup)]
+
+
+def test_mentor_and_screening_use_separate_models(monkeypatch):
+    import json
+    seen=[]
+    def transport(request):
+        seen.append(json.loads(request.content)["model"])
+        return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":"Проверка"}}]})
+    client=httpx.AsyncClient
+    monkeypatch.setattr(httpx,"AsyncClient",lambda **kw:client(transport=httpx.MockTransport(transport),**kw))
+    monkeypatch.setenv("GIGACHAT_MODEL","GigaChat-3-Lightning")
+    monkeypatch.delenv("GIGACHAT_MENTOR_MODEL",raising=False)
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS","")
+    monkeypatch.setenv("GIGACHAT_ACCESS_TOKEN","test")
+    async def run():
+        provider=gigachat.GigaChat()
+        for system in (gigachat.SYSTEM,gigachat.CHAT_SYSTEM,gigachat.MENTOR_SYSTEM,gigachat.PYTHON_SYSTEM):
+            await provider.complete(system,"{}")
+        monkeypatch.setenv("GIGACHAT_MENTOR_MODEL","GigaChat-2-Pro")
+        await provider.complete(gigachat.CHAT_SYSTEM,"{}")
+    asyncio.run(run())
+    assert seen==["GigaChat-3-Lightning",*["GigaChat-3-Pro"]*3,"GigaChat-2-Pro"]
 
 
 @pytest.mark.parametrize("failure", [httpx.ReadTimeout("read"), httpx.ConnectError("CERTIFICATE_VERIFY_FAILED"), 401, 429, 503])

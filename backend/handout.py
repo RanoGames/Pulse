@@ -42,6 +42,13 @@ def make_pdf(plan, selected, done, full_url, lookup):
         return _render(plan, selected, done, full_url, lookup)
 
 
+def practice_summary(review):
+    answered, mistakes = review["answered"], review["mistakes"]
+    answers = "ответ" if answered == 1 else "ответа"
+    errors = "ошибка" if mistakes == 1 else "ошибки"
+    return f"{answered} {answers} · {mistakes} {errors}"
+
+
 def _render(plan, selected, done, full_url, lookup):
     out = BytesIO()
     c = Canvas(out, pagesize=A4, pageCompression=1)
@@ -131,6 +138,25 @@ def _render(plan, selected, done, full_url, lookup):
             link(ev["url"],38,690,515,88)
         else:
             text(38,694,"В каталоге пока нет будущих событий.",11,F,MUTED)
+        c.showPage()
+    for t in tracks:
+        review = t.get("remediation")
+        if not review or not review["mistakes"]:
+            continue
+        head("Разбор примерки")
+        text(38,102,t["title"],23,B,INK,516,2,1.08)
+        text(38,160,practice_summary(review),14,B,GREEN)
+        for j, item in enumerate(review["items"]):
+            y = 218 + 194*j
+            line(y-30)
+            text(38,y,item["skill"],16,B,INK,365,1)
+            if item.get("url"):
+                text(428,y,"Открыть материал",11,B,GREEN,130,1)
+                link(item["url"],428,y-14,126,20)
+            text(38,y+34,"Объяснение",11,B,MUTED)
+            text(142,y+34,item["feedback"],12,F,MUTED,414,0)
+            text(38,y+91,"Задание",11,B,GREEN)
+            text(142,y+91,item["task"],12,F,INK,414,0)
         c.showPage()
     # Keep optional reading separate from the three actions counted in the checklist.
     # A page holds at most two role sections, each with up to three linked materials.

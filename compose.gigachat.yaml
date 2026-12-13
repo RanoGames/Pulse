@@ -7,6 +7,7 @@ services:
       GIGACHAT_CA_BUNDLE: /opt/pulse/backend/certs/russian_trusted_root_ca.crt
       GIGACHAT_SCOPE: "${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}"
       GIGACHAT_MODEL: "${GIGACHAT_MODEL:-GigaChat-3-Lightning}"
+      GIGACHAT_MENTOR_MODEL: "${GIGACHAT_MENTOR_MODEL:-}"
 
 secrets:
   gigachat_credentials:
