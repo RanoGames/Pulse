@@ -78,7 +78,7 @@ async def framing(request:Request, call_next):
     rules=None
     try:
         if request.url.path in economy.ENDPOINTS and request.method=="POST":
-            rules=methodology.current.set(await run_in_threadpool(methodology.read))
+            rules=methodology.current.set(await run_in_threadpool(methodology.read_optional))
         response=await economy.measure(request,call_next)
     finally:
         if rules is not None:

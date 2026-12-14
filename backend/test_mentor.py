@@ -1,6 +1,6 @@
 from copy import deepcopy
 from io import BytesIO
-from datetime import date
+from datetime import date, timedelta
 import json
 
 import pytest
@@ -226,13 +226,14 @@ def test_catalog_empty(monkeypatch):
 
 def test_personal_event_and_offers(monkeypatch,tmp_path):
     a=events.nearest()
-    b={**a,"start":"2026-12-17","id":"mine","title":"По роли","roles":["3"]}
+    b_start=date.fromisoformat(a["start"])+timedelta(days=2)
+    b={**a,"start":b_start.isoformat(),"end":(b_start+timedelta(days=1)).isoformat(),"id":"mine","title":"По роли","roles":["3"]}
     rows=[{**a,"roles":["16"],"skills":[]},b]
     filepath=tmp_path/"events.json"
     filepath.write_text(json.dumps(rows))
     monkeypatch.setenv("PULSE_EVENTS_PATH",str(filepath))
     offers=tmp_path/"offers.json"
-    offers.write_text(json.dumps([{**b,"kind":"internship","deadline":"2027-01-02","roles":["3"]}]))
+    offers.write_text(json.dumps([{**b,"kind":"internship","deadline":(b_start+timedelta(days=10)).isoformat(),"roles":["3"]}]))
     monkeypatch.setenv("PULSE_OPPORTUNITIES_PATH",str(offers))
     data=payload()
     assert data["plan"]["event"]["id"]==a["id"]

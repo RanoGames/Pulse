@@ -19,7 +19,7 @@ type Topic='Каталог'|'Кандидаты'|'Приглашения'|'Ан�
 const sections=[['Кандидаты',UsersRound],['Каталог',ClipboardList],['Приглашения',Mail],['Аналитика',ChartColumn]] as const
 const status={pending:'Ожидает ответа',accepted:'Принято',declined:'Отклонено',cancelled:'Отозвано'}
 const topics=['Собеседование','Разбор портфолио','Знакомство с командой']
-const now=()=>new Date(Date.now()+5*3600e3).toISOString().slice(0,10)
+const now=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 const fresh=():Post=>({version:0,active:true,title:'',kind:'vacancy',description:'',url:'',skills:[],roles:[]})
 const recruiting=(post:Post)=>['vacancy','internship','course'].includes(post.kind)
 const active=(p:Post)=>p.active&&(!p.deadline||p.deadline>=now())&&(!p.end||p.end>=now())

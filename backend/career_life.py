@@ -274,7 +274,7 @@ def mark_read(body:Mark,owner:str=Depends(student)):
 @router.get("/hr/outcomes",dependencies=[Depends(organizer)])
 def totals():
     report={"participants":0,"totals":{key:0 for key in sorted(KINDS)},"subscriptions":0,"notifications":0}
-    with archive() as db:
+    with archive(write=False) as db:
         # Project only the counters and self-reported marks, never chat IDs, search terms or student records.
         if db.postgres:
             fields="""state::jsonb->'life'->'outcomes',
@@ -294,9 +294,8 @@ def totals():
 
 
 def worker_access(request:Request,x_pulse_worker:str=Header(default="")):
-    key=worker.secret()
-    if (not key or not request.client or request.client.host not in ("127.0.0.1","::1")
-            or not hmac.compare_digest(x_pulse_worker.encode(),key.encode())):
+    host=request.client.host if request.client else ""
+    if not worker.authorized(host,x_pulse_worker):
         raise HTTPException(403,"Нужен подключённый локальный бот.")
 
 

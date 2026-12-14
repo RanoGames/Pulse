@@ -19,11 +19,13 @@ import tempfile
 import threading
 import time
 import uuid
+from zoneinfo import ZoneInfo
 
 from starlette.concurrency import run_in_threadpool
 
 from identity import signing_key
-from cabinet_store import tenant, test_hr_session
+from cabinet_store import DB_ERRORS, postgres_conn, tenant, test_hr_session
+from events import resolve_timezone
 
 ROOT = Path(__file__).resolve().parent / ".runtime"
 IDLE = 30
@@ -166,8 +168,55 @@ CREATE TABLE IF NOT EXISTS model_hours (
  PRIMARY KEY(org,hour,event)
 );
 """
+SCHEMA_POSTGRES = (
+    """CREATE TABLE IF NOT EXISTS dialogs (
+ sid TEXT PRIMARY KEY, org TEXT NOT NULL, began DOUBLE PRECISION NOT NULL, last DOUBLE PRECISION NOT NULL,
+ mapped DOUBLE PRECISION DEFAULT 0, stage INTEGER DEFAULT 0, art TEXT DEFAULT '', reason TEXT DEFAULT '',
+ fingerprint TEXT DEFAULT '', messages INTEGER DEFAULT 0, interest INTEGER DEFAULT 0,
+ provider BIGINT DEFAULT 0, estimated BIGINT DEFAULT 0, cloud BIGINT DEFAULT 0,
+ spent BIGINT DEFAULT 0, pending BIGINT DEFAULT 0, calls INTEGER DEFAULT 0,
+ limited INTEGER DEFAULT 0, hits INTEGER DEFAULT 0, local INTEGER DEFAULT 0,
+ errors INTEGER DEFAULT 0, searches INTEGER DEFAULT 0, search_hits INTEGER DEFAULT 0,
+ later_calls INTEGER DEFAULT 0, later_tokens BIGINT DEFAULT 0, over_budget INTEGER DEFAULT 0,
+ map_builds INTEGER DEFAULT 0, quoted_cost DOUBLE PRECISION DEFAULT 0,
+ unpriced BIGINT DEFAULT 0, later_cost DOUBLE PRECISION DEFAULT 0,
+ later_unpriced BIGINT DEFAULT 0, later_cloud BIGINT DEFAULT 0, later_hits INTEGER DEFAULT 0
+)""",
+    "CREATE INDEX IF NOT EXISTS dialogs_cohort ON dialogs(org, began)",
+    """CREATE TABLE IF NOT EXISTS pending_calls (
+ ticket TEXT PRIMARY KEY, sid TEXT NOT NULL REFERENCES dialogs(sid) ON DELETE CASCADE,
+ reserved BIGINT NOT NULL, cloud INTEGER NOT NULL, began DOUBLE PRECISION NOT NULL,
+ rate DOUBLE PRECISION DEFAULT 0, cap BIGINT DEFAULT 0, later INTEGER DEFAULT 0, hour BIGINT DEFAULT 0
+)""",
+    "CREATE INDEX IF NOT EXISTS pending_age ON pending_calls(began)",
+    """CREATE TABLE IF NOT EXISTS model_policy (
+ org TEXT NOT NULL, revision INTEGER NOT NULL, changed DOUBLE PRECISION NOT NULL,
+ cap BIGINT NOT NULL, reserve BIGINT NOT NULL, rate DOUBLE PRECISION NOT NULL,
+ PRIMARY KEY(org,revision)
+)""",
+    """CREATE TABLE IF NOT EXISTS model_hours (
+ org TEXT NOT NULL, hour BIGINT NOT NULL, event TEXT NOT NULL,
+ calls INTEGER NOT NULL DEFAULT 0, tokens BIGINT NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(org,hour,event)
+)""",
+)
+_PG_UPGRADES = (
+    "ALTER TABLE dialogs ADD COLUMN IF NOT EXISTS interest INTEGER DEFAULT 0",
+    "ALTER TABLE dialogs ADD COLUMN IF NOT EXISTS map_builds INTEGER DEFAULT 0",
+    "ALTER TABLE dialogs ADD COLUMN IF NOT EXISTS quoted_cost DOUBLE PRECISION DEFAULT 0",
+    "ALTER TABLE dialogs ADD COLUMN IF NOT EXISTS unpriced BIGINT DEFAULT 0",
+    "ALTER TABLE dialogs ADD COLUMN IF NOT EXISTS later_cost DOUBLE PRECISION DEFAULT 0",
+    "ALTER TABLE dialogs ADD COLUMN IF NOT EXISTS later_unpriced BIGINT DEFAULT 0",
+    "ALTER TABLE dialogs ADD COLUMN IF NOT EXISTS later_cloud BIGINT DEFAULT 0",
+    "ALTER TABLE dialogs ADD COLUMN IF NOT EXISTS later_hits INTEGER DEFAULT 0",
+    "ALTER TABLE pending_calls ADD COLUMN IF NOT EXISTS rate DOUBLE PRECISION DEFAULT 0",
+    "ALTER TABLE pending_calls ADD COLUMN IF NOT EXISTS cap BIGINT DEFAULT 0",
+    "ALTER TABLE pending_calls ADD COLUMN IF NOT EXISTS later INTEGER DEFAULT 0",
+    "ALTER TABLE pending_calls ADD COLUMN IF NOT EXISTS hour BIGINT DEFAULT 0",
+)
 _init_lock = threading.Lock()
 _test_dir = None
+_prepared_pg: set[tuple[str, str]] = set()
 
 
 def db_path():
@@ -182,7 +231,7 @@ def db_path():
 
 
 @lru_cache(maxsize=32)
-def _prepare(path):
+def _prepare_sqlite(path):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(sqlite3.connect(path, timeout=4)) as db:
         db.execute("PRAGMA journal_mode=WAL")
@@ -212,8 +261,60 @@ def _prepare(path):
                         db.execute("UPDATE dialogs SET map_builds=1 WHERE mapped>0 OR art<>''")
 
 
+def _prepare(path):
+    if not path.is_file():
+        _prepare_sqlite.cache_clear()
+    return _prepare_sqlite(path)
+
+
+def reset_caches():
+    _prepare_sqlite.cache_clear()
+    with _init_lock:
+        _prepared_pg.clear()
+
+
+_prepare.cache_clear = reset_caches
+_prepare.cache_info = _prepare_sqlite.cache_info
+
+
+class _EcoDB:
+    def __init__(self, conn, postgres: bool):
+        self.conn = conn
+        self.postgres = postgres
+
+    def execute(self, query, params=()):
+        if self.postgres:
+            from psycopg.rows import dict_row
+            query = query.replace("?", "%s")
+            cur = self.conn.cursor(row_factory=dict_row)
+            return cur.execute(query, params)
+        return self.conn.execute(query, params)
+
+
+def _postgres_dsn():
+    if os.getenv("PULSE_ECONOMY_DB"):
+        return None
+    return os.getenv("PULSE_CABINET_POSTGRES") or None
+
+
 @contextmanager
 def tx(write=True):
+    if dsn := _postgres_dsn():
+        pg_key = (dsn, "")
+        with _init_lock:
+            need_prepare = pg_key not in _prepared_pg
+        with postgres_conn(dsn) as conn:
+            if need_prepare:
+                conn.execute("SELECT pg_advisory_xact_lock(83891246)")
+                for stmt in (*SCHEMA_POSTGRES, *_PG_UPGRADES):
+                    conn.execute(stmt)
+            yield _EcoDB(conn, True)
+            if hasattr(conn, "commit"):
+                conn.commit()
+            if need_prepare:
+                with _init_lock:
+                    _prepared_pg.add(pg_key)
+        return
     path = db_path()
     with _init_lock:
         _prepare(path)
@@ -221,7 +322,7 @@ def tx(write=True):
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-        yield db
+        yield _EcoDB(db, False)
 
 
 def _policy(db):
@@ -247,7 +348,7 @@ def set_policy(revision, cap, reserve, rate):
 
 def _insert(db, turn):
     first = turn.event in {"interview","plan"}
-    db.execute("""INSERT OR IGNORE INTO dialogs(sid,org,began,last,stage) VALUES (?,?,?,?,?)""",
+    db.execute("""INSERT INTO dialogs(sid,org,began,last,stage) VALUES (?,?,?,?,?) ON CONFLICT(sid) DO NOTHING""",
                (turn.sid, partner(), turn.started, turn.started, int(first)))
     if first:
         db.execute("UPDATE dialogs SET stage=1,began=? WHERE sid=? AND stage=0", (turn.started,turn.sid))
@@ -258,7 +359,8 @@ def _hour(db, turn, *, calls=0, tokens=0, errors=0):
     # cannot be derived from the cohort where an entire dialog belongs to day 1.
     db.execute("""INSERT INTO model_hours(org,hour,event,calls,tokens,errors)
                   VALUES (?,?,?,?,?,?) ON CONFLICT(org,hour,event) DO UPDATE SET
-                  calls=calls+excluded.calls,tokens=tokens+excluded.tokens,errors=errors+excluded.errors""",
+                  calls=model_hours.calls+excluded.calls,tokens=model_hours.tokens+excluded.tokens,
+                  errors=model_hours.errors+excluded.errors""",
                (partner(),turn.requested,turn.event,calls,tokens,errors))
 
 
@@ -273,7 +375,7 @@ def _account(db,row,used,actual):
     else:
         db.execute("""UPDATE dialogs SET pending=pending-?,spent=spent+?,provider=provider+?,
                       estimated=estimated+?,cloud=cloud+?,quoted_cost=quoted_cost+?,unpriced=unpriced+?,
-                      over_budget=max(over_budget,spent+?>?) WHERE sid=?""",
+                      over_budget=CASE WHEN spent+?>? THEN 1 ELSE over_budget END WHERE sid=?""",
                    (row["reserved"],used,used if actual else 0,0 if actual else used,
                     cloud,cost,unpriced,used,row["cap"] or limit(),row["sid"]))
 
@@ -349,10 +451,10 @@ def _finish(turn, ok):
             db.execute("UPDATE dialogs SET errors=errors+?,hits=hits+?,limited=limited+?,art=? WHERE sid=?",
                        (int(not ok or turn.failed),turn.hits,turn.limited,versions,turn.sid))
             return
-        db.execute("""UPDATE dialogs SET last=?,stage=max(stage,?),reason='',messages=?,
-                    fingerprint=coalesce(nullif(?,''),fingerprint),art=?,
+        db.execute("""UPDATE dialogs SET last=?,stage=CASE WHEN stage>? THEN stage ELSE ? END,reason='',messages=?,
+                    fingerprint=coalesce(nullif(CAST(? AS TEXT),''),fingerprint),art=?,
                     hits=hits+?,limited=limited+?,local=local+?,errors=errors+? WHERE sid=?""",
-                   (now,turn.stage,messages,turn.fingerprint,versions,turn.hits,turn.limited,
+                   (now,turn.stage,turn.stage,messages,turn.fingerprint,versions,turn.hits,turn.limited,
                     int(not turn.calls),int(turn.failed),turn.sid))
 
 
@@ -381,7 +483,7 @@ async def measure(request, call_next):
         current.reset(token)
         try:
             await run_in_threadpool(_finish, turn, response is not None and response.status_code < 400)
-        except (sqlite3.Error, OSError):
+        except DB_ERRORS:
             turn.unavailable = True
     response.headers[SESSION] = raw
     if turn.meter:
@@ -402,8 +504,9 @@ def mark_open(sid, seed, final=False):
     stage = 5 if final else 4
     with tx() as db:
         # A map can arrive before its choices event. The late event must be a no-op.
-        result = db.execute("""UPDATE dialogs SET mapped=?,last=?,stage=?,reason=''
-                            WHERE sid=? AND stage>=3 AND stage<? AND mapped=0 AND instr(art,?)>0""",
+        art_match = "strpos(art,?)>0" if db.postgres else "instr(art,?)>0"
+        result = db.execute(f"""UPDATE dialogs SET mapped=?,last=?,stage=?,reason=''
+                            WHERE sid=? AND stage>=3 AND stage<? AND mapped=0 AND {art_match}""",
                             (now if final else 0,now,stage,sid,stage,digest(sid,"art",seed)))
         return bool(result.rowcount)
 
@@ -475,7 +578,7 @@ class Charge:
             return self
         try:
             self.ticket = await run_in_threadpool(_reserve, self.turn,self.maximum,self.cloud)
-        except (OSError, sqlite3.Error):
+        except DB_ERRORS:
             self.turn.unavailable = True
             self.turn.failed = True
             return None
@@ -501,7 +604,7 @@ class Charge:
         used = self.actual if self.actual is not None else (self.maximum if self.dispatched else 0)
         try:
             await asyncio.shield(run_in_threadpool(_settle,self.turn,self.ticket,used,self.actual is not None,self.cloud))
-        except (OSError, sqlite3.Error):
+        except DB_ERRORS:
             self.turn.unavailable = True
 
 
@@ -568,7 +671,7 @@ async def cached(key, request, valid):
         try:
             if (await run_in_threadpool(policy))["cap"] == 0:
                 key=""
-        except (OSError, sqlite3.Error):
+        except DB_ERRORS:
             key=""
     if not turn or not key:
         result = await request()
@@ -615,104 +718,132 @@ async def cached(key, request, valid):
 
 
 def report(days, since=None, until=None):
-    """Cohort by dialog start in Yekaterinburg. No per-session records in the dashboard."""
+    """Cohort by dialog start in configured timezone. No per-session records in the dashboard."""
     now = time.time()
-    today = datetime.fromtimestamp(now,ZONE).replace(hour=0,minute=0,second=0,microsecond=0)
+    tz = resolve_timezone()
+    now_dt = datetime.fromtimestamp(now, tz)
+    offset = now_dt.utcoffset() or timedelta(0)
+    offset_sec = int(offset.total_seconds())
+    sign = "+" if offset_sec >= 0 else "-"
+    abs_sec = abs(offset_sec)
+    offset_str = f"UTC{sign}{abs_sec // 3600:02d}:{(abs_sec % 3600) // 60:02d}"
+    today = now_dt.replace(hour=0, minute=0, second=0, microsecond=0)
     if since is None:
-        since,until = today.date()-timedelta(days=days-1),today.date()
-    days = (until-since).days+1
-    start = datetime.combine(since,datetime.min.time(),ZONE).timestamp()
-    stop = start + days*86400
-    first_hour = (int(now//3600)-23)*3600
-    hours = {h:{"hour":datetime.fromtimestamp(h,ZONE).isoformat(),"calls":0,"tokens":0,"errors":0}
-             for h in range(first_hour,first_hour+24*3600,3600)}
-    by_task=Counter()
+        since, until = today.date() - timedelta(days=days - 1), today.date()
+    days = (until - since).days + 1
+    start = datetime.combine(since, datetime.min.time(), tz).timestamp()
+    stop = datetime.combine(until + timedelta(days=1), datetime.min.time(), tz).timestamp()
+    first_hour = (int(now // 3600) - 23) * 3600
+    hours = {h: {"hour": datetime.fromtimestamp(h, tz).isoformat(), "calls": 0, "tokens": 0, "errors": 0}
+             for h in range(first_hour, first_hour + 24 * 3600, 3600)}
+    by_task = Counter()
     if not test_hr_session.get():
         with tx() as db:
             _expire(db, now)
     with tx(write=False) as db:
-        # Only aggregated columns leave SQLite. Neither full rows nor identifiers
+        # Only aggregated columns leave DB. Neither full rows nor identifiers
         # are materialized in the reporting process, even for long date ranges.
-        scope=(partner(),start,stop)
-        settings=_policy(db)
-        sums=db.execute("""
+        scope = (partner(), start, stop)
+        settings = _policy(db)
+        sums = db.execute("""
             SELECT count(*) AS dialogs,
                    count(*) FILTER (WHERE mapped>0) AS maps,
                    count(*) FILTER (WHERE interest=1) AS interests,
                    count(*) FILTER (WHERE interest=1 AND mapped>0) AS interest_maps,
-                   total(max(0,last-began)) AS seconds, total(messages) AS messages,
-                   total(spent) AS tokens, total(provider) AS provider_tokens,
-                   total(estimated) AS estimated_tokens, total(cloud) AS cloud_tokens,
-                   total(map_builds) AS map_builds, count(*) FILTER (WHERE map_builds>0) AS built_sessions,
-                   total(max(map_builds-1,0)) AS repeat_builds,
+                   COALESCE(SUM(CASE WHEN last>began THEN last-began ELSE 0 END), 0) AS seconds,
+                   COALESCE(SUM(messages), 0) AS messages,
+                   COALESCE(SUM(spent), 0) AS tokens, COALESCE(SUM(provider), 0) AS provider_tokens,
+                   COALESCE(SUM(estimated), 0) AS estimated_tokens, COALESCE(SUM(cloud), 0) AS cloud_tokens,
+                   COALESCE(SUM(map_builds), 0) AS map_builds, count(*) FILTER (WHERE map_builds>0) AS built_sessions,
+                   COALESCE(SUM(CASE WHEN map_builds>1 THEN map_builds-1 ELSE 0 END), 0) AS repeat_builds,
                    count(*) FILTER (WHERE map_builds>0 AND mapped=0) AS unopened,
-                   total(spent) FILTER (WHERE mapped=0) AS without_map_tokens,
-                   total(cloud) FILTER (WHERE mapped>0) AS finished_cloud,
-                   total(quoted_cost) AS quoted_cost, total(unpriced) AS unpriced,
-                   total(quoted_cost) FILTER (WHERE mapped>0) AS finished_cost,
-                   total(unpriced) FILTER (WHERE mapped>0) AS finished_unpriced,
-                   total(pending) AS pending_tokens, total(over_budget) AS over_budget,
-                   total(calls) AS calls, total(hits) AS cache_hits,
-                   total(limited) AS limited, total(local) AS local_replies, total(errors) AS errors
-            FROM dialogs WHERE org=? AND began>=? AND began<? AND stage>0""",scope).fetchone()
-        extra=db.execute("""
-            SELECT total(searches) AS searches, total(search_hits) AS search_hits,
-                   total(later_cost) AS later_cost, total(later_unpriced) AS later_unpriced,
-                   total(later_cloud) AS later_cloud, total(later_hits) AS later_hits,
-                   total(later_tokens) AS after_map_tokens, total(later_calls) AS after_map_calls
-            FROM dialogs WHERE org=? AND began>=? AND began<?""",scope).fetchone()
-        stages,stops,reasons = Counter(),Counter(),Counter()
+                   COALESCE(SUM(spent) FILTER (WHERE mapped=0), 0) AS without_map_tokens,
+                   COALESCE(SUM(cloud) FILTER (WHERE mapped>0), 0) AS finished_cloud,
+                   COALESCE(SUM(quoted_cost), 0) AS quoted_cost, COALESCE(SUM(unpriced), 0) AS unpriced,
+                   COALESCE(SUM(quoted_cost) FILTER (WHERE mapped>0), 0) AS finished_cost,
+                   COALESCE(SUM(unpriced) FILTER (WHERE mapped>0), 0) AS finished_unpriced,
+                   COALESCE(SUM(pending), 0) AS pending_tokens, COALESCE(SUM(over_budget), 0) AS over_budget,
+                   COALESCE(SUM(calls), 0) AS calls, COALESCE(SUM(hits), 0) AS cache_hits,
+                   COALESCE(SUM(limited), 0) AS limited, COALESCE(SUM(local), 0) AS local_replies,
+                   COALESCE(SUM(errors), 0) AS errors
+            FROM dialogs WHERE org=? AND began>=? AND began<? AND stage>0""", scope).fetchone()
+        extra = db.execute("""
+            SELECT COALESCE(SUM(searches), 0) AS searches, COALESCE(SUM(search_hits), 0) AS search_hits,
+                   COALESCE(SUM(later_cost), 0) AS later_cost, COALESCE(SUM(later_unpriced), 0) AS later_unpriced,
+                   COALESCE(SUM(later_cloud), 0) AS later_cloud, COALESCE(SUM(later_hits), 0) AS later_hits,
+                   COALESCE(SUM(later_tokens), 0) AS after_map_tokens, COALESCE(SUM(later_calls), 0) AS after_map_calls
+            FROM dialogs WHERE org=? AND began>=? AND began<?""", scope).fetchone()
+        stages, stops, reasons = Counter(), Counter(), Counter()
         for row in db.execute("""
             SELECT stage,reason,(mapped=0 AND (reason<>'' OR last<?)) AS stopped,count(*) AS n
             FROM dialogs WHERE org=? AND began>=? AND began<? AND stage>0 GROUP BY stage,reason,stopped""",
-                              (now-IDLE*60,*scope)):
-            for name,_ in STAGES[:row["stage"]]:
-                stages[name]+=row["n"]
+                              (now - IDLE * 60, *scope)):
+            for name, _ in STAGES[:row["stage"]]:
+                stages[name] += row["n"]
             if row["stopped"]:
-                stops[STAGES[row["stage"]-1][0]]+=row["n"]
-                reasons[row["reason"] or "unknown"]+=row["n"]
-        daily = [dict(row) for row in db.execute("""
-            SELECT date(began,'unixepoch','+5 hours') AS date,count(*) AS dialogs,
-                   count(*) FILTER (WHERE mapped>0) AS maps,sum(spent) AS tokens
-            FROM dialogs WHERE org=? AND began>=? AND began<? AND stage>0 GROUP BY date ORDER BY date""",scope)]
-        for item in db.execute("SELECT * FROM model_hours WHERE org=? AND hour>=?",(partner(),first_hour)):
+                stops[STAGES[row["stage"] - 1][0]] += row["n"]
+                reasons[row["reason"] or "unknown"] += row["n"]
+        if db.postgres:
+            if isinstance(tz, ZoneInfo):
+                daily_sql = """
+                    SELECT to_char(to_timestamp(began) AT TIME ZONE ?, 'YYYY-MM-DD') AS date, count(*) AS dialogs,
+                           count(*) FILTER (WHERE mapped>0) AS maps, COALESCE(SUM(spent), 0)::BIGINT AS tokens
+                    FROM dialogs WHERE org=? AND began>=? AND began<? AND stage>0 GROUP BY 1 ORDER BY 1"""
+                daily_params = (tz.key, *scope)
+            else:
+                daily_sql = """
+                    SELECT to_char((to_timestamp(began) + (? * interval '1 second')) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+                           count(*) AS dialogs, count(*) FILTER (WHERE mapped>0) AS maps, COALESCE(SUM(spent), 0)::BIGINT AS tokens
+                    FROM dialogs WHERE org=? AND began>=? AND began<? AND stage>0 GROUP BY 1 ORDER BY 1"""
+                daily_params = (offset_sec, *scope)
+        else:
+            daily_sql = """
+                SELECT date(began, 'unixepoch', ?) AS date, count(*) AS dialogs,
+                       count(*) FILTER (WHERE mapped>0) AS maps, COALESCE(SUM(spent), 0) AS tokens
+                FROM dialogs WHERE org=? AND began>=? AND began<? AND stage>0 GROUP BY 1 ORDER BY 1"""
+            daily_params = (f"{offset_sec:+d} seconds", *scope)
+        daily = [dict(row) for row in db.execute(daily_sql, daily_params)]
+        for item in db.execute("SELECT * FROM model_hours WHERE org=? AND hour>=?", (partner(), first_hour)):
             if item["hour"] not in hours:
                 continue
-            bucket=hours[item["hour"]]
-            for name in ("calls","tokens","errors"):
-                bucket[name]+=item[name]
-            by_task[item["event"]]+=item["calls"]
-    n,m = sums["dialogs"],sums["maps"]
+            bucket = hours[item["hour"]]
+            for name in ("calls", "tokens", "errors"):
+                bucket[name] += item[name]
+            by_task[item["event"]] += item["calls"]
+    n, m = sums["dialogs"], sums["maps"]
     dropped = sum(stops.values())
-    def ratio(value,size):
-        return round(value/size,4) if size else 0
+    def ratio(value, size):
+        return round(value / size, 4) if size else 0
     rate = settings["rate"]
-    def rubles(cost,missing,count=1):
-        return round(cost/count,6) if (rate or cost) and not missing and count else None
-    def series(labels,counts):
-        return [{"id":name,"label":label,"count":counts[name]} for name,label in labels]
+    def rubles(cost, missing, count=1):
+        return round(float(cost) / count, 6) if (rate or cost) and not missing and count else None
+    def series(labels, counts):
+        return [{"id": name, "label": label, "count": counts[name]} for name, label in labels]
+    quoted_cost = float(sums["quoted_cost"])
+    finished_cost = float(sums["finished_cost"])
+    later_cost = float(extra["later_cost"])
     return {
-        "days":days,"timezone":"UTC+05:00","dialogs":n,"maps":m,"conversion":ratio(m,n),
-        "start":since.isoformat(),"end":until.isoformat(),
-        "interests":sums["interests"],"interest_maps":sums["interest_maps"],
-        "interest_conversion":ratio(sums["interest_maps"],sums["interests"]),
-        "active":n-m-dropped,"abandoned":dropped,"idle_minutes":IDLE,
-        "avg_messages":ratio(sums["messages"],n),"avg_seconds":ratio(sums["seconds"],n),
-        **{name:int(sums[name]) for name in ("tokens","provider_tokens","estimated_tokens","cloud_tokens","finished_cloud",
-             "pending_tokens","over_budget","calls","cache_hits","limited","local_replies","errors",
-             "map_builds","built_sessions","repeat_builds","unopened","without_map_tokens","unpriced")},
-        **{name:int(extra[name]) for name in extra.keys() if name!="later_cost"},
-        "token_limit":settings["cap"],"price_per_1k":rate,"policy":settings,"editable":not test_hr_session.get(),
-        "cost":rubles(sums["quoted_cost"],sums["unpriced"]),
-        "priced_subtotal":round(sums["quoted_cost"],6),
-        "without_map_cost":rubles(sums["quoted_cost"]-sums["finished_cost"],sums["unpriced"]-sums["finished_unpriced"]),
-        "after_map_cost":rubles(extra["later_cost"],extra["later_unpriced"]),
-        "cost_per_map":rubles(sums["finished_cost"],sums["finished_unpriced"],m),
-        "cost_all_per_map":rubles(sums["quoted_cost"],sums["unpriced"],m),"tokens_per_map":ratio(sums["tokens"],m) if m else None,
-        "cache_ttl":ttl(),"funnel":series(STAGES,stages),"stops":series(STAGES[:-1],stops),
-        "reasons":series(REASONS.items(),reasons),"daily":daily,
-        "hourly":list(hours.values()),"tasks":series(TASKS.items(),by_task),
-        "benchmark":benchmark(),
+        "days": days, "timezone": offset_str, "dialogs": n, "maps": m, "conversion": ratio(m, n),
+        "start": since.isoformat(), "end": until.isoformat(),
+        "interests": sums["interests"], "interest_maps": sums["interest_maps"],
+        "interest_conversion": ratio(sums["interest_maps"], sums["interests"]),
+        "active": n - m - dropped, "abandoned": dropped, "idle_minutes": IDLE,
+        "avg_messages": ratio(sums["messages"], n), "avg_seconds": ratio(float(sums["seconds"]), n),
+        **{name: int(sums[name]) for name in ("tokens", "provider_tokens", "estimated_tokens", "cloud_tokens", "finished_cloud",
+             "pending_tokens", "over_budget", "calls", "cache_hits", "limited", "local_replies", "errors",
+             "map_builds", "built_sessions", "repeat_builds", "unopened", "without_map_tokens", "unpriced")},
+        **{name: int(extra[name]) for name in extra.keys() if name != "later_cost"},
+        "token_limit": settings["cap"], "price_per_1k": rate, "policy": settings, "editable": not test_hr_session.get(),
+        "cost": rubles(quoted_cost, sums["unpriced"]),
+        "priced_subtotal": round(quoted_cost, 6),
+        "without_map_cost": rubles(quoted_cost - finished_cost, sums["unpriced"] - sums["finished_unpriced"]),
+        "after_map_cost": rubles(later_cost, extra["later_unpriced"]),
+        "cost_per_map": rubles(finished_cost, sums["finished_unpriced"], m),
+        "cost_all_per_map": rubles(quoted_cost, sums["unpriced"], m), "tokens_per_map": ratio(int(sums["tokens"]), m) if m else None,
+        "cache_ttl": ttl(), "funnel": series(STAGES, stages), "stops": series(STAGES[:-1], stops),
+        "reasons": series(REASONS.items(), reasons), "daily": daily,
+        "hourly": list(hours.values()), "tasks": series(TASKS.items(), by_task),
+        "benchmark": benchmark(),
     }
 
 

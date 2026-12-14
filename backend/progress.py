@@ -7,10 +7,11 @@ import os
 import secrets
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import Field, StrictBool, StrictInt
 
 import cabinet_store as store
+import career_life_worker
 from cabinet import student, account, now, append_version, auth, no_store
 from cabinet_store import latest, chosen, archive, tenant, test_hr_session
 from interview import Strict
@@ -180,7 +181,7 @@ def activate(transfer,link):
 
 @router.post("/cabinet/progress")
 def read(data:Selection,owner:str=Depends(student)):
-    with archive() as db:
+    with archive(write=False) as db:
         a=account(db,owner)
         return state(a) if match(a,data.signature,data.track) else {"matched":False}
 
@@ -206,8 +207,9 @@ def unlink(owner:str=Depends(student)):
 
 
 @router.post("/telegram/progress",include_in_schema=False)
-def worker(data:BotCheck,request:Request):
-    if not request.client or request.client.host not in ("127.0.0.1","::1") or test_hr_session.get():
+def worker(data:BotCheck,request:Request,x_pulse_worker:str=Header(default="")):
+    host=request.client.host if request.client else ""
+    if test_hr_session.get() or not career_life_worker.authorized(host,x_pulse_worker):
         raise HTTPException(403,"Доступно только локальному боту.")
     with archive() as db:
         owner,a,digest=by_grant(db,data.grant)

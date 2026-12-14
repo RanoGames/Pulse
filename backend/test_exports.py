@@ -72,7 +72,8 @@ def plan():
     assert len(result["tracks"]) == 2
     assert [len(t["steps"]) for t in result["tracks"]] == [3, 3]
     assert result["event"] == call(NEAREST).json()["event"]
-    assert result["event"]["start"] == "2026-12-15"
+    assert date.fromisoformat(result["event"]["start"]) >= events.today()
+    assert result["event"]["id"] == "ml-consult"
     return result
 
 
@@ -225,11 +226,12 @@ def test_calendar_drafts_match_signed_file(plan, selected):
         for i,s in enumerate(plan["tracks"][selected]["steps"], 1):
             assert ORIGIN + s["url"] in body
             assert f"{i}. [{'x' if i==2 else ' '}] "+s['title'][:12] in body
+        ev=plan["tracks"][selected]["event"]
         if key=="google":
-            assert query["dates"]==["20261215/20261226"]
+            assert query["dates"]==[(ev["start"]+"/"+ev["end"]).replace("-","")]
         else:
             assert query["allday"]==["true"]
-            assert query["startdt"]==["2026-12-15"] and query["enddt"]==["2026-12-26"]
+            assert query["startdt"]==[ev["start"]] and query["enddt"]==[ev["end"]]
 
 
 def test_one_day_calendar_reserved_characters_and_long_text(plan):
@@ -256,7 +258,7 @@ def test_one_day_calendar_reserved_characters_and_long_text(plan):
 
 
 def test_stale_and_exhausted_schedule(plan, monkeypatch):
-    monkeypatch.setattr(events, "today", lambda: date(2026, 12, 26))
+    monkeypatch.setattr(events, "today", lambda: date.fromisoformat(plan["event"]["start"]) + timedelta(days=1))
     event = call(NEAREST).json()["event"]
     assert date.fromisoformat(event["start"]) >= events.today()
     assert event["id"] != plan["event"]["id"]

@@ -1,6 +1,7 @@
 """Opt-in alerts for the private Telegram worker, isolated from the account store."""
 from pathlib import Path
 import asyncio
+import hmac
 import os
 import re
 import secrets
@@ -36,6 +37,11 @@ def secret():
     except (OSError, UnicodeError):
         pass
     return ""
+
+
+def authorized(host: str, header: str) -> bool:
+    key = secret()
+    return bool(key and host in ("127.0.0.1", "::1") and hmac.compare_digest(header.encode(), key.encode()))
 
 
 async def call(bot, command, **data):

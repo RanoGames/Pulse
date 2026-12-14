@@ -25,6 +25,30 @@ const speechWindow = window as SpeechWindow
 const BrowserEngine = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
 let warmed = false
 
+function timeoutSignal(ms: number) {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(new DOMException('TimeoutError', 'TimeoutError')), ms)
+  return {signal: controller.signal, clear: () => clearTimeout(timer)}
+}
+
+function combineTimeout(parent: AbortSignal, ms: number) {
+  const controller = new AbortController()
+  const onParent = () => controller.abort(parent.reason)
+  if (parent.aborted) {
+    onParent()
+    return {signal: controller.signal, clear: () => {}}
+  }
+  parent.addEventListener('abort', onParent, {once: true})
+  const timer = window.setTimeout(() => controller.abort(new DOMException('TimeoutError', 'TimeoutError')), ms)
+  return {
+    signal: controller.signal,
+    clear: () => {
+      clearTimeout(timer)
+      parent.removeEventListener('abort', onParent)
+    }
+  }
+}
+
 // The browser decodes its own recording and resamples to mono PCM16.
 async function pcm16(blob: Blob) {
   const audio = await new OfflineAudioContext(1, 1, rate).decodeAudioData(await blob.arrayBuffer())
@@ -58,8 +82,9 @@ export default function Voice({onText, onActive, disabled}: Props) {
     if (!local || warmed) return
     // Warm the model once per page. Consume the response before the next navigation.
     warmed = true
-    fetch(route + '/status', {redirect:'error', signal:AbortSignal.timeout(12000)})
-      .then(r=>r.json()).catch(()=>{ warmed=false })
+    const timeout = timeoutSignal(12000)
+    fetch(route + '/status?warm=1', {redirect:'error', signal: timeout.signal})
+      .then(r=>r.json()).catch(()=>{ warmed=false }).finally(timeout.clear)
   }, [local])
 
   useEffect(() => {
@@ -98,10 +123,13 @@ export default function Voice({onText, onActive, disabled}: Props) {
     let timer = 0
     let limit = 0
     let active = true
-    function release() {
+    function stopTracks() {
       clearInterval(timer)
-      clearTimeout(limit)
       stream?.getTracks().forEach(track => track.stop())
+    }
+    function release() {
+      clearTimeout(limit)
+      stopTracks()
     }
     function dispose() {
       if (!active) return
@@ -167,8 +195,9 @@ export default function Voice({onText, onActive, disabled}: Props) {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !window.OfflineAudioContext) {
         return finish('Запись через сайт недоступна на этом устройстве.', true)
       }
-      const status = await fetch(route + '/status', {signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]), redirect:'error'})
-        .then(r => r.ok ? r.json() : null).catch(() => null)
+      const statusTimeout = combineTimeout(signal, 25000)
+      const status = await fetch(route + '/status', {signal: statusTimeout.signal, redirect:'error'})
+        .then(r => r.ok ? r.json() : null).catch(() => null).finally(statusTimeout.clear)
       if (!active) return
       if (!status?.available) return finish('Распознавание в Пульсе сейчас недоступно.', true)
       setModel(status.engine === 'gigaam-v4' ? 'GigaAM' : 'Vosk')
@@ -182,16 +211,18 @@ export default function Voice({onText, onActive, disabled}: Props) {
       recorder.onerror = fail
       recorder.onstop = async () => {
         if (!active) return
-        release()
+        stopTracks()
         setPhase('decoding')
         try {
           const body = await pcm16(new Blob(chunks, {type: recorder.mimeType}))
+          clearTimeout(limit)
           if (!active) return
           if (body.byteLength < rate / 2) return finish('Запись слишком короткая. Попробуй ещё раз.')
+          const transcribeTimeout = combineTimeout(signal, 45000)
           const response = await fetch(route + '/transcribe', {
             method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body, mode: 'same-origin',
-            redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(45000)])
-          })
+            redirect: 'error', signal: transcribeTimeout.signal
+          }).finally(transcribeTimeout.clear)
           if (response.status === 429) return finish('Распознавание занято. Попробуй ещё раз через несколько секунд.')
           if (!response.ok) return finish('Не удалось распознать запись. Попробуй ещё раз.', response.status === 503)
           const result = await response.json()

@@ -5,6 +5,7 @@ import economy
 import pytest
 from fastapi.testclient import TestClient
 
+import career_life_worker as worker
 import main
 import mentor
 from routes import sign
@@ -21,6 +22,8 @@ C = "cabinet/"
 def api(isolated, monkeypatch, tmp_path):
     monkeypatch.setenv("PULSE_METHOD_TOKEN", EDITOR)
     monkeypatch.setenv("PULSE_ECONOMY_DB", str(tmp_path / "cost.db"))
+    monkeypatch.setattr(worker, "CHANNEL", tmp_path / "notify" / "channel.key")
+    worker.heartbeat()
     monkeypatch.setattr(main.app.state.coach, "local", "")
     monkeypatch.setattr(main.provider, "credentials", "")
     monkeypatch.setattr(main.provider, "access_token", "")
@@ -265,19 +268,24 @@ def test_telegram_bidirectional_and_conflicting_revisions(api,journey,export):
     chosen={"signature":journey["plan"]["signature"],"track":journey["selected"]}
     step=journey["plan"]["tracks"][0]["steps"][0]["id"]
     link=api("telegram/code",me,{**export,"sync":True})
-    result=api("telegram/claim",body={"code":link["code"]})
+    worker_headers={"X-Pulse-Worker":worker.secret()}
+    api("telegram/claim",body={"code":link["code"]},code=403)
+    api("telegram/claim",body={"code":link["code"]},headers={"X-Pulse-Worker":"wrong"},code=403)
+    result=api("telegram/claim",body={"code":link["code"]},headers=worker_headers)
     assert me not in str(result) and result["sync"]["done"]==[]
     grant={"grant":result["sync"]["grant"]}
     first={"step":step,"checked":True,"revision":1}
-    assert api("telegram/progress",body={**grant,"change":first})["done"]==[step]
+    api("telegram/progress",body={**grant,"change":first},code=403)
+    api("telegram/progress",body={**grant,"change":first},headers={"X-Pulse-Worker":"wrong"},code=403)
+    assert api("telegram/progress",body={**grant,"change":first},headers=worker_headers)["done"]==[step]
     saved=api(C+"progress",me,chosen)
     assert saved["sources"][step]=="telegram" and saved["done"]==[step]
     assert api(C+"versions/2",me)["done"][journey["selected"]]==[step]
     api(C+"progress/check",me,{**chosen,**first,"checked":False},409)
     api(C+"progress/check",me,{**chosen,**first,"revision":2,"checked":False})
-    assert api("telegram/progress",body=grant)["done"]==[]
+    assert api("telegram/progress",body=grant,headers=worker_headers)["done"]==[]
     api(C+"progress/telegram",me,method="DELETE")
-    api("telegram/progress",body=grant,code=410)
+    api("telegram/progress",body=grant,headers=worker_headers,code=410)
     assert not api(C+"progress",me,chosen)["telegram"]
 
 
