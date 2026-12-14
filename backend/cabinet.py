@@ -377,7 +377,7 @@ def save(data: Save, owner: str = Depends(student)):
 
 @router.get("/versions/{version}")
 def restore(version: int, owner: str = Depends(student)):
-    with archive() as db:
+    with archive(write=False) as db:
         a = account(db, owner)
         for v in a["versions"]:
             if v["version"] == version:
@@ -427,7 +427,7 @@ def visit(owner: str = Depends(student)):
 
 @router.get("/hr/pilot",dependencies=[Depends(organizer)])
 def pilot_metrics():
-    with archive() as db:
+    with archive(write=False) as db:
         return {"groups":pilot.report(db)}
 
 
@@ -473,7 +473,7 @@ def apply(data: Application, owner: str = Depends(student)):
 
 @router.get("/project")
 def read_project(owner: str = Depends(student)):
-    with archive() as db:
+    with archive(write=False) as db:
         return {"project": account(db, owner).get("project")}
 
 
@@ -594,7 +594,7 @@ def event_action(data: EventAction, request: Request, owner: str = Depends(stude
 
 @router.get("/hr", dependencies=[Depends(organizer)])
 def candidates():
-    with archive() as db:
+    with archive(write=False) as db:
         return {"candidates": list(db.public())}
 
 
@@ -618,7 +618,7 @@ def demo_student(response: Response, token: str = Depends(auth)):
 @router.post("/hr/search", dependencies=[Depends(organizer)])
 def search(data:Filter):
     from catalogue import BY_ID, PATTERNS
-    with archive() as db:
+    with archive(write=False) as db:
         term=hr_catalog.norm(data.text).strip()
         if data.offer:
             offer=next((x for x in opportunities.list_open(db=db) if x["id"]==data.offer),None)

@@ -7,9 +7,10 @@ import secrets
 from threading import Lock
 from time import monotonic
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import Field, StrictBool
 from starlette.concurrency import run_in_threadpool
+import career_life_worker as worker
 from cabinet import auth, student
 import progress
 
@@ -73,9 +74,10 @@ def cancel(data: Claim):
 
 
 @router.post("/claim", include_in_schema=False)
-def claim(data: Claim, request: Request):
+def claim(data: Claim, request: Request, x_pulse_worker: str = Header(default="")):
     """Only the local worker may consume a hand-off. Do not mount this route on a public proxy."""
-    if not request.client or request.client.host not in ("127.0.0.1", "::1"):
+    host = request.client.host if request.client else ""
+    if not worker.authorized(host, x_pulse_worker):
         raise HTTPException(403, "Получение карты доступно локальному клиенту.")
     result = _remove(_digest(data.code))
     if not result or result[0] <= monotonic():

@@ -187,8 +187,12 @@ class Bot:
     async def sync_progress(self,s,step=None):
         if not s.sync or s.selected!=s.sync["track"]:
             return ""
+        key=career_life_worker.secret()
+        if not key:
+            return "Связь с кабинетом временно недоступна."
         change={"step":step,"checked":step not in s.done[s.selected],"revision":s.sync["revision"]} if step else None
-        res=await self.api.post("/api/v1/telegram/progress",json={"grant":s.sync["grant"],"change":change})
+        res=await self.api.post("/api/v1/telegram/progress",json={"grant":s.sync["grant"],"change":change},
+                                headers={"X-Pulse-Worker":key})
         if res.status_code in (401,403,410):
             s.sync=None
             return "Связь с кабинетом отключена. Для синхронизации запроси новый код на сайте."
@@ -371,7 +375,11 @@ class Bot:
         if len(parts) != 2 or not re.fullmatch(r"tg_[a-zA-Z0-9_-]{22}", parts[1]):
             raise ValueError("На сайте в карте выбери «Открыть в Telegram» и пришли сюда команду "
                              "с одноразовым кодом. Не присылай ключ кабинета.")
-        response = await self.api.post("/api/v1/telegram/claim", json={"code": parts[1]})
+        key = career_life_worker.secret()
+        if not key:
+            raise ValueError("Бот не подключён к локальному серверу.")
+        response = await self.api.post("/api/v1/telegram/claim", json={"code": parts[1]},
+                                       headers={"X-Pulse-Worker": key})
         if response.status_code in {409, 410, 422}:
             raise ValueError("Код недействителен или карта устарела. Запроси новую команду на сайте.")
         response.raise_for_status()
@@ -632,6 +640,7 @@ async def poll(bot, status=None):
     info = await startup_info(tg, "getWebhookInfo", status is not None)
     if info.get("url"):
         raise ValueError("У бота уже настроен webhook. Для этого клиента нужен отдельный бот без webhook.")
+    career_life_worker.heartbeat()
     if status:
         status("ready")
     offset, delay = 0, 1
