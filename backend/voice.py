@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
-from threading import BoundedSemaphore, Lock
+from threading import BoundedSemaphore, Lock, RLock, Thread
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -25,7 +25,7 @@ CHECKSUM = "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
 ROOT = Path(__file__).resolve().parent / "voice-models"
 ARCHIVE = ROOT / (NAME + ".zip")
 MODEL = ROOT / NAME
-_lock = Lock()
+_lock = RLock()
 _decode_lock = Lock()
 # Per process, admit at most one active transcription plus one other upload.
 _uploads = BoundedSemaphore(2)
@@ -36,6 +36,8 @@ GIGA_HASHES = {
     "tokens.txt": "c6a37fab667d53c37e66835c90083808daa116c3993c5e93ce518b5a3896de6e",
 }
 _engine = None
+_warm_lock = Lock()
+_warm_thread: Thread | None = None
 
 
 def _threads():
@@ -77,6 +79,8 @@ def _giga_weights():
 def giga_model():
     weights = _giga_weights()
     for name, checksum in GIGA_HASHES.items():
+        if name == "model.int8.onnx" and weights != GIGA / name:
+            continue
         with (weights if name=="model.int8.onnx" else GIGA / name).open("rb") as f:
             if file_digest(f, "sha256").hexdigest() != checksum:
                 raise ValueError(f"Unexpected checksum for {name}")
@@ -173,10 +177,35 @@ def engine():
                     except Exception:
                         logging.getLogger(__name__).warning("GigaAM unavailable, using Vosk")
                 if _engine is None:
+                    load()
                     _engine = ("vosk", None)
     if _engine[0] == "vosk":
         load()
     return _engine
+
+
+def warmup():
+    global _warm_thread
+    if os.getenv("PULSE_VOICE_ENGINE") == "off":
+        return
+    current = _engine
+    if current is not None and (current[0] != "vosk" or _model is not None):
+        return
+    with _warm_lock:
+        current = _engine
+        if os.getenv("PULSE_VOICE_ENGINE") == "off":
+            return
+        if current is not None and (current[0] != "vosk" or _model is not None):
+            return
+        if _warm_thread is not None and _warm_thread.is_alive():
+            return
+        def _run():
+            try:
+                engine()
+            except Exception:
+                pass
+        _warm_thread = Thread(target=_run, name="pulse-voice-warmup", daemon=True)
+        _warm_thread.start()
 
 
 def giga_recognize(pcm: bytes, model):
@@ -211,10 +240,18 @@ def recognize(pcm: bytes):
 
 
 @router.get("/status")
-def status(response: Response):
+async def status(response: Response, warm: bool = False):
     response.headers["Cache-Control"] = "no-store"
+    if os.getenv("PULSE_VOICE_ENGINE") == "off":
+        return {"available": False, "engine": None, "language": "ru", "seconds": SECONDS}
+    if warm:
+        current = _engine
+        if current is not None and (current[0] != "vosk" or _model is not None):
+            return {"available": True, "engine": current[0], "language": "ru", "seconds": SECONDS}
+        warmup()
+        return {"available": False, "engine": None, "language": "ru", "seconds": SECONDS, "warming": True}
     try:
-        name, _ = engine()
+        name, _ = await run_in_threadpool(engine)
         available = True
     except Exception:
         name = None
@@ -225,7 +262,8 @@ def status(response: Response):
 @router.post("/transcribe")
 async def transcribe(request: Request, response: Response):
     """Raw mono PCM16 LE, 16 kHz. Keep audio only for the life of this request."""
-    if request.headers.get("content-type") != "application/octet-stream":
+    mime = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if mime != "application/octet-stream":
         raise HTTPException(415, "Ожидается моно PCM16 LE, 16 кГц.")
     if os.getenv("PULSE_VOICE_ENGINE") == "off":
         raise HTTPException(503, "Диктовка отключена.")

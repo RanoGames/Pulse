@@ -243,10 +243,15 @@ class GigaChat:
         subject = BY_ID[candidates[0]].title if candidates else "Выбор профессии"
         prompt = economy.question_prompt(subject,q)
         extra = (subject,)
+        rejected = False
         def acceptable(text):
-            return (isinstance(text,str) and 12 <= len(text) <= 145 and text.endswith("?")
-                    and text.count("?") == 1 and not any(
-                        pattern.search(text) for pattern in (FORBIDDEN,HEALTH,ABUSE,INJECTION,PRIVACY)))
+            nonlocal rejected
+            ok = (isinstance(text,str) and 12 <= len(text) <= 145 and text.endswith("?")
+                  and text.count("?") == 1 and not any(
+                      pattern.search(text) for pattern in (FORBIDDEN,HEALTH,ABUSE,INJECTION,PRIVACY)))
+            if not ok:
+                rejected = True
+            return ok
         async def produce():
             text = await self.complete(SYSTEM, prompt)
             if not acceptable(text):
@@ -273,7 +278,9 @@ class GigaChat:
         if text:
             record("gigachat","question","used")
             return text
-        record("gigachat","question","unsafe" if text else "fallback")
+        if rejected and failure.get() is None:
+            failure.set("validation")
+        record("gigachat","question","unsafe" if rejected else "fallback")
         return None
 
     async def complete(self, system: str, prompt: str) -> str | None:

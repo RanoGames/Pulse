@@ -8,6 +8,7 @@ import subprocess
 import httpx
 import pytest
 
+import career_life_worker as worker
 import events
 import main
 from pulse_bot import Bot
@@ -15,12 +16,14 @@ from pulse_bot_transport import COMMANDS, Profile, Telegram, TelegramError, deco
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch):
+def offline(monkeypatch, tmp_path):
     monkeypatch.delenv("PULSE_EVENTS_PATH", raising=False)
     monkeypatch.delenv("PULSE_PUBLIC_BASE_URL", raising=False)
     monkeypatch.setattr(events, "today", lambda: date(2026, 12, 12))
     monkeypatch.setattr(main.provider, "credentials", "")
     monkeypatch.setattr(main.app.state.coach, "local", "")
+    monkeypatch.setattr(worker, "CHANNEL", tmp_path / "notify" / "channel.key")
+    worker.heartbeat()
 
 
 class FakeTelegram:
@@ -264,15 +267,19 @@ def test_transfer_denies_tamper_cancelled_expired_and_remote(monkeypatch):
         code = (await bot.post("telegram/code", payload)).json()["code"]
         claim = {"code": code}
         path = "/api/v1/telegram/claim"
+        secret_headers = {"X-Pulse-Worker": worker.secret()}
+        assert (await bot.api.post(path, json=claim)).status_code == 403
+        assert (await bot.api.post(path, json=claim, headers={"X-Pulse-Worker": "wrong"})).status_code == 403
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app, client=("10.1.1.1", 123)),
                                      base_url="http://testserver") as remote:
             assert (await remote.post(path, json=claim)).status_code == 403
+            assert (await remote.post(path, json=claim, headers=secret_headers)).status_code == 403
         assert link._pending
         await bot.post("telegram/cancel", claim)
-        assert (await bot.api.post(path, json=claim)).status_code == 410
+        assert (await bot.api.post(path, json=claim, headers=secret_headers)).status_code == 410
         code = (await bot.post("telegram/code", payload)).json()["code"]
         monkeypatch.setattr(link, "monotonic", lambda: 311)
-        assert (await bot.api.post(path, json={"code": code})).status_code == 410
+        assert (await bot.api.post(path, json={"code": code}, headers=secret_headers)).status_code == 410
         assert not link._pending
     scenario(run)
 

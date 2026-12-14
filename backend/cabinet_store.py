@@ -1,4 +1,6 @@
 """Short personal archives. Each deployment binds its own partner on the server."""
+import atexit
+from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
 import hashlib
@@ -6,10 +8,19 @@ import hmac
 import json
 import os
 from pathlib import Path
+from queue import Empty, Full, LifoQueue
 import re
 import secrets
 import sqlite3
+import sys
+import threading
 import time
+
+try:
+    import psycopg
+    DB_ERRORS: tuple[type[Exception], ...] = (OSError, sqlite3.Error, psycopg.Error)
+except ImportError:
+    DB_ERRORS = (OSError, sqlite3.Error)
 
 
 HOME = Path(__file__).resolve().parent / ".runtime"
@@ -30,15 +41,182 @@ MIGRATIONS = """CREATE TABLE IF NOT EXISTS pulse_profile_schema (
 PROFILE_KEYS = frozenset(("versions", "share", "shared_at", "work_format", "shortlisted"))
 
 
+def _pg_options(dsn):
+    from psycopg.conninfo import conninfo_to_dict
+    info = conninfo_to_dict(dsn)
+    options = {}
+    if "connect_timeout" not in info:
+        options["connect_timeout"] = 5
+    password = os.getenv("PULSE_DB_PASSWORD")
+    if password and "password" not in info and not os.getenv("PGPASSWORD"):
+        options["password"] = password
+    return info, options
+
+
 def _postgres(dsn):
     """Keep passwords out of DSNs passed to the server on the command line."""
     import psycopg
-    from psycopg.conninfo import conninfo_to_dict
-    options = {"connect_timeout": 5}
-    password = os.getenv("PULSE_DB_PASSWORD")
-    if password and "password" not in conninfo_to_dict(dsn) and not os.getenv("PGPASSWORD"):
-        options["password"] = password
+    _, options = _pg_options(dsn)
     return psycopg.connect(dsn, **options)
+
+
+_ORIGINAL_POSTGRES = _postgres
+_POOL_MAX = 8
+_pool_lock = threading.Lock()
+_pools: OrderedDict[tuple[str, str], object] = OrderedDict()
+_prepare_lock = threading.Lock()
+_prepared: set[tuple[str, str]] = set()
+
+
+class _FallbackPool:
+    def __init__(self, dsn, maxsize=8):
+        self.dsn = dsn
+        self._queue: LifoQueue = LifoQueue(maxsize=maxsize)
+
+    @contextmanager
+    def connection(self):
+        conn = None
+        while True:
+            try:
+                candidate = self._queue.get_nowait()
+            except Empty:
+                break
+            if getattr(candidate, "closed", False) or getattr(candidate, "broken", False):
+                try:
+                    candidate.close()
+                except Exception:
+                    pass
+                continue
+            conn = candidate
+            break
+        if conn is None:
+            conn = _ORIGINAL_POSTGRES(self.dsn)
+        try:
+            yield conn
+            conn.commit()
+        except BaseException:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            if getattr(conn, "closed", False) or getattr(conn, "broken", False):
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            else:
+                try:
+                    self._queue.put_nowait(conn)
+                except Full:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+    def close(self):
+        while True:
+            try:
+                conn = self._queue.get_nowait()
+            except Empty:
+                break
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def _make_pool(dsn):
+    info, options = _pg_options(dsn)
+    try:
+        from psycopg_pool import ConnectionPool
+    except ImportError:
+        return _FallbackPool(dsn, maxsize=8)
+    try:
+        timeout = float(info.get("connect_timeout", 5))
+    except (TypeError, ValueError):
+        timeout = 5.0
+    timeout = max(0.5, min(30.0, timeout))
+    return ConnectionPool(
+        dsn,
+        min_size=0,
+        max_size=8,
+        open=True,
+        timeout=timeout,
+        kwargs=options,
+    )
+
+
+def _get_pool(dsn):
+    key = (dsn, os.getenv("PULSE_DB_PASSWORD", ""))
+    evicted = None
+    with _pool_lock:
+        pool = _pools.get(key)
+        if pool is not None:
+            _pools.move_to_end(key)
+            return pool
+    new_pool = _make_pool(dsn)
+    with _pool_lock:
+        existing = _pools.get(key)
+        if existing is not None:
+            _pools.move_to_end(key)
+            evicted = new_pool
+            pool = existing
+        else:
+            _pools[key] = new_pool
+            pool = new_pool
+            if len(_pools) > _POOL_MAX:
+                _, evicted = _pools.popitem(last=False)
+    if evicted is not None:
+        try:
+            evicted.close()
+        except Exception:
+            pass
+    return pool
+
+
+@contextmanager
+def postgres_conn(dsn):
+    if _postgres is not _ORIGINAL_POSTGRES:
+        conn = _postgres(dsn)
+        try:
+            yield conn
+            if hasattr(conn, "commit"):
+                conn.commit()
+        except BaseException:
+            if hasattr(conn, "rollback"):
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            raise
+        finally:
+            conn.close()
+        return
+    pool = _get_pool(dsn)
+    with pool.connection() as conn:
+        yield conn
+
+
+def reset_caches():
+    with _prepare_lock:
+        _prepared.clear()
+    with _pool_lock:
+        pools = list(_pools.values())
+        _pools.clear()
+    for pool in pools:
+        try:
+            pool.close()
+        except Exception:
+            pass
+    for mod_name in ("economy", "ai_audit"):
+        mod = sys.modules.get(mod_name)
+        if mod is not None and hasattr(mod, "reset_caches"):
+            mod.reset_caches()
+
+
+atexit.register(reset_caches)
 
 
 def init_hr(*, demo=False):
@@ -177,9 +355,10 @@ def split_state(account):
 
 
 class Store:
-    def __init__(self, conn, postgres):
+    def __init__(self, conn, postgres, write: bool = True):
         self.conn = conn
         self.postgres = postgres
+        self.write = write
 
     def execute(self, query, params=()):
         if self.postgres:
@@ -232,7 +411,7 @@ class Store:
             JOIN pulse_profile_links l ON l.tenant=a.tenant AND l.owner=a.owner
             JOIN pulse_profiles p ON p.tenant=l.tenant AND p.profile_id=l.profile_id
             WHERE a.tenant=? AND a.owner=?"""
-        row = self.execute(query + (" FOR UPDATE" if self.postgres else ""), (tenant(),owner)).fetchone()
+        row = self.execute(query + (" FOR UPDATE" if self.postgres and self.write else ""), (tenant(),owner)).fetchone()
         if not row:
             return None
         return {**json.loads(row[0]), "id":row[1], **json.loads(row[2])}
@@ -292,23 +471,55 @@ class Store:
 
 
 @contextmanager
-def archive():
+def archive(write: bool = True):
     # Single short transaction per command: ticket reuse and concurrent saves are serialized.
     dsn = os.getenv("PULSE_CABINET_POSTGRES")
+    current_tenant = tenant()
     if dsn:
-        conn = _postgres(dsn)
-    else:
-        db = Path(os.getenv("PULSE_CABINET_DB", str(HOME / "cabinet.sqlite3")))
-        db.parent.mkdir(exist_ok=True, mode=0o700, parents=True)
-        conn = sqlite3.connect(db, timeout=8)
+        db_identity = f"pg:{dsn}"
+        with _prepare_lock:
+            need_prepare = (db_identity, current_tenant) not in _prepared
+        with postgres_conn(dsn) as conn:
+            db = Store(conn, True, write=write)
+            if need_prepare:
+                db.prepare()
+            yield db
+            if hasattr(conn, "commit"):
+                conn.commit()
+            if need_prepare:
+                with _prepare_lock:
+                    _prepared.add((db_identity, current_tenant))
+        return
+    db_path = Path(os.getenv("PULSE_CABINET_DB", str(HOME / "cabinet.sqlite3")))
+    db_identity = f"sqlite:{db_path.resolve()}"
+    db_existed = db_path.is_file()
+    with _prepare_lock:
+        if not db_existed:
+            for item in [entry for entry in _prepared if entry[0] == db_identity]:
+                _prepared.discard(item)
+        need_prepare = (db_identity, current_tenant) not in _prepared
+    db_path.parent.mkdir(exist_ok=True, mode=0o700, parents=True)
+    conn = sqlite3.connect(db_path, timeout=8)
     try:
-        if not dsn:
+        if write or need_prepare:
             conn.execute("PRAGMA foreign_keys=ON")
             conn.execute("PRAGMA secure_delete=ON")
             conn.execute("BEGIN IMMEDIATE")
-        db = Store(conn, bool(dsn))
-        db.prepare()
+        else:
+            conn.execute("BEGIN")
+        db = Store(conn, False, write=write)
+        if need_prepare:
+            db.prepare()
         yield db
         conn.commit()
+        if need_prepare:
+            with _prepare_lock:
+                _prepared.add((db_identity, current_tenant))
+    except BaseException:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         conn.close()

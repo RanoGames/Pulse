@@ -24,7 +24,7 @@ router=APIRouter(prefix="/api/v1/method", tags=["methodology"],
 
 @router.get("")
 def settings():
-    with store.archive() as db:
+    with store.archive(write=False) as db:
         history=method.lookup(db,20)
         offers=opportunities.list_open(db=db)
         materials=rows(db)

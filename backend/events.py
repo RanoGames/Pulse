@@ -6,16 +6,37 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode, quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from icalendar import Calendar, Event
 from hr_catalog import event_rows
 
 DEFAULT = Path(__file__).with_name("sber_events.json")
 LOCAL = timezone(timedelta(hours=5))
+_OFFSET_RE = re.compile(r"^(?:UTC|GMT)?\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?$", re.I)
+
+
+def resolve_timezone():
+    raw = os.getenv("PULSE_TIMEZONE", "").strip()
+    if not raw:
+        return LOCAL
+    if raw.upper() in ("UTC", "GMT", "Z"):
+        return timezone.utc
+    if match := _OFFSET_RE.fullmatch(raw):
+        sign = -1 if match.group(1) == "-" else 1
+        hours = int(match.group(2))
+        minutes = int(match.group(3) or 0)
+        if hours < 24 and minutes < 60:
+            return timezone(sign * timedelta(hours=hours, minutes=minutes))
+        return LOCAL
+    try:
+        return ZoneInfo(raw)
+    except (ZoneInfoNotFoundError, ValueError, KeyError):
+        return LOCAL
 
 
 def today():
-    return datetime.now(LOCAL).date()
+    return datetime.now(resolve_timezone()).date()
 
 
 def document_condition(row):

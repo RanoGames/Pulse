@@ -1,5 +1,4 @@
 """Only aggregate results can leave the private dialog store."""
-import sqlite3
 from datetime import date
 from typing import Literal
 
@@ -8,6 +7,7 @@ from pydantic import Field, StrictInt
 
 import economy
 from cabinet import organizer
+from cabinet_store import DB_ERRORS
 from interview import Strict
 from routes import Export, resolve
 
@@ -49,7 +49,7 @@ def dialog(request, explicit=None):
 def db_call(func,*args):
     try:
         return func(*args)
-    except (OSError, sqlite3.Error):
+    except DB_ERRORS:
         raise HTTPException(503,"Аналитика временно недоступна.") from None
 
 

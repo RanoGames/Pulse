@@ -22,14 +22,25 @@ BLOBS = """CREATE TABLE IF NOT EXISTS pulse_evidence_files (
  PRIMARY KEY (tenant,owner,entry),
  FOREIGN KEY (tenant,owner) REFERENCES pulse_accounts(tenant,owner) ON DELETE CASCADE)"""
 TYPES = {"application/pdf": ("pdf", b"%PDF-"), "image/png": ("png", b"\x89PNG\r\n\x1a\n"),
-         "image/jpeg": ("jpg", b"\xff\xd8\xff")}
+         "image/jpeg": ("jpg", b"\xff\xd8\xff"), "image/jpg": ("jpg", b"\xff\xd8\xff"),
+         "image/pjpeg": ("jpg", b"\xff\xd8\xff")}
 ID = r"^[a-f0-9]{16}$"
 
 
-def files(db):
+def files(db, create: bool = True) -> bool:
+    if db.postgres:
+        exists = bool(db.execute("SELECT to_regclass('pulse_evidence_files')").fetchone()[0])
+    else:
+        exists = bool(db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pulse_evidence_files'").fetchone())
+    if exists:
+        return True
+    if not create:
+        return False
     if db.postgres:
         db.execute("SELECT pg_advisory_xact_lock(83891247)")
     db.execute(BLOBS)
+    return True
 
 
 def private_text(value):
@@ -87,7 +98,7 @@ def result(a):
 
 @router.get("/portfolio")
 def read(owner: str = Depends(student)):
-    with archive() as db:
+    with archive(write=False) as db:
         return result(account(db, owner))
 
 
@@ -145,12 +156,11 @@ def change(data: Edit, owner: str = Depends(student)):
 @router.post("/portfolio/{entry}/file")
 async def attach(entry: str, revision: int, request: Request, owner: str = Depends(student)):
     from starlette.concurrency import run_in_threadpool
-    mime = request.headers.get("content-type","").split(";")[0].lower()
-    if mime not in TYPES:
+    mime = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if mime not in TYPES and mime not in ("", "application/octet-stream"):
         raise HTTPException(415, "Подойдут PDF, PNG и JPEG.")
-    ext, magic = TYPES[mime]
     def check():
-        with archive() as db:
+        with archive(write=False) as db:
             find(account(db, owner), entry, revision)
     await run_in_threadpool(check)
     buf = bytearray()
@@ -158,8 +168,16 @@ async def attach(entry: str, revision: int, request: Request, owner: str = Depen
         if len(buf) + len(chunk) > MAX_BYTES:
             raise HTTPException(413, "Файл больше 10 МБ.")
         buf.extend(chunk)
+    if mime in TYPES:
+        ext, magic = TYPES[mime]
+    else:
+        detected = next((v for v in (TYPES["application/pdf"], TYPES["image/png"], TYPES["image/jpeg"])
+                         if buf.startswith(v[1])), None)
+        if not detected:
+            raise HTTPException(415, "Подойдут PDF, PNG и JPEG.")
+        ext, magic = detected
     if (len(buf)<16 or not buf.startswith(magic) or ext=="pdf" and b"%%EOF" not in buf[-1024:]
-            or ext=="png" and b"IEND" not in buf[-16:] or ext=="jpg" and not buf.endswith(b"\xff\xd9")):
+            or ext=="png" and b"IEND" not in buf[-16:] or ext=="jpg" and b"\xff\xd9" not in buf[3:]):
         raise HTTPException(422, "Проверь формат и содержимое файла.")
     def store():
         with archive() as db:
@@ -182,10 +200,9 @@ async def attach(entry: str, revision: int, request: Request, owner: str = Depen
 
 @router.get("/portfolio/{entry}/file")
 def download(entry: str, owner: str = Depends(student)):
-    with archive() as db:
+    with archive(write=False) as db:
         item = find(account(db, owner), entry)
-        if item.get("file"):
-            files(db)
+        if item.get("file") and files(db, create=False):
             row = db.execute("SELECT contents FROM pulse_evidence_files WHERE tenant=? AND owner=? AND entry=?",
                              (tenant(),owner,entry)).fetchone()
             if row:
@@ -245,13 +262,13 @@ def history_rows(a):
 
 @router.get("/conversations")
 def list_conversations(owner: str = Depends(student)):
-    with archive() as db:
+    with archive(write=False) as db:
         return history_rows(account(db,owner))
 
 
 @router.get("/conversations/{key}")
 def load_conversation(key: str, owner: str = Depends(student)):
-    with archive() as db:
+    with archive(write=False) as db:
         a = account(db,owner)
         for x in a.get("conversations", []):
             if x["id"]==key:

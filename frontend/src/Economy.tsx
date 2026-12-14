@@ -14,7 +14,8 @@ type Report={
  cost_per_map:number|null,cost_all_per_map:number|null,tokens_per_map:number|null,calls:number,cache_hits:number,limited:number,
  local_replies:number,errors:number,after_map_tokens:number,after_map_calls:number,cache_ttl:number,search_hits:number,searches:number,
  over_budget:number,pending_tokens:number,idle_minutes:number,funnel:Row[],stops:Row[],reasons:Row[],daily:{date:string,dialogs:number,maps:number,tokens:number}[],
- benchmark:{before_calls:number,after_calls:number,before_chars:number,after_chars:number,turns:number}
+ benchmark:{before_calls:number,after_calls:number,before_chars:number,after_chars:number,turns:number},
+ timezone?:string
 }
 type Outcomes={participants:number,totals:{interview:number,internship:number,offer:number,job:number},subscriptions:number,notifications:number}
 type Cohort={group:string,total:number,mature:number,returned:number,acted:number}
@@ -219,7 +220,7 @@ export default function Economy({token}:{token:string}){
   </div>
   {slot&&<article>
     <h2>Последние 24 часа</h2>
-    <p>Все обращения к модели, включая беседу после карты. Время Екатеринбурга.</p>
+    <p>Все обращения к модели, включая беседу после карты. Время сервера ({data.timezone??'UTC+05:00'}).</p>
     <div className="ecoHourGrid">{data.hourly.map((r,i)=><button key={r.hour} type="button" onClick={()=>selectHour(i)}
      aria-label={r.hour.slice(11,16)+' · токенов '+r.tokens} aria-pressed={i===hour} title={r.hour.slice(11,16)+' · '+fmt(r.tokens)}>
      <i style={{height:r.tokens/maximum*100+'%'}}/>

@@ -6,7 +6,7 @@ import type {Dialogue,Journey} from './api'
 import './Portfolio.css'
 
 const kinds=['Проект','Диплом','Сертификат','Хакатон','Олимпиада','Стажировка','Конференция','Курс']
-const today=()=>new Date(Date.now()+5*3600e3).toISOString().slice(0,10)
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 const empty=()=>({title:'',kind:kinds[0],summary:'',url:'',skills:[] as string[],when:today(),revision:0})
 export type Evidence=Omit<ReturnType<typeof empty>,'revision'>&{verified?:boolean}
 type Entry=Evidence&{id:string,shared:boolean,revision:number,file?:{ext:string,size:number}}
@@ -14,9 +14,19 @@ type Draft=ReturnType<typeof empty>&{id?:string}
 type State={items:Entry[],sharing:boolean,skills:string[],saved?:string}
 const showDate=(v:string)=>new Date(v.slice(0,10)+'T12:00:00').toLocaleDateString('ru-RU',{year:'numeric',month:'short',day:'numeric'})
 
+function attachmentType(file?:File){
+ if(!file)return ''
+ const raw=file.type.split(';')[0].trim().toLowerCase()
+ const normalized=raw==='image/jpg'||raw==='image/pjpeg'?'image/jpeg':raw
+ if(normalized==='application/pdf'||normalized==='image/png'||normalized==='image/jpeg')return normalized
+ const ext=file.name.split('.').pop()?.toLowerCase()
+ return ext==='pdf'?'application/pdf':ext==='png'?'image/png':ext==='jpg'||ext==='jpeg'?'image/jpeg':''
+}
 async function attachment(entry:Entry,token:string,file?:File){
+ const contentType=attachmentType(file)
+ const headers:Record<string,string>={...demoHeaders(),Authorization:'Bearer '+token,...(contentType?{'Content-Type':contentType}:{})}
  const res=await fetch('/api/v1/cabinet/portfolio/'+entry.id+'/file?revision='+entry.revision,{
-  method:file?'POST':'GET',headers:{...demoHeaders(),Authorization:'Bearer '+token},body:file,
+  method:file?'POST':'GET',headers,body:file,
   cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)
  })
  if(!res.ok)throw Error((await res.json().catch(()=>({}))).detail||'Файл недоступен.')
