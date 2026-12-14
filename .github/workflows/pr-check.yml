@@ -1,0 +1,98 @@
+name: PR Checks
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+  push:
+    branches: [main]
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-hygiene:
+    name: PR hygiene & conflict markers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check PR title format (Conventional Commits)
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [[ ! "$PR_TITLE" =~ ^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?:[[:space:]].+ ]]; then
+            echo "::error::Заголовок PR должен начинаться с типа коммита (Conventional Commits), например: 'feat(frontend): добавить экран профиля' или 'fix: исправить ошибку авторизации'."
+            echo "Текущий заголовок: $PR_TITLE"
+            exit 1
+          fi
+
+      - name: Check for leftover merge conflict markers
+        run: |
+          if git grep -nE '^(<{7} |={7}$|>{7} )' -- . ':(exclude).github/workflows/pr-check.yml' ':(exclude)AGENTS.md'; then
+            echo "::error::Найдены неразрешённые маркеры merge-конфликта (<<<<<<< / ======= / >>>>>>>). Исправь их перед слиянием."
+            exit 1
+          fi
+
+      - name: Check no .env secrets are tracked
+        run: |
+          TRACKED_ENV=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$' || true)
+          if [ -n "$TRACKED_ENV" ]; then
+            echo "::error::Обнаружены закоммиченные .env файлы (разрешён только .env.example):"
+            echo "$TRACKED_ENV"
+            exit 1
+          fi
+
+  frontend-build:
+    name: Frontend typecheck & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck & build
+        run: npm run build
+
+  backend-tests:
+    name: Backend pytest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r backend/requirements-dev.txt
+
+      - name: Run pytest (offline mode)
+        env:
+          GIGACHAT_CREDENTIALS: ""
+          GIGACHAT_ACCESS_TOKEN: ""
+          PULSE_LLAMA_URL: ""
+          PULSE_CABINET_POSTGRES: ""
+          PULSE_AUDIT_MEMORY: "1"
+        run: python -X utf8 -m pytest -q backend
