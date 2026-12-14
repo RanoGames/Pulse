@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException
 from pydantic import Field, StrictBool
 
+import cabinet_store
 from cabinet_store import HOME, _postgres, archive, tenant
 from catalogue import BY_ID
 from interview import Strict
@@ -148,23 +149,31 @@ def _rows(db):
 def rows(db=None, *, include_hidden=False):
     """Reuse the active account transaction when called during a cabinet mutation."""
     if db is not None:
-        items=_rows(db)
+        items = _rows(db)
     else:
         from cabinet_store import Store
-        dsn=os.getenv("PULSE_CABINET_POSTGRES")
+        dsn = os.getenv("PULSE_CABINET_POSTGRES")
         try:
             if dsn:
-                conn=_postgres(dsn)
+                if _postgres is not cabinet_store._ORIGINAL_POSTGRES:
+                    conn = _postgres(dsn)
+                    try:
+                        items = _rows(Store(conn, True, write=False))
+                    finally:
+                        conn.close()
+                else:
+                    with cabinet_store.postgres_conn(dsn) as conn:
+                        items = _rows(Store(conn, True, write=False))
             else:
-                file=Path(os.getenv("PULSE_CABINET_DB",str(HOME/"cabinet.sqlite3")))
+                file = Path(os.getenv("PULSE_CABINET_DB", str(HOME / "cabinet.sqlite3")))
                 if not file.is_file():
                     return []
-                conn=sqlite3.connect(file.resolve().as_uri()+"?mode=ro", uri=True,timeout=2)
-            try:
-                items=_rows(Store(conn,bool(dsn)))
-            finally:
-                conn.close()
-        except (OSError, sqlite3.Error):
+                conn = sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+                try:
+                    items = _rows(Store(conn, False, write=False))
+                finally:
+                    conn.close()
+        except cabinet_store.DB_ERRORS:
             return []
     return [r for r in items if include_hidden or r["active"]]
 

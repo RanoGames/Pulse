@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 from threading import Lock
 
+import cabinet_store
+
 _FIELDS = {
     "question": ("Переформулировка вопроса", ["тема из каталога", "шаблон вопроса", "готовые варианты"]),
     "followup": ("Выбор следующего вопроса", ["темы из каталога", "варианты вопроса"]),
@@ -25,6 +27,17 @@ _STATUS = {
 }
 _MEMORY = Counter()
 _LOCK = Lock()
+_PG_READY: set[str] = set()
+_PG_DDL = (
+    "CREATE TABLE IF NOT EXISTS pulse_ai_audit ("
+    "provider TEXT NOT NULL, task TEXT NOT NULL, status TEXT NOT NULL, "
+    "n INTEGER NOT NULL, PRIMARY KEY(provider, task, status))"
+)
+
+
+def reset_caches():
+    with _LOCK:
+        _PG_READY.clear()
 
 
 def _db():
@@ -45,6 +58,22 @@ def record(provider, task, status):
         if "PYTEST_CURRENT_TEST" in os.environ or os.environ.get("PULSE_AUDIT_MEMORY") == "1":
             _MEMORY[key] += 1
             return
+        if dsn := os.getenv("PULSE_CABINET_POSTGRES"):
+            try:
+                with cabinet_store.postgres_conn(dsn) as conn:
+                    if dsn not in _PG_READY:
+                        conn.execute(_PG_DDL)
+                    conn.execute(
+                        "INSERT INTO pulse_ai_audit VALUES (%s,%s,%s,1) "
+                        "ON CONFLICT(provider,task,status) DO UPDATE SET n=pulse_ai_audit.n+1",
+                        key,
+                    )
+                    if hasattr(conn, "commit"):
+                        conn.commit()
+                    _PG_READY.add(dsn)
+            except cabinet_store.DB_ERRORS:
+                _MEMORY[key] += 1
+            return
         try:
             db = _db()
             try:
@@ -53,7 +82,7 @@ def record(provider, task, status):
                                " DO UPDATE SET n=n+1", key)
             finally:
                 db.close()
-        except (OSError, sqlite3.Error):
+        except cabinet_store.DB_ERRORS:
             _MEMORY[key] += 1
 
 
@@ -61,16 +90,26 @@ def totals():
     with _LOCK:
         counts = _MEMORY.copy()
         if "PYTEST_CURRENT_TEST" not in os.environ and os.environ.get("PULSE_AUDIT_MEMORY") != "1":
-            try:
-                db = _db()
+            if dsn := os.getenv("PULSE_CABINET_POSTGRES"):
                 try:
-                    for p, t, s, n in db.execute("SELECT provider,task,status,n FROM calls"):
-                        if p in ("gigachat","qwen","local") and t in _FIELDS and s in _STATUS:
-                            counts[p,t,s] += n
-                finally:
-                    db.close()
-            except (OSError,sqlite3.Error):
-                pass
+                    with cabinet_store.postgres_conn(dsn) as conn:
+                        if conn.execute("SELECT to_regclass('pulse_ai_audit')").fetchone()[0]:
+                            for p, t, s, n in conn.execute("SELECT provider,task,status,n FROM pulse_ai_audit"):
+                                if p in ("gigachat", "qwen", "local") and t in _FIELDS and s in _STATUS:
+                                    counts[p, t, s] += n
+                except cabinet_store.DB_ERRORS:
+                    pass
+            else:
+                try:
+                    db = _db()
+                    try:
+                        for p, t, s, n in db.execute("SELECT provider,task,status,n FROM calls"):
+                            if p in ("gigachat","qwen","local") and t in _FIELDS and s in _STATUS:
+                                counts[p,t,s] += n
+                    finally:
+                        db.close()
+                except cabinet_store.DB_ERRORS:
+                    pass
     rows = [{"provider":p,"task":_FIELDS[t][0],"fields":_FIELDS[t][1] if p!="local" else [],
              "status":_STATUS[s],"count":n} for (p,t,s),n in sorted(counts.items())]
     return {"total":sum(counts.values()),"rows":rows,

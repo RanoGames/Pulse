@@ -70,20 +70,29 @@ def lookup(db, limit=1):
         (store.tenant(),limit))]
 
 
-def read():
+def read(*, fallback: bool = False):
     """An existing installation without a policy table needs no schema migration on read."""
-    dsn=os.getenv("PULSE_CABINET_POSTGRES")
-    if dsn:
-        conn=store._postgres(dsn)
-    else:
-        file=Path(os.getenv("PULSE_CABINET_DB",str(store.HOME/"cabinet.sqlite3")))
+    dsn = os.getenv("PULSE_CABINET_POSTGRES")
+    try:
+        if dsn:
+            with store.postgres_conn(dsn) as conn:
+                return next(iter(lookup(store.Store(conn, True, write=False))), DEFAULT)
+        file = Path(os.getenv("PULSE_CABINET_DB", str(store.HOME / "cabinet.sqlite3")))
         if not file.is_file():
             return DEFAULT
-        conn=sqlite3.connect(file.resolve().as_uri()+"?mode=ro",uri=True,timeout=3)
-    try:
-        return next(iter(lookup(store.Store(conn,bool(dsn)))),DEFAULT)
-    finally:
-        conn.close()
+        conn = sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)
+        try:
+            return next(iter(lookup(store.Store(conn, False, write=False))), DEFAULT)
+        finally:
+            conn.close()
+    except (*store.DB_ERRORS, ValueError, RuntimeError):
+        if fallback:
+            return DEFAULT
+        raise
+
+
+def read_optional():
+    return read(fallback=True)
 
 
 def archived():
