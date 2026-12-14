@@ -246,6 +246,8 @@ class GigaChat:
         rejected = False
         def acceptable(text):
             nonlocal rejected
+            if text is None:
+                return False
             ok = (isinstance(text,str) and 12 <= len(text) <= 145 and text.endswith("?")
                   and text.count("?") == 1 and not any(
                       pattern.search(text) for pattern in (FORBIDDEN,HEALTH,ABUSE,INJECTION,PRIVACY)))
