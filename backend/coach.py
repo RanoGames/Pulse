@@ -11,6 +11,7 @@ import methodology
 from catalogue import BY_ID
 from gigachat import (GigaChat, MENTOR_SYSTEM, CHAT_SYSTEM, PYTHON_SYSTEM, failure,
                       mentor_prompt, valid_mentor_reply, checked_python_reply)
+from hallucination_guard import find_invalid_entities, mark_unverified, retry_instruction
 from interview import CHOICES, Interview, Question, rank, is_school
 from ai_audit import record
 
@@ -63,6 +64,16 @@ class Coach:
                 bill.usage(data)
                 return data["content"]
 
+    async def _generate(self, system, prompt, *, qwen_timeout=10, cloud_timeout=13):
+        if self.local:
+            chat=("<|im_start|>system\n"+system+"<|im_end|>\n<|im_start|>user\n"+
+                  prompt.replace("<|","")+" /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
+            text=await self._qwen(chat,qwen_timeout,n_predict=320,temperature=.25,stop=["<|im_end|>"])
+            return text.strip() if isinstance(text,str) else text
+        # Remain in the current task so provider errors are scoped to this request.
+        async with asyncio.timeout(cloud_timeout):
+            return await self.provider.complete(system,prompt)
+
     async def discuss(self, context):
         """Only an explicitly opted-in question may contain a student's wording."""
         engine=self.engine
@@ -79,33 +90,43 @@ class Coach:
         if rules["instruction"] and mode!="python":
             context={**context,"рекомендация методиста":rules["instruction"]}
         prompt=mentor_prompt(context)
-        try:
-            if self.local:
-                chat=("<|im_start|>system\n"+system+"<|im_end|>\n<|im_start|>user\n"+
-                      prompt+" /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
-                text=await self._qwen(chat,10,n_predict=320,temperature=.25,stop=["<|im_end|>"])
-                if isinstance(text,str):
-                    text=text.strip()
-            else:
-                # Remain in the current task so provider errors are scoped to this request.
-                async with asyncio.timeout(16 if mode=="python" else 13):
-                    text=await self.provider.complete(system,prompt)
+        cloud_timeout=16 if mode=="python" else 13
+        def validate(value):
             if mode=="python":
-                accepted=checked_python_reply(text,context)
-            else:
-                accepted=text if valid_mentor_reply(text,context) else None
+                return checked_python_reply(value,context)
+            return value if valid_mentor_reply(value,context) else None
+        try:
+            text=await self._generate(system,prompt,cloud_timeout=cloud_timeout)
+            accepted=validate(text)
+            retried=False
             # One concise reformulation for an opted-in question. Never feed an
             # unsafe output back to the model. Each generation is metered.
             if (not accepted and engine=="gigachat" and mode=="direct" and "текст вопроса" in context
                     and (text or failure.get()=="validation")):
+                retried=True
                 short={k:context[k] for k in ("текст вопроса","предыдущая тема","роль","стиль","способ","определение") if k in context}
                 short["вопрос"]=("Ответь прямо на вопрос в двух коротких предложениях по-русски. "
                                  "Сохрани условия и числа из задачи. Только простой текст без ссылок, "
                                  "цен, названий компаний, курсов, вакансий и персональных данных.")
-                async with asyncio.timeout(5):
-                    text=await self.provider.complete(system,mentor_prompt(short))
-                accepted=text if valid_mentor_reply(text,context) else None
+                text=await self._generate(system,mentor_prompt(short),cloud_timeout=5)
+                accepted=validate(text)
             if accepted:
+                invalid=find_invalid_entities(accepted,extra=context)
+                if invalid and not retried:
+                    retried=True
+                    retry_prompt=prompt+"\n"+retry_instruction(invalid)
+                    try:
+                        retry_text=await self._generate(system,retry_prompt,cloud_timeout=cloud_timeout)
+                    except (TimeoutError,httpx.TimeoutException,ValueError,KeyError,TypeError,AttributeError,OSError,httpx.HTTPError):
+                        retry_text=None
+                    retry_accepted=validate(retry_text) if retry_text else None
+                    if retry_accepted:
+                        invalid2=find_invalid_entities(retry_accepted,extra=context)
+                        accepted=retry_accepted if not invalid2 else mark_unverified(retry_accepted,invalid2)
+                    else:
+                        accepted=mark_unverified(accepted,invalid)
+                elif invalid:
+                    accepted=mark_unverified(accepted,invalid)
                 record(engine,task,"used")
                 return accepted
             turn=economy.current.get()

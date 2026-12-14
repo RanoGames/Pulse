@@ -19,6 +19,7 @@ import calibration
 from catalogue import BY_ID
 from coach import priority
 from gigachat import failure
+from hallucination_guard import UNVERIFIED_SUFFIX
 from interview import Answer, Interview, PRIVACY, Strict, normalize, rank, HEALTH, input_error
 from routes import Export, resolve, signed, build_snapshot, upcoming
 
@@ -440,7 +441,7 @@ async def _discuss(coach,t,topic,recent,follow,remaining,*,private=False,local=N
     if generated:
         if role.title.casefold() not in generated.casefold():
             generated=role.title+". "+generated
-        return reply(t,generated,items,engine=coach.engine)
+        return reply(t,generated,items,engine=coach.engine,full=UNVERIFIED_SUFFIX in generated)
     return reply(t,answer,items,fallback=coach.engine!="local")
 
 

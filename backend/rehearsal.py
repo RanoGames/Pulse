@@ -7,6 +7,7 @@ from routes import Export, resolve
 from catalogue import BY_ID
 from interview import input_error, normalize, PRIVACY, HEALTH, INJECTION, ABUSE
 from gigachat import FORBIDDEN
+import hallucination_guard
 from ai_audit import record
 
 router=APIRouter(prefix="/api/v1/plan",tags=["career"])
@@ -71,6 +72,12 @@ SYSTEM=("Ты наставник по подготовке к собеседов
         "и темой. Не придумывай опыт, оценки, контакты, баллы, вакансии или ссылки. Выведи только вопрос.")
 
 
+def _valid_rehearsal_line(line):
+    return (isinstance(line, str)
+            and bool(re.fullmatch(r"[а-яА-ЯёЁ][а-яА-ЯёЁA-Za-z ,«»—–-]{12,152}\?", line))
+            and not any(p.search(line) for p in (PRIVACY, HEALTH, INJECTION, ABUSE, FORBIDDEN)))
+
+
 @router.post("/rehearse")
 async def rehearse(data:PracticeTurn,request:Request):
     snapshot,t,_=resolve(request,data)
@@ -92,10 +99,29 @@ async def rehearse(data:PracticeTurn,request:Request):
             line=await asyncio.wait_for(coach.provider.complete(SYSTEM,context),timeout=7)
         except (TimeoutError,ConnectionError):
             line=None
-        if line and re.fullmatch(r"[а-яА-ЯёЁ][а-яА-ЯёЁA-Za-z ,«»—–-]{12,152}\?",line) and not any(
-                p.search(line) for p in (PRIVACY,HEALTH,INJECTION,ABUSE,FORBIDDEN)):
-            feedback["hint"]=line
-            feedback["engine"]="gigachat"
+        if _valid_rehearsal_line(line):
+            extra=(t["title"],label,*feedback["missing"])
+            invalid=hallucination_guard.find_invalid_entities(line,extra=extra)
+            if not invalid:
+                feedback["hint"]=line
+                feedback["engine"]="gigachat"
+            else:
+                retry_prompt=context+"\n"+hallucination_guard.retry_instruction(invalid)
+                try:
+                    retry_line=await asyncio.wait_for(coach.provider.complete(SYSTEM,retry_prompt),timeout=7)
+                except (TimeoutError,ConnectionError):
+                    retry_line=None
+                if _valid_rehearsal_line(retry_line):
+                    invalid2=hallucination_guard.find_invalid_entities(retry_line,extra=extra)
+                    if not invalid2:
+                        feedback["hint"]=retry_line
+                        feedback["engine"]="gigachat"
+                    elif marked:=hallucination_guard.mark_unverified(retry_line,invalid2,max_len=152):
+                        feedback["hint"]=marked
+                        feedback["engine"]="gigachat"
+                elif marked:=hallucination_guard.mark_unverified(line,invalid,max_len=152):
+                    feedback["hint"]=marked
+                    feedback["engine"]="gigachat"
         record("gigachat","mentor","used" if feedback["engine"]=="gigachat" else "fallback")
     else:
         record("local","mentor","local")
