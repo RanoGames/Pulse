@@ -202,7 +202,7 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
  const stage=play?'scene':track?'map':'compare'
  const done=track?j.done[track.id]??noStepsDone:noStepsDone
  const progress=useProgress(j,save,!demoStudent&&!embedded&&stage==='map')
- const today=new Date(Date.now()+5*3600_000).toISOString().slice(0,10)
+ const today=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})()
  const overdue=track&&!track.paused?track.steps.filter(s=>s.due&&s.due<today&&!done.includes(s.id)).length:0
  const event=track?.event===undefined?plan.event:track.event
  const axes=plan.portrait?.axes??[]
