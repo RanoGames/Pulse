@@ -1,21 +1,29 @@
 import {demoStudent} from './demoStudent'
 import {useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowRight,ArrowUp,BookOpen,BriefcaseBusiness,Check,ChevronRight,CircleHelp,Ellipsis,GraduationCap,History,Menu,PenLine,ShieldCheck,Sparkles,Type,X} from 'lucide-react'
+import {ArrowLeft,ArrowRight,ArrowUp,BookOpen,BriefcaseBusiness,Check,ChevronRight,CircleHelp,Ellipsis,GraduationCap,History,Menu,MonitorPlay,PenLine,RotateCcw,ShieldCheck,Sparkles,Type} from 'lucide-react'
 import Voice from './Voice'
 import {useInstallApp} from './InstallApp'
 import {endConversation} from './sessionMetrics'
-import Career,{Tuning} from './Career'
-import Cabinet,{clearCabinetSession} from './Cabinet'
+import Career,{Tuning,type CoursePanel} from './Career'
+import Cabinet,{clearCabinetSession,session} from './Cabinet'
+import {PlanetOwner,initialPlanet} from './PlanetIdentity'
+import StreakProvider from './StreakProvider'
+import JobsPage from './JobsPage'
+import {startedIds} from './Pathways'
 import {Resume} from './Mentor'
+import './ProfileMenu.css'
 import ScoresImport from './ScoresImport'
 import InterestDeck from './InterestDeck'
 import Course from './Course'
-import Sculpture from './Sculpture'
+import {Planet,planetTone} from './Planet'
+import {orbitState} from './Orbit'
+import {PhoneNav,usePhoneLayout,usePhonePages} from './PhoneNav'
+import PracticePreview from './PracticePreview'
 import {Sheet,Audit,AxisList,Logo,useAccess,Access,Progress,StageArt} from './GalleryUI'
 import {makePlan,initial,interview,restore,sample,sensitive,stash,withProject} from './api'
 import type {Session,Step,Profile,Answer,Survey,Journey,Track,Axis} from './api'
 
-type Modal='help'|'history'|'reset'|'access'|'menu'|'audit'|'imports'|'sber'|'stage'|null
+type Modal='help'|'history'|'reset'|'access'|'menu'|'audit'|'imports'|'sber'|'stage'|'jobs'|null
 type Options={embedded?:boolean,onChoice?:(role:string)=>void,notify?:(r:Track)=>void,seed?:Partial<Profile>}
 const titles:Record<string,string>={goal:'Цель',interest:'Интересы',experience:'Опыт',behavior:'В команде',values:'Приоритеты',clarify:'Уточнение',trial:'Пробная задача'}
 const stages=[
@@ -26,9 +34,12 @@ const stages=[
 const names={contact:'Начало',education:'Знакомство',chat:'Беседа',review:'Твой профиль',results:'Направления'}
 const warning=(e:unknown)=>e instanceof Error&&e.name==='Error'&&/[а-я]/i.test(e.message)?e.message:'Связь прервалась. Попробуй ещё раз.'
 export default function App({embedded=false,onChoice,notify,seed}:Options){
+ const [world]=useState(orbitState)
+ const [planetSeed,setPlanetSeed]=useState(()=>initialPlanet(embedded,!embedded&&!!session()))
  const blank:Session={...initial,person:{...initial.person,...seed},step:'chat'}
  const [s,setS]=useState<Session>(()=>embedded?blank:restore())
  const [nav,setNav]=useState<HTMLDivElement|null>(null)
+ const [mapMenu,setMapMenu]=useState<HTMLDivElement|null>(null)
  const [reason,setReason]=useState('restart')
  const [modal,open]=useState<Modal>(null)
  const [busy,working]=useState(false)
@@ -61,7 +72,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  useEffect(()=>{
    window.scrollTo({top:0,behavior:'instant'})
    title.current?.focus({preventScroll:true})
-   document.title='Пульс · '+names[step]
+   if(page!=='ranking'&&(!phone||(!mapTrack&&!inProfile)))document.title='Пульс · '+names[step]
  },[step,question?.id])
  useEffect(()=>{document.documentElement.toggleAttribute('data-simulation',isPlaying)
   document.documentElement.dataset.theme=access.contrast?'a11y-high-contrast':isPlaying?'simulation-dark':'gallery-light'
@@ -73,6 +84,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    close();editing(undefined);error('');update({step:next})
  }
  function reset(){
+   if(page!=='map')visit('map')
    endConversation(reason);setReason('restart')
    close();error('');editing(undefined);correct('');mic(false);play(false);rate(0);setTuning(undefined);showAll(false);setUndo(undefined)
    try{for(const key of Object.keys(sessionStorage))if(/^pulse\.(lab|rehearsal|admission)\./.test(key))sessionStorage.removeItem(key)}catch{/* optional */}
@@ -80,15 +92,16 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    else{clearCabinetSession();setS(initial)}
  }
  function loadCabinet(next:Journey){
+   if(page!=='map')visit('map')
    endConversation()
    close();error('');editing(undefined);setUndo(undefined);play(false);mic(false)
    setS({...initial,person:{...initial.person,sber:p.sber,minor:next.plan.portrait?.minor},step:'results',journey:next,restored:true})
  }
  function begin(stage:Profile['stage'],demo=false){
    close();error('');mic(false);setUndo(undefined);showAll(false);rate(0)
-   const prev=p.stage===stage
+   const prev=p.stage===stage&&!s.sampleMode
    const base=demo?{...sample,firstName:'',lastName:'',email:'',minor:false}:prev?p:{...initial.person,year:stage==='graduate'?'Выпускник':''}
-   setS({...initial,person:{...base,stage,sber:p.sber},step:'education'})
+   setS({...initial,person:{...base,stage,sber:p.sber},step:'education',sampleMode:demo})
  }
  async function request(list:Answer[],finish=false,after?:(r:Survey)=>Partial<Session>,profile=p){
    if(busy)return
@@ -118,17 +131,21 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  const back=(onBack:()=>void)=><button type="button" className="gBack" disabled={busy||dictating} onClick={onBack}><ArrowLeft size={17}/>Назад</button>
  function choose(){
   return <section className="gPanel gWelcome" key="start">
-    <div className="gOver"><span/> Карьерный навигатор</div>
-    <h1 ref={title} tabIndex={-1}>На каком ты этапе?</h1>
-    <p className="gIntro">Подберём профессии и первые шаги.</p>
-    <div className="gStages">{stages.map(({id,title:label,Icon})=><button type="button" className="gStage" key={id} data-testid={'stage-'+id} onClick={()=>begin(id)}>
+    <h1 ref={title} tabIndex={-1}>Найди своё <span>направление</span></h1>
+    <p className="gIntro">Сравни две профессии и получи личный план развития.</p>
+    <h2 id="stage-prompt">На каком ты этапе?</h2>
+    <div className="gStages" role="group" aria-labelledby="stage-prompt">{stages.map(({id,title:label,Icon})=><button type="button" className="gStage" key={id} data-testid={'stage-'+id} onClick={()=>begin(id)}>
       <span className={'gIcon '+id}><Icon size={24}/></span>{label}<ArrowRight size={21}/></button>)}</div>
     <button className="gText gDemo" data-testid="demo" onClick={()=>begin('student',true)}><Sparkles size={16}/>Попробовать на примере</button>
   </section>
  }
  function education(){
   return <section className="gPanel" key="education">
-   {back(()=>go('contact'))}
+   <div className="educationTop">
+     {back(()=>go('contact'))}
+     {s.sampleMode&&<button type="button" data-testid="own-profile" className="gText" disabled={busy||dictating} onClick={()=>begin('student')}>Заполнить свою анкету</button>}
+   </div>
+   {s.sampleMode&&<div className="gOver sampleNotice"><Sparkles size={16}/>Пример анкеты</div>}
    <h1 ref={title} tabIndex={-1}>{school?'Расскажи о школе':graduate?'Что ты изучаешь или уже знаешь?':'Расскажи об учёбе'}</h1>
    <form onSubmit={e=>{e.preventDefault()
       if(!p.year)return error(school?'Выбери класс.':'Выбери курс.')
@@ -209,12 +226,13 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
   const facts=survey.profile
   return <section className="gPanel gReview" data-testid="review" key="review">
     <div className="heroArt">
-      <Sculpture axes={axes} seed={journey.plan.portrait?.artSeed??journey.legacyVisual} progress={1} still={access.still||access.contrast}/>
+      <Planet tone={planetTone(journey.plan.tracks[0])} pose={world} orbit/>
     </div>
     <div className="heroIntro">
     <div className="gOver"><span/>Профиль интересов</div>
     <h1 ref={title} tabIndex={-1}>Похоже на тебя?</h1>
-    <p className="gIntro">По твоим ответам я собрал профиль. Выбери тему, чтобы проверить мой вывод.</p>
+    <p className="gIntro">Нажми на интерес, чтобы узнать, как он связан с твоими ответами.</p>
+    <div className="reviewDecisions">
     <div className="gRating" role="group" aria-label="Оцени совпадение">
       {([5,3,1] as const).map((v,i)=><button type="button" key={v} data-testid={'match-'+v}
        disabled={busy||!!edit||dictating} aria-pressed={v===3?rating>1&&rating<5:v===rating} onClick={()=>{rate(v);showAll(false)}}>
@@ -230,6 +248,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
     <div className="gReviewActions">
       {rating===5&&<button className="gPrimary" data-testid="confirm" disabled={busy||!!edit} onClick={()=>{update({step:'results',journey:{...journey,selected:undefined}});showAll(false);setUndo(undefined)}}>Показать направления<ArrowRight size={19}/></button>}
       <button className="gText" data-testid="review-edit" aria-expanded={full} disabled={busy||dictating} onClick={()=>{showAll(!full);editing(undefined);rate(0)}}><PenLine size={16}/>{full?'Скрыть ответы':'Уточнить ответы'}</button>
+    </div>
     </div>
     </div>
     <div className="heroTraits">
@@ -257,42 +276,82 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  }
  const progress=step==='contact'?0:step==='education'?.12:step==='chat'?Math.min(.93,.22+answers.length*.14):1
  const minor=journey?.plan.portrait?.minor??p.minor
- const Settings= <button className="gRound" data-testid="access" aria-label="Доступность" title="Доступность" onClick={()=>open('access')}><Type size={20}/></button>
  const stage=step==='contact'
  const result=step==='results'&&journey
- return <div className={'shell gallery'+(embedded?' embedded':'')+(isPlaying?' night':'')+(stage?' welcome':'')}>
-   {!isPlaying&&<header className="gHeader">
-     {demoStudent?<div className="demoIdentity" title="Используй вымышленные ответы. Выбери направление и разреши просмотр в личном кабинете."><Logo/><small>Тестовый студент</small></div>:<Logo/>}
-     <div className="gNavSlot" ref={setNav}/>
+ const phone=usePhoneLayout()
+ const mapTrack=result&&result.plan.tracks.find(track=>track.id===result.selected)
+ const {page,go:visit,back:phoneBack,direction,openDirection}=usePhonePages(phone&&!isPlaying,!!mapTrack)
+ const [profileTarget,setProfileTarget]=useState<HTMLDivElement|null>(null)
+ const profileRef=useRef<{open:()=>void}>(null)
+ const [profilePending,setProfilePending]=useState(0)
+ const [panel,panelShow]=useState<CoursePanel>(()=>location.hash==='#materials'?'materials':'plan')
+ const [chatHeader,setChatHeader]=useState<HTMLDivElement|null>(null)
+ const dock=phone&&mapTrack&&!isPlaying&&!embedded?{page,go:visit,chatHeader,profilePending}:undefined
+ const inProfile=page==='profile'&&!embedded
+ const openJobs=()=>dock?visit('jobs'):open('jobs')
+ useEffect(()=>{if(phone&&modal)close()},[page])
+ const profileButton=embedded
+   ?<button className="gRound" data-testid="access" aria-label="Доступность" title="Доступность" onClick={()=>open('access')}><Type size={20}/></button>
+   :<Cabinet ref={profileRef} inNav={!!mapTrack&&!isPlaying} onPending={setProfilePending}
+      openPlan={next=>{panelShow('plan');update({journey:next});window.scrollTo({top:0,behavior:'instant'})}}
+      phoneProfile={phone&&!isPlaying?{map:()=>visit('map'),target:profileTarget,active:inProfile,open:()=>visit('profile'),back:phoneBack,direction,openDirection}:undefined}
+      still={access.still||access.contrast} saveJourney={journey=>update({journey})} openJobs={openJobs} onPlanet={setPlanetSeed}
+      key={String(s.restored)} journey={journey} stage={p.stage} year={p.year} step={step} sampleMode={s.sampleMode}
+      minor={minor} guardian={p.guardian} sber={p.sber} onRestore={loadCabinet} onAccess={()=>open('access')}
+      onGuardian={guardian=>change({guardian})} onSber={sber=>change({sber})}/>
+ const menuContent=<div className="profileMenu">
+     <div className="mapMenuSlot" ref={setMapMenu}/>
+     <section className="gMenu" aria-label="Пульс">
+       <h3>Пульс</h3>
+       {!embedded&&install.menu}
+       {!embedded&&!demoStudent&&<button data-testid="sber" onClick={()=>open('sber')}><img src="/mark.svg" width="21" alt=""/>Сбер ID · Демо{p.sber&&<Check size={18}/>}</button>}
+       <button onClick={()=>open('help')}><CircleHelp/>Как это работает</button>
+       <button onClick={()=>open('audit')}><ShieldCheck/>Данные и ИИ</button>
+       {!embedded&&!demoStudent&&<><a href="/hr"><BriefcaseBusiness/>Для работодателей</a><a href="/demo.html" target="_blank" rel="noopener"><MonitorPlay/>Демонстрация</a></>}
+     </section>
+     {!stage&&<div className="menuRestart"><button className="gText" disabled={busy||dictating} onClick={()=>open('reset')}><RotateCcw size={17}/>Начать заново</button></div>}
+    </div>
+ const section=mapTrack?(mapTrack.school_area?'План до поступления':'Карта развития'):undefined
+ return <PlanetOwner.Provider value={planetSeed}><StreakProvider enabled={!embedded&&!demoStudent&&!s.sampleMode}>
+ <div className={'shell gallery'+(embedded?' embedded':'')+(isPlaying?' night':'')+(stage?' welcome':'')+(dock?' hasPhoneNav':'')+(inProfile?' phoneProfileOpen':'')} data-page={phone?page:undefined}>
+   {!isPlaying&&<header className={section?'gHeader mapHeader':'gHeader'}>
+     {dock?.page==='chat'?<div className="chatHeaderSlot" ref={setChatHeader}/>:demoStudent?<div className="demoIdentity" title="Используй вымышленные ответы. Выбери направление и разреши просмотр в личном кабинете."><Logo section={section}/><small>Тестовый студент</small></div>:stage?<div className="welcomeBrand"><Logo/><span>Карьерный навигатор</span></div>:<Logo section={section}/>}
+     {!dock&&<div className="gNavSlot" ref={setNav}/>}
      <div className="gToolbar">
-       {Settings}
-       {!embedded&&<Cabinet key={String(s.restored)} journey={journey} minor={minor} guardian={p.guardian} sber={p.sber} onRestore={loadCabinet} onGuardian={guardian=>change({guardian})} onSber={sber=>change({sber})}/>}
-       <button className="gRound" data-testid="menu" aria-label="Меню" onClick={()=>open('menu')}><Menu size={20}/></button>
+       {profileButton}
+       {!dock&&!inProfile&&<button className="gRound" data-testid="menu" aria-label="Меню" title="Меню" aria-haspopup="dialog" aria-expanded={modal==='menu'} onClick={()=>open('menu')}>{phone?<Ellipsis/>:<Menu size={20}/>}</button>}
      </div>
-     {!stage&&!result&&<Progress progress={progress}/>}
+     {!stage&&!result&&!inProfile&&<Progress progress={progress}/>}
    </header>}
-   {stage&&!embedded&&install.banner}
+   {stage&&!embedded&&!inProfile&&install.banner}
    <main className="gMain" aria-busy={busy}>
-     {result?<><Career embedded={embedded} nav={nav} journey={result} save={journey=>update({journey})} restored={s.restored}
+     {result?<><Career embedded={embedded} panel={panel} panelShow={panelShow} nav={{bar:dock?null:nav,menu:mapMenu,closeMenu:close,dock,jobs:embedded?undefined:openJobs,
+        profilePending,openProfile:embedded?undefined:()=>profileRef.current?.open()}} journey={result} save={journey=>update({journey})} restored={s.restored}
+        ranking={embedded?undefined:{active:page==='ranking',open:()=>visit('ranking'),back:phoneBack}}
         notify={notify} onChoice={onChoice} edit={()=>{if(!s.restored){showAll(true);go('review')}}} reset={()=>open('reset')} refresh={()=>s.restored?open('reset'):request(answers,true,()=>({step:'results'}))}
-        still={access.still||access.contrast} onPlaying={play} settings={Settings}/>{alert}</>:
+        still={access.still||access.contrast} onPlaying={play} settings={profileButton}/>{alert}</>:
         <div className={'gGrid '+(stage?'start':'')+' '+step}>
-          {step!=='review'&&<div className="gArt">
+          {stage&&choose()}
+          {stage?<PracticePreview pose={world}/>:step!=='review'&&<div className="gArt">
             <StageArt stage={stage} progress={progress} label={step==='chat'?'Знакомимся':'Пульс'}>
-              <Sculpture axes={journey?.plan.portrait?.axes} progress={progress} still={access.still||access.contrast}/>
+              <Planet orbit pose={world} formation={progress}/>
             </StageArt>
           </div>}
-          {stage?choose():step==='education'?education():step==='review'?review():chat()}
+          {!stage&&(step==='education'?education():step==='review'?review():chat())}
         </div>}
+     {dock?.page==='more'&&<section className="phoneSection morePage" data-testid="more-page">
+       <h1 tabIndex={-1}>Ещё</h1>{menuContent}
+     </section>}
+     {phone&&!embedded&&<div className="phoneProfileTarget" ref={setProfileTarget}/>}
    </main>
-   {modal==='menu'&&<Sheet title="Меню" close={close}><div className="gMenu">
-     {!embedded&&install.menu}
-     {!embedded&&!demoStudent&&<button data-testid="sber" onClick={()=>open('sber')}><img src="/mark.svg" width="21" alt=""/>Сбер ID · Демо{p.sber&&<Check size={18}/>}</button>}
-     <button onClick={()=>open('help')}><CircleHelp/>Как это работает</button>
-     <button onClick={()=>open('audit')}><ShieldCheck/>Данные и ИИ</button>
-     {!embedded&&!demoStudent&&<><a href="/hr"><BriefcaseBusiness/>Для работодателей</a><a href="/demo.html" target="_blank" rel="noopener"><Ellipsis/>Демонстрация</a></>}
-     {!stage&&<button disabled={busy||dictating} onClick={()=>open('reset')}><X/>Начать заново</button>}
-    </div></Sheet>}
+   {dock&&<PhoneNav {...dock}/>}
+   {modal==='menu'&&<Sheet title="Меню" close={close}>{menuContent}</Sheet>}
+   {modal==='jobs'&&result&&<Sheet title="Вакансии и стажировки" close={close} wide>
+     <JobsPage journey={result} started={startedIds(result)} openProfile={()=>{
+       close()
+       if(!document.querySelector('.cbModal[open]'))profileRef.current?.open()
+     }}/>
+   </Sheet>}
    {!embedded&&install.guide}
    {modal==='sber'&&<Sheet title="Сбер ID · Демо" close={close}>
       <p>Демонстрация подключения. Сервис не запрашивает документы, не обращается в банк и не подтверждает личность.</p>
@@ -352,5 +411,5 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
          </select></label>}
       <div className="actions"><button type="button" className="primary" disabled={busy} onClick={reset}>Начать заново</button><button type="button" className="link" onClick={close}>Отмена</button></div>
    </Sheet>}
- </div>
+ </div></StreakProvider></PlanetOwner.Provider>
 }

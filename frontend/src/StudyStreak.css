@@ -1,0 +1,38 @@
+.studyStreak{
+  --streak-fire:#b94709;--streak-ice:#23619a;--streak-cold:#e5f3ff;
+  min-width:0;border:1px solid var(--edge);border-radius:16px;background:var(--bg-surface-solid);
+  color:var(--fg);font-variant-numeric:tabular-nums
+}
+.gRoad .studyStreak{margin-top:12px}
+.studyStreak[data-today=true]{background:linear-gradient(108deg,#fff1dc,var(--bg-surface-solid) 72%);border-color:#e8bc89}
+.gallery details.studyStreak>summary{
+  list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:44px;
+  padding:6px 12px;font-size:.94rem;line-height:1.24;font-weight:600;cursor:pointer;border-radius:inherit
+}
+.studyStreak>summary::-webkit-details-marker{display:none}
+.gallery .studyStreak>summary>svg:last-child{flex:none;color:var(--muted);margin:0}
+.gallery .studyStreak>summary span svg:last-child{margin:0;transform:none}
+.studyStreak[open]>summary>svg:last-child{transform:rotate(180deg)}
+.streakTotal,.streakIce{display:flex;align-items:center;gap:6px}
+.streakTotal svg{color:var(--muted)}
+.studyStreak[data-today=true] .streakTotal svg,.streakWeek [data-state=earned] svg{color:var(--streak-fire);fill:#ffae37}
+.streakIce{
+  margin-left:auto;border-radius:99px;background:var(--streak-cold);color:var(--streak-ice);
+  padding:5px 9px;font-size:.84rem;white-space:nowrap
+}
+.streakWeek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin:6px 10px 12px}
+.streakWeek time{
+  display:grid;justify-items:center;gap:5px;font-weight:530;line-height:1.2;color:var(--muted);font-size:.77rem
+}
+.streakWeek time>span{
+  display:grid;place-items:center;width:min(100%,30px);height:30px;background:var(--bg-muted);border-radius:50%
+}
+.streakWeek [data-state=earned]>span{background:#ffe5bd}
+.streakWeek [data-state=frozen]>span{background:var(--streak-cold);color:var(--streak-ice)}
+.streakWeek [data-state=missed]>span{background:transparent;border:1px dashed var(--border-strong)}
+.streakWeek [aria-current=date]>span{outline:2px solid currentColor;outline-offset:1px}
+.streakWeek [aria-current=date]{font-weight:680;color:var(--streak-fire)}
+.streakNote{margin:0 12px 12px;font-size:.86rem;color:var(--muted);line-height:1.4}
+.streakNote strong{color:var(--fg);font-weight:610}
+.streakNote span{display:block;margin-top:5px}
+:root[data-contrast] .studyStreak{background:var(--bg-surface-solid);border-color:currentColor;--streak-fire:#772700;--streak-ice:#00366c}

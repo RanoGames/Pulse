@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <title>Пульс · Полюс</title>
+  <defs>
+    <linearGradient id="core" x1="29" y1="10" x2="74" y2="87" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#16c77c"/><stop offset=".54" stop-color="#00845b"/><stop offset="1" stop-color="#00483e"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="3" x2="91" y1="82" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#009356"/><stop offset="1" stop-color="#a1ee4b"/>
+    </linearGradient>
+    <mask id="window">
+      <circle cx="47" cy="47" r="36" fill="white"/>
+      <path d="M6 75Q50 68 88 29" stroke="black" stroke-width="12"/>
+    </mask>
+  </defs>
+  <g mask="url(#window)">
+    <circle cx="47" cy="47" r="36" fill="url(#core)"/>
+    <path fill="white" d="M29 65V29Q29 26 32 26H62Q65 26 65 29V50L55 55V35H39V65Z"/>
+  </g>
+  <path d="M6 75Q49 68 85 32" stroke="url(#arc)" stroke-width="6.5" stroke-linecap="round"/>
+  <circle cx="84" cy="33" r="7" fill="#94ec50"/>
+</svg>

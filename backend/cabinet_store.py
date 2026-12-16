@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 
+import student_jobs
+
 try:
     import psycopg
     DB_ERRORS: tuple[type[Exception], ...] = (OSError, sqlite3.Error, psycopg.Error)
@@ -298,11 +300,6 @@ def profile(a):
     if (not a["share"] or (a.get("minor") and not a.get("guardian"))
             or not j or not (track := chosen(j))):
         return None
-    answers=j["played"].get(track["id"],[])
-    solved={scene["skill"] for scene,answer in zip(track["scene"],answers)
-            if scene.get("skill") and scene["choices"][answer]["correct"]}
-    practiced=[s["name"] for s in track["skills"] if s["name"] in solved]
-    studying=[s["name"] for s in track["skills"] if s["name"] not in solved]
     # Share geometry only. Empty/stale axes have no impact on candidate matching.
     portrait=j["plan"].get("portrait",{})
     axes=[{"id":x["id"],"value":x["value"]} for x in portrait.get("axes",[])]
@@ -310,16 +307,24 @@ def profile(a):
     art={"artSeed":seed} if isinstance(seed,str) and re.fullmatch(r"[a-f0-9]{24}",seed) else {}
     return {"id": a["id"], **summary(j), **pick(a, ("shared_at",)),
             "work_format":a.get("work_format",""),
-            "role_id":track["id"],"skills":practiced, "studying":studying,
+            "role_id":track["id"], **student_jobs.learning(j),
+            **pick(j, ("job_status", "job_since", "experience_months")),
             "axes":axes, **art, "shortlisted":a.get("shortlisted",False),
             "progress": [{"when": v["when"], **summary(v["journey"])} for v in a["versions"][:5]
                          if chosen(v["journey"])],
             "visits": sum(b["status"] == "visited" for b in a["events"]),
-            "portfolio": [pick(x, ("kind","title","summary","skills","when","url","verified"))
+            "portfolio": [public_work(x)
                           for x in a.get("portfolio", []) if x.get("shared")],
-            "applications": [pick(x, ("id","kind","url","title","deadline","submission","status","when"))
+            "applications": [pick(x, ("id","kind","url","title","deadline","submission","status","when","letter"))
                              for x in a.get("applications", []) if x["status"] != "cancelled"],
             "invites": [public_invite(invite) for invite in a["invites"]]}
+
+
+def public_work(item):
+    row=pick(item, ("kind","title","summary","skills","when","url","verified"))
+    if "review" in item:
+        row["review"]=pick(item["review"], ("source","complexity","readiness","signals","ai","skills","fork","partial"))
+    return row
 
 
 def pick(obj, keys):

@@ -26,6 +26,8 @@ from match_review import router as match_review
 from career_files import router as files
 from cabinet import router as cabinet
 from portfolio import router as portfolio
+from repository_review import router as repositories
+from streaks import router as streaks_router
 from method_api import router as method_router
 import methodology
 from starlette.concurrency import run_in_threadpool
@@ -48,6 +50,8 @@ app.include_router(match_review)
 app.include_router(files)
 app.include_router(cabinet)
 app.include_router(portfolio)
+app.include_router(repositories)
+app.include_router(streaks_router)
 app.include_router(progress_router)
 app.include_router(method_router)
 app.include_router(telegram)

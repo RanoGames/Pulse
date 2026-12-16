@@ -1,0 +1,79 @@
+.gallery .pathsPage>h1{margin-bottom:6px}
+.pathsPage .pathCount{font-size:.92rem;color:var(--muted);margin:0 0 20px}
+.gallery .pathsPage h2{margin:24px 0 12px;font-size:1.12rem;letter-spacing:-.025em}
+.pathList,.pathOptions,.pathDirectory,.studyProfile{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.gallery .pathCard,.gallery .pathOptions button,.gallery .studyProfile .profileLink{
+  display:flex;gap:12px;align-items:center;justify-content:flex-start;background:none;text-align:left;width:100%;line-height:1.27;
+  color:var(--fg);font-weight:500;min-height:44px
+}
+.gallery .pathCard,.gallery .profileSection,.pathOptions{
+  border-radius:20px;border:1px solid var(--edge);background:var(--bg-surface-solid);padding:16px
+}
+.gallery .pathCard{gap:14px;padding:17px 12px}
+.gallery .pathCard.studying{min-height:116px}
+.gallery .pathCard:focus-visible,.gallery .pathCard:hover{border-color:var(--green)}
+.pathCard .planet{width:clamp(48px,15vw,76px);flex:none}
+.pathCard.studying .planet{width:clamp(52px,18vw,82px)}
+.pathCard .pathInfo,.studyProfile .profileLink>span,.pathOptions button>span{display:block;min-width:0;flex:1}
+.pathCard .pathInfo strong{font-size:1.04rem;letter-spacing:-.02em}
+.pathCard svg,.pathOptions svg,.studyProfile :is(summary,.profileLink)>svg{flex:none;color:var(--green)}
+.gallery .pathOptions small,.gallery .pathCard small,.gallery .profileLink small,.gallery .pathMetrics{
+  display:block;font-size:.84rem;line-height:1.4;font-weight:420;color:var(--muted);margin-top:5px
+}
+.gallery .pathMetrics{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.gallery .pathMetrics b{color:var(--green);font-weight:620}
+.pathCard progress{appearance:none;display:block;width:100%;height:6px;border:none;border-radius:20px;margin-top:8px;background:var(--bg-muted);accent-color:var(--green)}
+.pathCard progress::-webkit-progress-bar{background:var(--bg-muted);border-radius:20px}
+.pathCard progress::-webkit-progress-value{background:var(--green);border-radius:20px}
+.pathCard progress::-moz-progress-bar{background:var(--green);border-radius:20px}
+.gallery .pathAdd{width:100%;margin:16px 0 0;border-radius:15px}
+.pathDirectory{margin-top:16px;scroll-margin-block:14px}
+.pathSearch{display:flex;align-items:center;gap:10px;background:var(--bg-surface-solid);padding:0 14px;border:1px solid var(--edge);border-radius:14px;color:var(--muted)}
+.gallery .pathSearch input{width:100%;min-width:0;padding:12px 0;margin:0;border:none;background:none;min-height:48px;color:var(--fg);font:inherit}
+.pathSearch:focus-within{box-shadow:0 0 0 2px var(--green)}
+.gallery .pathSearch input:focus{outline:none!important}
+.pathOptions{gap:0;padding:2px 14px}
+.pathOptions .planet{width:36px;flex:none}
+.pathOptions button>span{overflow-wrap:anywhere}
+.gallery .pathOptions button{padding:14px 0;border-radius:0;font-size:1rem}
+.pathOptions button+button,.profileSection .profileLink+.profileLink,.profileSection .skillOverview{border-top:1px solid var(--edge)}
+.pathOptions>p:not(:only-child){display:none}
+.pathOptions>p{padding:12px 0}
+.gallery .pathOptions button:hover,.gallery .studyProfile .profileLink:hover{color:var(--green)}
+.gallery .phoneParent{padding:0;min-height:38px;margin-block:-6px 6px;gap:6px;background:none;color:var(--green);font-size:.9rem;font-weight:530}
+.gallery .profileSection{padding:4px 14px}
+.studyProfile .profileSection h3{margin:12px 0 2px;font-size:1.03rem;font-weight:620}
+.gallery .studyProfile .profileLink{border-radius:0;padding:12px 0;font-size:.97rem}
+.gallery .studyProfile .profileLink strong{font-weight:570}
+.gallery .studyProfile .profileLink.profileOffers{color:var(--green);justify-content:space-between;font-size:.94rem}
+.profileCourse .planet{width:42px;flex:none}
+.gallery .studyProfile summary{min-height:46px;cursor:pointer;display:flex;align-items:center;gap:10px;font-weight:550;font-size:.96rem;line-height:1.28}
+.gallery .studyProfile summary::-webkit-details-marker{display:none}
+.studyProfile summary svg:last-child{margin-left:auto}
+.studyProfile .profileInterests[open] svg{transform:none}
+.studyProfile details[open]>summary svg:last-child,.studyProfile .gAxisHead[aria-expanded=true] svg{transform:rotate(180deg)}
+.gallery .skillOverview summary{font-size:.91rem}
+.profileSkills{margin:3px 0 12px}
+.profileSkills>small{font-size:.82rem;color:var(--muted)}
+.profileSkills>div{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.profileSkills span{border-radius:9px;padding:5px 8px;line-height:1.3;font-size:.84rem;color:var(--green);background:var(--accent-soft)}
+.profileSkills.future span{color:var(--fg);background:var(--bg-muted)}
+.studyProfile .gAxes{margin:0}
+.studyProfile .gAxisHead{font-size:.93rem}
+.searchSettings,.searchSettings label{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);font-weight:530}
+.searchSettings{gap:16px}
+.searchSettings fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0;border:0;min-width:0}
+.searchSettings legend{margin-bottom:8px;font-size:1rem;font-weight:550}
+.searchSettings fieldset label,.searchSettings p{color:var(--muted);font-size:.87rem;font-weight:440}
+.searchSettings :is(select,input){width:100%;min-width:0;border:1px solid var(--edge);padding:10px;border-radius:12px;min-height:44px;background:var(--bg-surface-solid);font:inherit;font-size:1rem;color:var(--fg)}
+.gallery .gDesk.multiDesk .gCard{grid-area:auto}
+.gallery .gDesk.multiDesk .gPortrait{grid-area:auto;grid-column:1/-1;order:2}
+@media(min-width:920px){
+  .gallery .desktopPaths .phoneSection{padding:0}
+  .desktopPaths .pathCard{min-height:96px}
+}
+@media(max-width:359px){
+  .gallery .pathCard{gap:9px;padding-inline:10px}
+  .gallery .profileSection{padding-inline:11px}
+  .gallery .studyProfile .profileLink{gap:8px}
+}

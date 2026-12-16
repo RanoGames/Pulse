@@ -1,0 +1,66 @@
+.gallery .fitBadge,.gallery .pathOptions button>.fitBadge{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;white-space:nowrap;line-height:1.2;
+  font-variant-numeric:tabular-nums;font-size:.81rem;font-weight:620;letter-spacing:0;
+  background:var(--accent-soft);color:var(--green);border-radius:11px;padding:6px 9px
+}
+.gallery .fitOrder{
+  display:grid;grid-template-columns:repeat(2,1fr);padding:4px;position:relative;isolation:isolate;flex:none;
+  background:var(--bg-muted);border:1px solid var(--edge);border-radius:15px
+}
+.gallery .fitOrder:before{
+  content:"";display:block;position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:11px;
+  background:var(--bg-surface-solid);box-shadow:0 1px 5px #003d2612;z-index:-1;
+  transition:transform .32s cubic-bezier(.22,.74,.19,1)
+}
+.gallery .fitOrder[data-order=title]:before{transform:translateX(100%)}
+.gallery .fitOrder button{
+  display:grid;place-items:center;min-height:40px;min-width:43px;letter-spacing:0;
+  background:none;color:var(--muted);font-size:.87rem;font-weight:570;margin:0;padding:0 6px;border-radius:10px
+}
+.gallery .fitOrder button:first-child{font-size:1.03rem}
+.gallery .fitOrder button[aria-pressed=true]{color:var(--green)}
+.gallery .pathTools,.gallery .fitHeading{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.gallery .pathTools .pathSearch{flex:1;min-width:0;padding-inline:12px}
+.gallery .pathTools .pathSearch input{min-width:0;flex:1;min-height:48px;width:0;padding-inline:0}
+.gallery .pathTools .pathSearch input:focus{box-shadow:none!important;outline:none!important}
+.gallery .pathTools .pathSearch svg{flex:none}
+.gallery .fitHelp{padding:0;margin:0;border:0;background:none;color:var(--muted)}
+.gallery .fitHelp>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:.86rem;
+  font-weight:480;min-height:32px;list-style:none;padding:0;margin:0}
+.gallery .fitHelp>summary::-webkit-details-marker{display:none}
+.gallery .fitHelp>p{margin:2px 0 7px;font-size:.88rem;line-height:1.4;color:var(--muted)}
+.gallery .pathOptions{overflow:hidden;overflow-anchor:none}
+.gallery .pathOptions button{gap:10px;background:var(--bg-surface-solid)}
+.gallery .pathOptions button>span:first-of-type:not(.fitBadge){overflow-wrap:anywhere}
+.gallery .pathOptions small{line-height:1.32}
+.gallery .suggestedTracks .fitHeading{margin:20px 0 10px}
+.gallery .studyProfile .suggestedTracks .fitHeading{margin:4px 0 10px}
+.gallery .suggestedTracks .fitHeading h2{margin:0;color:var(--fg);font-size:1.07rem;letter-spacing:-.02em}
+.gallery .suggestedTracks .pathCard{display:flex;gap:10px;align-items:center;min-height:82px;padding:12px}
+.gallery .suggestedTracks .pathCard .planet{width:46px}
+.gallery .suggestedTracks .pathCard .pathInfo{line-height:1.28}
+.gallery .suggestedTracks .pathCard .pathInfo strong{font-size:1rem}
+.gallery .suggestedTracks .pathCard .pathInfo small{margin-top:4px;line-height:1.35}
+.gallery .suggestedTracks .pathCard .fitBadge+svg{margin-left:-7px}
+.gallery .skyCaption .fitBadge{margin-left:7px;vertical-align:middle}
+.gallery .aiPlanetName .fitBadge{display:inline;padding:0 0 0 7px;color:#a6f1c7;background:transparent}
+.gallery .profileFocus .focusFit{text-align:center;margin:0 0 9px}
+.gallery .gCard .gCardLabel .fitBadge{margin:2px 0 4px;display:table;text-transform:none}
+@media(max-width:480px){
+  .gallery .pathOptions button{gap:8px}
+  .gallery .pathOptions button>.fitBadge,.gallery .suggestedTracks .pathCard .fitBadge{font-size:.79rem;padding:6px 7px}
+  .gallery .suggestedTracks .pathCard{gap:8px;padding:11px}
+  .gallery .suggestedTracks .pathCard .planet{width:38px}
+  .gallery .pathOptions{padding-inline:11px}
+}
+@media(max-width:359px){
+  .gallery .pathOptions button>svg,.gallery .suggestedTracks .pathCard .fitBadge+svg{display:none}
+  .gallery .fitOrder button{min-width:39px}
+  .gallery .suggestedTracks .pathCard .planet,.gallery .pathOptions .planet{width:30px}
+  .gallery .pathOptions button{font-size:.94rem}
+}
+@media(prefers-reduced-motion:reduce){.gallery .fitOrder:before{transition:none}}
+:root[data-still] .gallery .fitOrder:before{transition:none}
+:root[data-large] .gallery .pathTools{flex-wrap:wrap}
+:root[data-large] .gallery .pathTools .pathSearch{flex-basis:190px}
+:root[data-contrast] .gallery .fitOrder button[aria-pressed=true]{outline:2px solid currentColor}

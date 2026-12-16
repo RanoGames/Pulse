@@ -1,0 +1,19 @@
+.legacyEntry{
+  display:flex;align-items:center;text-align:left;gap:12px;width:100%;padding:10px 13px 10px 9px;
+  min-height:60px;color:#0c6548;border:1px solid #c8e7dc;background:linear-gradient(112deg,#eefaf7,#e9f4ff);
+  border-radius:17px;font-size:.95rem
+}
+.legacyEntry:hover{border-color:var(--green)}
+.legacyEntry span{flex:1}
+.legacyEntry strong,.legacyEntry small{display:block}
+.legacyEntry strong{font-weight:620;color:#123445}
+.legacyEntry small{color:#426369;font-size:.8rem;margin-top:1px}
+.learningPlanet .legacyEntry{width:min(100%,304px);margin-top:9px}
+.profileReport .legacyEntry{margin:12px 0}
+.profileFocus .legacyEntry{margin:7px 0 0}
+.gallery .learningPlanet:has(.legacyEntry){flex-wrap:wrap}
+@media(max-width:820px){
+  .learningPlanet .legacyEntry{width:100%;border-radius:15px;margin-top:6px;min-height:50px;padding-block:6px}
+  .learningPlanet .legacyEntry svg:first-child{width:34px;height:34px}
+}
+body:has(.lcGame[open]){overflow:hidden}

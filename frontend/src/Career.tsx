@@ -1,9 +1,11 @@
 import {demoStudent} from './demoStudent'
-import {lazy,Suspense,useState,useEffect,useRef,type ReactNode} from 'react'
+import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,type ReactNode} from 'react'
+import {flyToGlobe,type PlanetFlight} from './PlanetArrival'
+import {FitBadge} from './DirectionFit'
 import {ArrowLeft,ArrowRight,ArrowUpRight,Check,ChevronDown,ChevronRight,Download,Play,X,PenLine,CalendarDays,ChartNoAxesColumn,CheckCheck,BookOpen} from 'lucide-react'
 import {download,exportFile,planRequest,sensitive} from './api'
 import type {Track,Journey,FileKind,Axis,Item,Plan} from './api'
-import Mentor,{type MentorHandle} from './Mentor'
+import Mentor,{type MentorHandle,type MapNavigation} from './Mentor'
 import {Clarification,CompareRoles,GapButton,roleTitle,type Estimate} from './Insight'
 import Admission from './Admission'
 import {recordMap} from './sessionMetrics'
@@ -13,12 +15,21 @@ const CareerLife=lazy(()=>import('./CareerLife'))
 import TelegramLink from './TelegramLink'
 import {ConfirmCourse,useProgress} from './Progress'
 import CalendarActions from './CalendarActions'
+import CatalogLink from './CatalogLink'
 import SkillLab from './SkillLab'
+import StudyStreak,{useRecordStudy} from './StudyStreak'
 import Voice from './Voice'
 import {Sheet,AxisList,Confirm} from './GalleryUI'
 import Sculpture from './Sculpture'
+import {Planet,LearningPlanet,planetScore,planetTone} from './Planet'
+import {previewStudy} from './previewStudy'
+import Pathways,{startedIds} from './Pathways'
+import JobsPage from './JobsPage'
+import {Leaderboard,RankingButton,standings} from './Leaderboard'
+import {useLegacyCity} from './LegacyCity'
 
-type Props={embedded?:boolean,nav:HTMLDivElement|null,journey:Journey,save:(v:Journey)=>void,edit:()=>void,reset:()=>void,onChoice?:(role:string)=>void,notify?:(r:Track)=>void,refresh:()=>void,restored?:boolean,still:boolean,onPlaying:(v:boolean)=>void,settings:ReactNode}
+export type CoursePanel='plan'|'skills'|'extra'|'materials'
+type Props={panel:CoursePanel,panelShow:(panel:CoursePanel)=>void,embedded?:boolean,nav:MapNavigation,ranking?:{active:boolean,open:()=>void,back:()=>void},journey:Journey,save:(v:Journey)=>void,edit:()=>void,reset:()=>void,onChoice?:(role:string)=>void,notify?:(r:Track)=>void,refresh:()=>void,restored?:boolean,still:boolean,onPlaying:(v:boolean)=>void,settings:ReactNode}
 type Adjustment={proposal:{plan:Plan,track_id:string,reason:string},reason:string}
 const CalendarView=lazy(()=>import('./CalendarView'))
 const noStepsDone:string[]=[]
@@ -52,7 +63,7 @@ function PracticeReview({track,openItem}:{track:Track,openItem:(s:Item)=>void}){
 }
 const engines={qwen:'Qwen3 на устройстве',gigachat:'GigaChat',local:'Подбор по каталогу'}
 function afterChange(j:Journey,plan:Plan,selected?:string){
- const next:Journey={plan,admission:j.admission,legacyVisual:j.legacyVisual,done:{},played:{},history:{},selected}
+ const next:Journey={...j,plan,done:{},played:{},history:{},selected,started:startedIds(j).filter(id=>plan.tracks.some(t=>t.id===id))}
  for(const t of plan.tracks){
   next.done[t.id]=(j.done[t.id]??[]).filter(key=>t.steps.some(step=>step.id===key))
   const previous=j.plan.tracks.find(x=>x.id===t.id)
@@ -79,7 +90,7 @@ export function Tuning({journey:j,save,track,close,still,initialAxis,inline=fals
   if(mode==='text'&&sensitive(text)){warn('Убери личные сведения. Достаточно интересов или опыта.');return}
   work(true);warn('')
   try{
-   const result=await planRequest<Adjustment>('adjust',j.plan,track.id,j.done[track.id]||[],mode==='text'?{correction:text.trim()}:{[mode]:axis!.id})
+   const result=await planRequest<Adjustment>('adjust',j.plan,track.id,j.done[track.id]||[],{...(j.selected?{keep_directions:true}:{}),...(mode==='text'?{correction:text.trim()}:{[mode]:axis!.id})})
    if(!mounted.current)return
    if(mode==='confirm'){
      save(afterChange(j,result.proposal.plan,j.selected?result.proposal.track_id:undefined))
@@ -150,7 +161,7 @@ function SpokenChoice({plan,track,position,done,commit}:{plan:Plan,track:Track,p
     {result.choice!=null&&<button className="gPlay" disabled={dictating} data-testid="commit-answer" type="button" onClick={()=>commit(result.choice!)}>Выбрать вариант «{'АБВГ'[result.choice]}»</button>}</div>}
  </div>
 }
-export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify,refresh,restored,still,onPlaying,settings}:Props){
+export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,save,edit,onChoice,notify,refresh,restored,still,onPlaying,settings}:Props){
  const {plan}=j
  const [narrow,setNarrow]=useState(()=>matchMedia('(max-width:720px)').matches)
  useEffect(()=>{
@@ -162,8 +173,9 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
  const [play,playing]=useState<string>()
  const [practiceRole,setPracticeRole]=useState<string>()
  const [position,setPosition]=useState(0)
- const [panel,panelShow]=useState<'skills'|'event'|'extra'>('event')
- const [dial,show]=useState<'exports'|'tune'|'material'|'portrait'|'calendar'|'life'|'interview'|'clarify'>()
+ const [materialsTarget,setMaterialsTarget]=useState<HTMLDivElement|null>(null)
+ const skillsTab=useRef<HTMLButtonElement>(null)
+ const [dial,show]=useState<'exports'|'tune'|'material'|'portrait'|'calendar'|'life'|'interview'|'clarify'|'switch'>()
  const [proof,setProof]=useState<{track:Track,skill:Track['skills'][number],focus?:boolean,initial?:Estimate}>()
  const [topicId,setTopicId]=useState<string>()
  function clarify(track:Track,skill:Track['skills'][number],focus=false,initial?:Estimate){
@@ -194,6 +206,8 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
  const [busy,working]=useState('')
  const [err,error]=useState('')
  const heading=useRef<HTMLHeadingElement>(null)
+ const mapView=useRef<HTMLDivElement>(null)
+ const [arrival,setArrival]=useState<{id:string,flight:PlanetFlight,key:number}>()
  const mentor=useRef<MentorHandle>(null)
  const feedback=useRef<HTMLDivElement>(null)
  const track=plan.tracks.find(t=>t.id===(play||j.selected))
@@ -201,7 +215,10 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
  const showFeedback=!!play&&answers[position]!=null
  const stage=play?'scene':track?'map':'compare'
  const done=track?j.done[track.id]??noStepsDone:noStepsDone
+ const study=track?previewStudy(j,track):undefined
+ const city=useLegacyCity(stage==='map'&&!embedded?track:undefined)
  const progress=useProgress(j,save,!demoStudent&&!embedded&&stage==='map')
+ const recordStudy=useRecordStudy()
  const today=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})()
  const overdue=track&&!track.paused?track.steps.filter(s=>s.due&&s.due<today&&!done.includes(s.id)).length:0
  const event=track?.event===undefined?plan.event:track.event
@@ -219,8 +236,26 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
  },[stage,track,plan,restored])
  const close=()=>{show(undefined);showCalendar(undefined);setAxis(undefined);setPracticeRole(undefined)}
  const tune=(axis?:Axis)=>{setAxis(axis);show('tune')}
- const profile=()=>{markReviewed();show('portrait')}
- const overview=()=>{save({...j,selected:undefined});playing(undefined)}
+ const section=ranking?.active?'ranking':nav.dock?.page??'map'
+ useLayoutEffect(()=>{
+   if(!arrival)return
+   if(section!=='map'||track?.id!==arrival.id||play){setArrival(undefined);return}
+   window.scrollTo({top:0,behavior:'instant'})
+   const sky=mapView.current?.querySelector<HTMLElement>('.progressSky')
+   return flyToGlobe(sky??null,arrival.flight,still)
+ },[arrival,section,track?.id,play,still])
+ useEffect(()=>{
+   if(section==='profile')markReviewed()
+   // A sheet belongs to the page that opened it, including on browser Back.
+   if(dial)close()
+ },[section])
+ const profile=()=>{if(nav.dock&&!embedded)nav.dock.go('profile');else{markReviewed();show('portrait')}}
+ const overview=()=>{
+   if(!play&&j.selected&&!embedded){
+     if(nav.dock)nav.dock.go('paths')
+     else show('switch')
+   }else{save({...j,started:startedIds(j),selected:undefined});playing(undefined)}
+ }
  const openItem=(s:Item)=>{selectItem(s);show('material')}
  const update=(next:Journey)=>{
    if(next.plan.signature!==plan.signature)undo(j)
@@ -246,6 +281,7 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
  function begin(t:Track){setPosition(Math.min(j.played[t.id]?.length??0,t.scene.length-1));if(j.played[t.id]?.length===t.scene.length)setPosition(0);playing(t.id);undo(undefined)}
  async function commitScene(t:Track,played:number[]){
     if(busy)return
+    if(played.length===answers.length+1&&t.scene[position].choices[played[position]]?.correct)recordStudy()
     const draft={...j,played:{...j.played,[t.id]:played}}
     save(draft)
     working('scene');error('')
@@ -257,7 +293,7 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
     }catch{error('Ответ сохранён в этой вкладке. Не удалось обновить профиль.')}
     finally{working('')}
  }
- async function choose(t:Track){
+ async function choose(t:Track,flight?:PlanetFlight){
    if(onChoice){onChoice(t.title);return}
    if(busy)return
    working('choose');error('')
@@ -268,7 +304,12 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
       const {proposal}=await planRequest<Adjustment>('adjust',plan,t.id,j.done[t.id]||[],{played})
       next=afterChange(j,proposal.plan,t.id)
     }
-    save(next);playing(undefined);undo(undefined);panelShow('event');notify?.(next.plan.tracks.find(a=>a.id===t.id)??t)
+    next.started=[...new Set([...startedIds(j),t.id])].filter(id=>next.plan.tracks.some(r=>r.id===id))
+    setArrival(flight?{id:t.id,flight,key:performance.now()}:undefined)
+    save(next);close();playing(undefined);undo(undefined);panelShow('plan')
+    if(ranking?.active)ranking.back()
+    else if(nav.dock?.page==='paths')nav.dock.go('map')
+    notify?.(next.plan.tracks.find(a=>a.id===t.id)??t)
    }catch(e){error(e instanceof Error?e.message:'Повтори выбор направления.')}
    finally{working('')}
  }
@@ -295,19 +336,31 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
  }
  const alert=err&&<div role="alert" className="error">{err} <button className="link" onClick={refresh}>Обновить подбор</button></div>
  const status=last&&<div className="gChanged" role="status"><CheckCheck size={18}/>Карта обновлена<button className="gText" onClick={()=>{save(last);undo(undefined);const r=last.plan.tracks.find(x=>x.id===last.selected);if(r)notify?.(r)}}>Отменить</button></div>
+ const editInterests=<div className="gEditActions">
+   <button className="gPrimary" data-testid="tune" onClick={()=>tune()}><PenLine size={18}/>Уточнить профиль</button>
+   {!restored&&<button className="gText" onClick={()=>{close();edit()}}>К ответам</button>}
+ </div>
+ const paths=<Pathways journey={j} busy={!!busy} select={choose} add={next=>{
+    if(!next.selected)return
+    save(next);close();undo(undefined);panelShow('plan')
+    const added=next.plan.tracks.find(t=>t.id===next.selected)
+    if(added)notify?.(added)
+    if(ranking?.active)ranking.back()
+    else nav.dock?.go('map')
+ }}/>
  const shared=<>
+   {dial==='switch'&&<Sheet title="Обучение" close={close} wide><div className="desktopPaths">{paths}</div></Sheet>}
    {dial==='clarify'&&proof&&<Clarification journey={j} {...proof} close={close} apply={plan=>update(afterChange(j,plan,j.selected))}/>}
    {dial==='interview'&&<Suspense fallback={<Sheet title="Готовлю вопросы…" close={close}>{null}</Sheet>}><Rehearsal journey={j} track={plan.tracks.find(r=>r.id===practiceRole)??current} close={close}/></Suspense>}
    {dial==='life'&&!embedded&&<Sheet title={plan.portrait?.minor||current.school_area?'Подписки':'Результаты и подписки'} close={close}><Suspense fallback={<p>Загружаю…</p>}><CareerLife journey={j} track={current}/></Suspense></Sheet>}
    {dial==='tune'&&<Tuning journey={j} track={current} still={still} initialAxis={axis} save={update} close={close}/>}
-   {dial==='portrait'&&<Sheet title="Мой профиль" close={close} wide>
+   {dial==='portrait'&&<Sheet title="Мои интересы" close={close} wide>
     <div className="monumentProfile">
-     <div className="heroArt"><Sculpture axes={axes} seed={plan.portrait?.artSeed??j.legacyVisual} progress={1} still={still}/></div>
+     <div className="heroArt"><Planet tone={planetTone(current)} orbit/></div>
      <div className="heroIntro">
       <div className="gOver"><span/>Основное направление</div>
       <h2>{roleTitle(current,plan.tracks)}</h2><p>{current.why}</p>
-      <div className="gEditActions"><button className="gPrimary" data-testid="tune" onClick={()=>tune()}><PenLine size={18}/>Уточнить профиль</button>
-    {!restored&&<button className="gText" onClick={()=>{close();edit()}}>К ответам</button>}</div>
+      {editInterests}
       <small>Карта № {plan.version??1} · {engines[plan.engine]} · {current.methodVersion||plan.methodVersion?'Методика № '+(current.methodVersion??plan.methodVersion):'Базовая методика'}</small>
       {current.mentorNote&&<p>{current.mentorNote}</p>}
      </div>
@@ -315,7 +368,7 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
     </div>
    </Sheet>}
    {dial==='exports'&&<Sheet title="Экспорт карты" close={close}>
-     <p>Оба направления, шаги со ссылками и твой прогресс.</p>
+     <p>Направления, шаги со ссылками и твой прогресс.</p>
      <div className="gMenu">
        {!embedded&&typeof navigator.share==='function'&&navigator.canShare?.({files:[new File(['%PDF-'],'pulse-map.pdf',{type:'application/pdf'})]})&&
         <button type="button" disabled={!!busy} data-testid="share-pdf" onClick={async()=>{if(await file('share'))close()}}><Share2/>{busy==='share'?'Готовим файл…':'Поделиться картой · PDF'}</button>}
@@ -325,10 +378,12 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
      {alert}
    </Sheet>}
    {dial==='material'&&selectedItem&&<Sheet title={selectedItem.kind} close={close} wide>
-     <h2>{selectedItem.title}</h2><p>{selectedItem.description}</p><div className="tryActions">
-     <a className="gOpen" href={selectedItem.url} target="_blank" rel="noopener noreferrer" data-testid="material">Открыть материал <ArrowUpRight size={17}/></a>
+     <h2>{selectedItem.title}</h2>
+     {selectedItem.skill&&<strong>Навык · {selectedItem.skill}</strong>}
+     <p>{selectedItem.description}</p><div className="tryActions materialActions">
+     <CatalogLink item={selectedItem} detail/>
      <button type="button" className="softAction" data-testid="step-discuss" onClick={()=>{close();requestAnimationFrame(()=>mentor.current?.discuss(selectedItem,'material'))}}><MessagesSquare size={17}/>Обсудить</button>
-     {track?.steps.some(s=>s.id===selectedItem.id)&&<button className="gPrimary" onClick={()=>{toggle(selectedItem);close()}}>{done.includes(selectedItem.id)?'Вернуть в работу':'Отметить выполненным'}<Check size={17}/></button>}</div>
+     {study?.track.steps.some(s=>s.id===selectedItem.id)&&<button className="gPrimary" disabled={progress.busy} onClick={()=>{panelShow('plan');toggle(selectedItem);close()}}>{study.done.includes(selectedItem.id)?'Вернуть в работу':'Отметить выполненным'}<Check size={17}/></button>}</div>
      {track&&progress.state?.course_enabled&&!done.includes(selectedItem.id)&&track.steps.some(s=>s.id===selectedItem.id)&&
       <ConfirmCourse key={selectedItem.id} step={selectedItem} track={track.id} signature={plan.signature} pending={!!progress.state.courses[selectedItem.id]}/>}
    </Sheet>}
@@ -338,9 +393,16 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
  </>
  function toggle(s:Item){
    if(!track)return
-   if(progress.state?.telegram){void progress.toggle(s.id,!done.includes(s.id));return}
-   const next=done.includes(s.id)?done.filter(id=>id!==s.id):[...done,s.id]
-   update({...j,done:{...j.done,[track.id]:next}})
+   const preview=study?.toggle?.(s.id)
+   const checked=!(study?.done??done).includes(s.id)
+   const step=track.id+'/'+s.id
+   if(!preview&&progress.state?.telegram){
+     void progress.toggle(s.id,checked).then(saved=>{if(checked&&saved)recordStudy(step)})
+     return
+   }
+   const next=checked?[...done,s.id]:done.filter(id=>id!==s.id)
+   update(preview??{...j,done:{...j.done,[track.id]:next}})
+   if(checked)recordStudy(step)
  }
  if(play&&track?.scene.length){
    const moment=track.scene[position]
@@ -352,7 +414,7 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
      <div className="gSHead"><button data-testid="leave" className="gBack" disabled={!!busy} onClick={()=>playing(undefined)}><ArrowLeft size={18}/>Выйти <kbd>Esc</kbd></button>
        <div>{track.title}</div>{settings}</div>
      <div className="gSGrid">
-       <div className="gSArt"><Sculpture role={track.title} progress={(position+1)/track.scene.length} axes={axes} still={still}/></div>
+       <div className="gSArt"><Planet orbit formation={.2+.8*(position+(selected?1:0))/track.scene.length} tone={planetTone(track)}/></div>
        <div className="gSituation" key={position}>
          <div className="gOver"><span/>{moment.daypart||['Утро','День','Вечер'][position]} · {moment.skill}</div>
          <div className="gDots" aria-hidden>{track.scene.map((_,i)=><i key={i} className={i<=position?'active':''}/>)}</div>
@@ -380,14 +442,22 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
      </div>
    </section>
  }
- if(track){
-   const next=track.steps.find(s=>!done.includes(s.id))
-   return <section className="gMap" data-testid="map">
-     <Mentor ref={mentor} key={track.id+'-'+plan.signature} nav={nav} onTopic={setTopicId} onEstimate={(s,level)=>clarify(track,s,false,level)} onFocus={skill=>clarify(track,skill,true)} onScene={begin} onPractice={r=>{setPracticeRole(r.id);show('interview')}} onLife={embedded?undefined:()=>show('life')} overview={overview} profile={profile} journey={j} track={track} save={update} download={type=>file(type)} refresh={refresh}/>
+ if(track&&study){
+   const next=study.track.steps.find(s=>!study.done.includes(s.id))
+   const {completed,total}=planetScore(study.track,study.done)
+   const board=ranking&&standings(planetTone(track),completed,total)
+   return <section className={section==='map'?'gMap':'gMap phoneSubpage'} data-testid="map">
+     <Mentor ref={mentor} key={track.id+'-'+plan.signature} nav={nav}
+       materials={panel==='materials'&&section==='map'} materialsTarget={materialsTarget}
+       onTopic={setTopicId} onEstimate={(s,level,role)=>clarify(role,s,false,level)} onFocus={skill=>clarify(track,skill,true)} onScene={begin} onPractice={r=>{setPracticeRole(r.id);show('interview')}} onLife={embedded?undefined:()=>show('life')} overview={overview} profile={profile} journey={j} track={track} save={update} download={type=>file(type)} refresh={refresh}/>
+     {section==='paths'&&<>{paths}{!dial&&alert}</>}
+     {ranking?.active&&board&&<Leaderboard key={track.id} title={roleTitle(track,plan.tracks)} board={board} close={ranking.back} still={still}/>}
+     {section==='jobs'&&<JobsPage journey={j} started={startedIds(j)} openProfile={()=>nav.dock?.go('profile')}/>}
+     <div className="planView" ref={mapView} hidden={section!=='map'}>
      <div className="gMapTop"><div>
-       <div className="gOver"><span/>{track.school_area?'План до поступления':'Карта развития'}</div>
+       {nav.dock&&<button type="button" className="phoneParent" data-testid="all-roles" onClick={overview}><ArrowLeft size={17}/>Мои направления</button>}
        <h1 ref={heading} tabIndex={-1}>{roleTitle(track,plan.tracks)}</h1>
-       {track.paused&&<p>План на паузе. Открой диалог, чтобы продолжить.</p>}
+       {track.paused&&<p>План на паузе. Открой «ИИ», чтобы продолжить.</p>}
      </div>
       <div className="mapTools">
        {track.school_area&&<Admission journey={j} track={track} save={save}/>}
@@ -397,16 +467,20 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
      {status}{!dial&&alert}
      {checkIn&&<aside className="gChanged" aria-label="Проверка профиля">Твои интересы изменились?<button className="gText" onClick={profile}>Проверить профиль</button><button className="gText" onClick={markReviewed}>Всё по-прежнему</button></aside>}
      <div className="gColumns">
-       <div className="gRoad" id="plan-steps">
-         <div className="split"><h2>{done.length===track.steps.length&&done.length?'План выполнен':'Твой план'}</h2><span className="gCount" aria-live="polite">{done.length} из {track.steps.length}</span></div>
-         <div className="gMeter"><i style={{transform:'scaleX('+done.length/Math.max(1,track.steps.length)+')'}}/></div>
+       <div className="planPane">
+        <div className="gTabs" role="group" aria-label="Разделы плана">
+          {(['plan','skills','extra','materials'] as const).map((id,i)=><button key={id} ref={id==='skills'?skillsTab:undefined} type="button" aria-pressed={panel===id} data-testid={id==='materials'?'feed':'tab-'+id} onClick={()=>panelShow(id)}>{['План','Навыки','Практика','Материалы'][i]}</button>)}
+        </div>
+        {panel==='plan'?<div className="gRoad" id="plan-steps">
+         <div className="split"><h2>{completed===total&&total?'План выполнен':'Твои шаги'}</h2>{!!total&&<span className="gCount" aria-live="polite">{completed} из {total}</span>}</div>
+         <StudyStreak/>
          <PracticeReview key={track.id} track={track} openItem={openItem}/>
          {progress.error&&<p className="gTip" role="alert">{progress.error}</p>}
          {progress.state?.telegram&&<small role="status">{progress.busy?'Сохраняю…':'Отметки связаны с Telegram'}</small>}
          {track.mentorNote&&<details className="gMoreSteps"><summary>Совет методиста<ChevronDown size={16}/></summary><p>{track.mentorNote}</p></details>}
-         {overdue>0&&<p className="gTip" role="status">Прошёл срок практики. Перенести задания можно в меню «Ещё действия» → «Настроить темп».</p>}
-         {track.steps.map((s,i)=>{
-          const checked=done.includes(s.id)
+         {overdue>0&&<p className="gTip" role="status">Прошёл срок практики. Открой «{nav.dock?'Ещё':'Меню'}» → «Настроить темп», чтобы перенести задания.</p>}
+         {study.track.steps.map((s,i)=>{
+          const checked=study.done.includes(s.id)
           return <article className={'gStep'+(checked?' done':'')+(next===s?' active':'')+(s.id===topicId?' topicStep':'')} key={s.id}>
             <button role="checkbox" aria-label={'Шаг '+(i+1)+' · '+s.title} aria-checked={checked} className="gCheck" onClick={()=>toggle(s)} title={checked?'Вернуть шаг в работу':'Отметить выполненным'}>{checked?<Check size={18}/>:i+1}</button>
             <div className="gTask">
@@ -414,72 +488,95 @@ export default function Career({embedded,nav,journey:j,save,edit,onChoice,notify
              {checked&&progress.state?.sources[s.id]==='telegram'&&<small>Отмечено в Telegram</small>}
              <button className="gStepHead" onClick={()=>openItem(s)} data-testid="step-open"><span>{next===s&&<small>Сейчас · {!!s.week&&!checked&&!track.paused&&<>Неделя {s.week} · {s.due&&<>до {s.due.split('-').reverse().join('.')} · </>}</>}{s.kind}</small>}<strong>{s.title}</strong></span><ChevronRight size={18}/></button>
              {next===s&&<div className="gNow">
-              <a className="gPrimary" href={s.url} target="_blank" rel="noopener noreferrer" data-testid="next-material">{s.kind==='Видео'?'Смотреть видео':s.kind==='Статья'?'Читать статью':s.kind==='Аудио'?'Слушать':'Открыть материал'} <ArrowUpRight size={17}/></a>
+              <CatalogLink item={s}/>
               <button className="softAction" data-testid="step-done" onClick={()=>toggle(s)}><Check size={17}/>Готово</button>
              </div>}
             </div>
           </article>
          })}
-         {track.steps.length<3&&<div className="gTip" role="status"><strong>Не все темы есть в каталоге</strong>
-           <p>{track.gaps?.join(', ')}. {track.skills.find(x=>x.practice)?.practice??track.next}</p><p>Чтобы уточнить пробелы, пройди проверку в разделе «Навыки».</p></div>}
-         {track.steps.length>0&&done.length===track.steps.length&&<p className="gSuccess" role="status">Все доступные шаги выполнены. Можно проверить навыки и сохранить карту.</p>}
+         {track.steps.length<3&&<div className="gTip" data-testid="catalog-gap">
+           <strong>{track.steps.length?'Не все темы есть в каталоге':'В каталоге пока нет подходящих материалов'}</strong>
+           {!!track.gaps?.length&&<p>Искали по темам «{track.gaps.join('», «')}».</p>}
+           <p><b>Самостоятельная практика. </b>{track.skills.find(x=>x.practice)?.practice??track.next}</p>
+           <button type="button" className="gText" onClick={()=>{
+             panelShow('skills')
+             skillsTab.current?.focus({preventScroll:true})
+             skillsTab.current?.scrollIntoView({block:'nearest'})
+           }}>Перейти к проверке навыков <ArrowRight size={17}/></button>
+         </div>}
+         {total>0&&completed===total&&<p className="gSuccess" role="status">Все доступные шаги выполнены. Можно проверить навыки и сохранить карту.</p>}
          {track.exercise&&<details className="gMoreSteps"><summary>Общение · {track.communication} из 3<ChevronDown size={16}/></summary><p>{track.exercise}</p></details>}
-         {!!track.continuation?.length&&<details className="gMoreSteps"><summary>Что дальше <ChevronDown size={16}/></summary>
-           {track.continuation.map(s=><button onClick={()=>openItem(s)} key={s.id}><span>{s.title}</span><ChevronRight size={16}/></button>)}</details>}
-       </div>
-       <aside className="gAside">
-         <div className="gTabs" role="group" aria-label="Детали плана">
-           {(['event','skills','extra'] as const).map((id,i)=><button key={id} type="button" aria-pressed={panel===id} data-testid={'tab-'+id} onClick={()=>panelShow(id)}>{['Событие','Навыки','Практика'][i]}</button>)}
-         </div>
+         {!!study.track.continuation?.length&&<details className="gMoreSteps"><summary>Что дальше <ChevronDown size={16}/></summary>
+           {study.track.continuation.map(s=><button onClick={()=>openItem(s)} key={s.id}><span>{s.title}</span><ChevronRight size={16}/></button>)}</details>}
+       </div>:panel==='materials'?<div className="gAside courseMaterials" data-testid="materials-page" ref={setMaterialsTarget}/>:<aside className="gAside">
          <section key={panel} className="gAsideBody">
-           {panel==='event'&&<div className="calendar">{event?<><div className="gDate"><CalendarDays size={18}/>{event.label}</div>
-              <a href={event.url} target="_blank" rel="noopener noreferrer">{event.title} <ArrowUpRight size={17}/></a>
-              <details><summary>Об участии <ChevronDown size={16}/></summary><p>{event.description}</p><small>{event.source} · {track.event_reason}</small>
-                <button className="softAction" onClick={()=>mentor.current?.discuss(event,'event')}><MessagesSquare size={16}/>Обсудить</button>
-              </details>
-              <CalendarActions key={JSON.stringify([plan.signature,track.id,done])} plan={plan} trackId={track.id} done={done} busy={busy} file={file} refresh={refresh}/>
-           </>:<p>Предстоящих событий пока нет. Новые встречи появятся здесь после публикации.</p>}</div>}
            {panel==='skills'&&<><h2>Что подтянуть</h2>
              {track.skills.map(s=><details key={s.name}><summary><span>{s.name}<small>{s.status}</small></span><ChevronDown size={17}/></summary><p>{s.evidence}</p>
                {['Есть пример','Развить','Проверить'].includes(s.status)&&<button className="softAction" onClick={()=>clarify(track,s)}>Уточнить опыт</button>}
              </details>)}
              <SkillLab key={track.id} journey={j} track={track} save={update}/></>}
            {panel==='extra'&&<div className="mapPractice">
+             {city?.entry('practice-city')}
              {!!track.scene.length&&<button className="gPrimary" data-testid="play" onClick={()=>begin(track)}><Play size={16}/>{j.played[track.id]?.length?'К примерке роли':'Примерить роль'}</button>}
              {!!j.played[track.id]?.length&&<p>Верных решений — {score(track,j.played[track.id])} из {track.scene.length}</p>}
              <button className="actionTile" data-testid="practice-interview" onClick={()=>show('interview')}><MessagesSquare size={19}/><span>Собеседование<small>6 вопросов с разбором</small></span><ChevronRight size={18}/></button>
              <details><summary>Задача для портфолио <ChevronDown size={16}/></summary><p>{track.next}</p></details>
            </div>}
          </section>
-       </aside>
+       </aside>}
+       <details className="courseEvent" key={track.id}>
+         <summary data-testid="tab-event"><CalendarDays size={20}/><span>События<small>{event?event.title:'Новых встреч пока нет'}</small></span><ChevronDown size={18}/></summary>
+         <div className="calendar">{event?<><div className="gDate">{event.label}</div>
+           <a href={event.url} target="_blank" rel="noopener noreferrer">{event.title} <ArrowUpRight size={17}/></a>
+           <p>{event.description}</p><small>{event.source} · {track.event_reason}</small>
+           <button className="softAction" onClick={()=>mentor.current?.discuss(event,'event')}><MessagesSquare size={16}/>Обсудить</button>
+           <CalendarActions key={JSON.stringify([plan.signature,track.id,done])} plan={plan} trackId={track.id} done={done} busy={busy} file={file} refresh={refresh}/>
+         </>:<p>Здесь появятся встречи по направлению «{roleTitle(track,plan.tracks)}».</p>}</div>
+       </details>
+       </div>
+       <LearningPlanet key={arrival?.key??track.id} arrival={arrival?.id===track.id?arrival.flight.longitude:undefined}
+         track={study.track} done={study.done} open={openItem} city={city?.marker}>
+         {board&&ranking&&<RankingButton board={board} open={ranking.open}/>}
+         {city?.entry()}
+       </LearningPlanet>
+       {city?.game}
+     </div>
      </div>
      {shared}
    </section>
  }
- return <section className="gDesk" data-testid="results">
+ return <section className={plan.tracks.length>2?"gDesk multiDesk":"gDesk"} data-testid="results">
    <div className="gRoutes">
      <h1 ref={heading} tabIndex={-1}>{plan.portrait?.grade?'Куда поступать?':'Твои направления'}</h1>
      <CompareRoles journey={j} choose={choose}/>
      {status}{alert}
    </div>
    <div className="gPortrait">
-     <div className="heroArt">{dial!=='portrait'&&<Sculpture progress={1} axes={axes} seed={plan.portrait?.artSeed??j.legacyVisual} still={still}/>}</div>
      <div className="gFoot">
-       <button className="gText" onClick={profile} data-testid="portrait"><ChartNoAxesColumn size={18}/>Мой профиль</button>
+       <button className="gText" onClick={profile} data-testid="portrait"><ChartNoAxesColumn size={18}/>Мои интересы</button>
        {dial!=='portrait'&&<button className="gText" data-testid="tune" onClick={()=>tune()}><PenLine size={16}/>Уточнить профиль</button>}
      </div>
    </div>
    {plan.tracks.map((r,i)=>{
        const complete=j.played[r.id]?.length===r.scene.length
+       const card=previewStudy(j,r)
+       const {completed,percent}=planetScore(card.track,card.done)
        const title=roleTitle(r,plan.tracks)
        return <article className="gCard" key={r.id}>
-         <div className="gCardLabel">{r.school_area?(title===r.title?r.school_area:r.title):'Вариант 0'+(i+1)}</div>
-         <h2>{title}</h2>
+         <div className="roleTop">
+           <Planet tone={planetTone(r)}/>
+           <div>
+             <div className="gCardLabel">{r.school_area?(title===r.title?r.school_area:r.title):
+               plan.portrait?.directionFit?.[r.id]===undefined?'Направление '+(i+1):null}
+               <FitBadge score={plan.portrait?.directionFit?.[r.id]} label/>{completed>0&&<b>{percent}% плана</b>}</div>
+             <h2>{title}</h2>
+           </div>
+         </div>
          {narrow?<details className="gReasons"><summary>Почему подходит<ChevronDown size={16}/></summary><p>{r.why}</p></details>:<p>{r.why}</p>}
           <GapButton track={r} open={s=>clarify(r,s)}/>
          {r.steps.length<3&&<p>Для части навыков в каталоге нет материалов. Предложу практику.</p>}
          <div className="gReviewActions">{!!r.scene.length&&<button className="gPlay" disabled={!!busy} data-testid="play" onClick={()=>begin(r)}>{complete?<BookOpen size={16}/>:<Play size={15}/>}{complete?'Разбор · '+score(r,j.played[r.id])+' из '+r.scene.length:j.played[r.id]?.length?'Продолжить примерку':'Примерить роль'}</button>}
-          <button className="gText" data-testid="choose" disabled={!!busy} onClick={()=>choose(r)}>Выбрать направление<ArrowRight size={17}/></button>
+          <button className="gText" data-testid="choose" disabled={!!busy} onClick={()=>choose(r)}>{completed>0?'К плану':'Выбрать направление'}<ArrowRight size={17}/></button>
          </div>
        </article>
      })}

@@ -1,0 +1,59 @@
+.gitFold{border:1px solid var(--edge);border-radius:17px;min-width:0;background:var(--bg-surface-solid)}
+.gitFold>summary{list-style:none;padding:14px;cursor:pointer;display:flex;align-items:center;gap:12px;color:var(--green);font-size:.98rem;font-weight:600}
+.gitFold>summary::-webkit-details-marker{display:none}
+.gitFold>summary span{flex:1}
+.gitFold>summary small{display:block;font-weight:450;margin-top:3px}
+.gitFold[open] svg{transform:none}
+.gitFold[open]>summary>svg:last-child{transform:rotate(180deg)}
+.gitFold .gitBody{padding:0 14px 14px}
+.gitStack,.gitBody,.gitReport,.gitResults,.gitCoach,.gitMeta{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:.92rem;line-height:1.42;min-width:0;overflow-wrap:anywhere}
+.gitBody button,.gitBody .gitPicker{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:40px;border-radius:12px;font-weight:550;font-size:.88rem;color:var(--green);cursor:pointer}
+.gitBody button:disabled{opacity:.52;cursor:default}
+.gitBody .gitPicker,.gitBody button.gitPrimary{background:var(--green);color:white;min-height:44px;padding:8px 12px}
+.gitBody .gitPicker{display:flex;position:relative;overflow:hidden;font-weight:550}
+.gitBody .gitPicker input{opacity:0;position:absolute;inset:0;cursor:pointer;width:100%;height:100%}
+.gitBody .gitPicker:focus-within{outline:2px solid var(--green);outline-offset:3px}
+.gitBody .gitBack{justify-self:start;min-height:30px}
+.gitBody svg,.gitReport svg{flex:none}
+.gitBody small,.gitReport small{display:block;font-size:.82rem;line-height:1.42;color:var(--muted)}
+.gitBody :is(.gitStack,.gitMeta,.gitReport) p,.gitReport p{margin:0;font-size:.9rem;line-height:1.45;color:var(--label)}
+.gitBody label{display:grid;gap:6px;min-width:0;font-size:.89rem}
+.gitBody :is(input:not([type=checkbox]),textarea){display:block;font-size:16px;background:var(--bg-canvas);width:100%;border:1px solid var(--border-strong);padding:11px 12px;color:var(--fg);border-radius:12px;min-width:0}
+.gitBody .gitStack textarea{min-height:80px;resize:vertical;font-family:inherit}
+.gitBody .gitStack label.gitCheck{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.gitCheck input[type=checkbox]{appearance:auto;width:18px;height:18px;margin:2px 0 0;padding:0;flex:none;accent-color:var(--green)}
+.gitCheck small{margin-top:4px}
+.gitBody fieldset,.gitReport dl,.gitReport dd{min-width:0;border:none;padding:0;margin:0}
+.gitBody legend{padding:0;margin-bottom:8px}
+.gitTabs,.gitTiles,.gitReport dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.gitTabs{gap:4px;background:var(--tint);padding:4px;border-radius:14px}
+.gitTabs button{color:var(--label)}
+.gitTabs button[aria-pressed=true]{color:var(--green);background:var(--bg-surface-solid);box-shadow:0 2px 5px #0b5b3217}
+.gitTiles button{border:1px solid var(--edge);color:var(--label);padding:8px;font-size:.85rem}
+.gitTiles button[aria-pressed=true]{color:var(--green);border-color:var(--green);background:var(--tint)}
+.gitLine,.gitLine>strong,.gitSource,.gitLang,.gitDone,.gitLoading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gitLine,.gitSource,.gitResults button{justify-content:space-between}
+.gitSource{flex-wrap:nowrap}
+.gitSource button:first-child{text-align:left;overflow-wrap:anywhere;min-width:0}
+.gitSource button:last-child{width:36px;flex:none}
+.gitResults{gap:0;max-height:300px;overflow:auto;overscroll-behavior:contain}
+.gitResults button{border-bottom:1px solid var(--edge);border-radius:0;text-align:left;padding:10px 0;justify-content:space-between}
+.gitResults small{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.gitReport{background:var(--tint);padding:14px;border-radius:16px;gap:10px}
+.gitReport dt{color:var(--muted);font-size:.79rem}
+.gitReport dd{font-weight:550;font-size:.9rem}
+.gitCoach{background:var(--bg-surface-solid);padding:12px;gap:6px;border-radius:12px}
+.gitPoints,.gitLang span,.gitReport .workSkills>span{border-radius:9px;padding:4px 8px;background:var(--bg-surface-solid);color:var(--green);font-weight:550;font-size:.8rem}
+.gitReport details>summary{cursor:pointer;color:var(--green);font-size:.8rem}
+.gitReport .workSkills{gap:6px}
+.gitBody .gitDone,.gitBody .gitLoading{color:var(--green);margin:0;font-weight:540}
+.gitLoading svg{animation:gitLoading 1s linear infinite}
+.aiOptionList .gitBody .cbError{color:#b13621}
+@keyframes gitLoading{to{transform:rotate(360deg)}}
+@media(max-width:440px){
+  .gitFold .gitBody{padding:0 10px 12px}
+  .gitTabs button{font-size:.82rem;gap:4px}
+  .gitBody .gitTiles button{padding:8px 4px;font-size:.8rem}
+  .gitReport dl{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.gitLoading svg{animation:none}}

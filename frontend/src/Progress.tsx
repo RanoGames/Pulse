@@ -67,8 +67,10 @@ export function useProgress(j:Journey,save:(j:Journey)=>void,enabled:boolean){
    if(!track||!state?.telegram||busy||key!==session())return
    serial.current++;work(true);warn('')
    try{
-     receive(await request<Progress>('/progress/check',key,{signature,track,step,checked,revision:state.revision}),true)
+     const result=await request<Progress>('/progress/check',key,{signature,track,step,checked,revision:state.revision})
+     receive(result,true)
      window.dispatchEvent(new Event('pulse:career-refresh'))
+     return key===session()&&result.matched&&result.done.includes(step)===checked
    }catch(e){warn(e instanceof Error&&e.name==='Error'?e.message:'Не удалось сохранить шаг. Проверь соединение.')}
    finally{work(false)}
  }

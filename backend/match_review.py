@@ -1,14 +1,15 @@
 """Explain one vacancy against a signed snapshot. No network or generation."""
 import re
 
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import Field
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import Field, StrictInt, StrictStr
 
 import hr_catalog
 import opportunities
+import student_jobs
 import trajectory
 from interview import normalize, PRIVACY, HEALTH, INJECTION, ABUSE
-from routes import Export, resolve
+from routes import DIRECTION_LIMIT, Export, resolve
 
 router=APIRouter(prefix="/api/v1/plan",tags=["career"])
 
@@ -16,6 +17,25 @@ router=APIRouter(prefix="/api/v1/plan",tags=["career"])
 class Review(Export):
     text: str = Field(default="", max_length=4400)
     offer: str = Field(default="", max_length=128)
+
+
+class Jobs(Export):
+    started: list[StrictStr] = Field(default_factory=list, max_length=DIRECTION_LIMIT)
+    all_done: dict[str, list[StrictStr]] = Field(default_factory=dict, max_length=DIRECTION_LIMIT)
+    played: dict[str, list[StrictInt]] = Field(default_factory=dict, max_length=DIRECTION_LIMIT)
+
+
+@router.post("/jobs")
+def jobs(data: Jobs, request: Request, response: Response):
+    plan, track, _ = resolve(request, data)
+    if data.track_id in data.all_done and sorted(data.done) != sorted(data.all_done[data.track_id]):
+        raise HTTPException(422, "Прогресс изменился. Обнови карту.")
+    done = {**data.all_done, data.track_id: data.done}
+    student_jobs.validate_progress({t["id"]: t for t in plan["tracks"]}, done, data.played, data.started)
+    journey = {"plan": plan, "selected": track["id"], "done": done, "played": data.played,
+               "started": data.started}
+    response.headers["Cache-Control"] = "no-store"
+    return {"offers": student_jobs.offers(journey)}
 
 
 OPTIONAL = re.compile(r"(?:будет (?:большим )?плюсом|будет преимуществом|как плюс|необязательн|желательн|приветству|в идеале|плюсом будет|nice to have|опциональн|плюс[:\s])")

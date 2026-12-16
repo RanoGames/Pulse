@@ -1,19 +1,20 @@
 import {demoStudent,demoHeaders} from './demoStudent'
 import {conversation,updateMeter} from './sessionMetrics'
 export type Mode = 'local' | 'gigachat' | 'qwen'
-export type Item={id:string,title:string,url:string,kind:string,description:string,skill:string}
+export type Item={id:string,title:string,url:string,kind:string,description:string,skill:string,source?:string}
 export type Scene={daypart?:string,skill?:string,prompt:string,choices:{text:string,feedback:string,correct:boolean}[]}
 export type Axis={id:string,label:string,value:number,evidence:string,source:string}
 export type ScheduleEvent={id:string,title:string,description:string,label:string,source:string,url:string,start:string,end:string,
   document_required?:boolean,document_label?:string}
-export type Track=Role&{methodVersion?:number,mentorNote?:string,attempt?:number[],advice:string,skills:{name:string,status:string,evidence:string,practice?:string,selfReport?:string}[],steps:(Item&{week?:number,due?:string})[],scene:Scene[],
+export type Track=Role&{added?:boolean,methodVersion?:number,mentorNote?:string,attempt?:number[],advice:string,skills:{name:string,status:string,evidence:string,practice?:string,selfReport?:string}[],steps:(Item&{week?:number,due?:string})[],scene:Scene[],
   remediation?:{answered:number,mistakes:number,items:{skill:string,task:string,material_id?:string,title?:string,url?:string}[]},
   event?:ScheduleEvent|null,event_reason?:string,hours?:number,paused?:boolean,gaps?:string[],communication?:number,exercise?:string,school?:string,
   school_area?:string,continuation?:Item[],lab?:{score:number,total:number,advice:string}}
 export type Plan={signature:string,engine:Mode,tracks:Track[],event:ScheduleEvent|null,version?:number,methodVersion?:number,
-  portrait?:{artSeed?:string,signals:string[],grade?:string,minor?:boolean,axes?:Axis[],tests:{logic?:number,numeric?:number}}}
+  portrait?:{artSeed?:string,signals:string[],grade?:string,minor?:boolean,directionFit?:Record<string,number>,axes?:Axis[],tests:{logic?:number,numeric?:number}}}
 export type Dialogue={engine?:Mode,fallback?:boolean,role:'user'|'assistant',text:string}
-export type Journey={plan:Plan,admission?:Record<string,string>,legacyVisual?:string,selected?:string,done:Record<string,string[]>,played:Record<string,number[]>,history?:Record<string,Dialogue[]>,openChat?:boolean}
+export type SearchProfile={job_status?:'looking'|'open'|'inactive',job_since?:string,experience_months?:number}
+export type Journey=SearchProfile&{plan:Plan,admission?:Record<string,string>,legacyVisual?:string,started?:string[],selected?:string,done:Record<string,string[]>,played:Record<string,number[]>,history?:Record<string,Dialogue[]>,chats?:import('./chatThreads').ChatBook,openChat?:boolean}
 export type Answer = {id:string, question:string, text:string}
 export type Question = {id:string, text:string, examples:string[], basis?:string}
 export type Fact = {id:string,label:string,value:string,source:string}
@@ -35,7 +36,7 @@ export function withProject(p:Profile,answers:Answer[]){
   return i<0?[...answers,project]:[...answers.slice(0,i),project,...answers.slice(i)]
 }
 export type Step = 'contact'|'education'|'chat'|'review'|'results'
-export type Session = {step:Step,rating?:number,person:Profile,answers:Answer[],survey:Survey|null,draft:string,forward?:Answer[],journey?:Journey,restored?:boolean}
+export type Session = {step:Step,rating?:number,person:Profile,answers:Answer[],survey:Survey|null,draft:string,forward?:Answer[],journey?:Journey,restored?:boolean,sampleMode?:boolean}
 export const initial:Session={step:'contact',person:empty,answers:[],survey:null,draft:''}
 const key=demoStudent?'pulse.demo.gallery.v1':'pulse.gallery.v1'
 export function restore():Session{
@@ -47,6 +48,9 @@ export function restore():Session{
     if(['review','results'].includes(data.step)&&!data.survey?.profile?.length&&!(data.restored&&data.step==='results'))return initial
     // Older drafts may contain fields removed from registration. Keep only the current profile.
     const {stage,minor,guardian,sber,area,year,tests,project,results}=data.person
+    // Older versions saved the example without saying where its prefilled age came from.
+    if(data.sampleMode===undefined&&stage==='student'&&tests&&area===sample.area&&project===sample.project&&year===sample.year)
+      data.sampleMode=true
     data.person={...empty,stage,minor,guardian,sber,area,year,tests,project,results}
     // Older, ungraded scenes were signed without correct flags and need a fresh plan.
     if(data.journey && data.journey.plan.tracks.some((t:Track)=>t.scene.some(m=>m.choices.some(c=>typeof c.correct!=='boolean')))){

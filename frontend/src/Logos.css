@@ -1,0 +1,70 @@
+*{box-sizing:border-box}
+:root{color:#102f26;background:#f1f5f2;font:16px/1.35 'Onest Variable',sans-serif;scrollbar-width:none}
+body{margin:0}
+main{width:min(1120px,91vw);margin:clamp(30px,7vh,90px) auto}
+header,.actions,.actions a,.eyebrow,.wordmark,.appbar,.nav,.sizes{display:flex;align-items:center}
+header{justify-content:space-between;margin-bottom:32px;gap:22px}
+.eyebrow{gap:9px;color:#007a52;font-weight:625;font-size:14px}
+.eyebrow span{background:#00b873;border-radius:50%;width:9px;height:9px;box-shadow:0 0 0 4px #d4efdf;margin-left:4px}
+h1{font-size:clamp(32px,4vw,48px);font-weight:655;letter-spacing:-.055em;line-height:1.04;margin:12px 0 0}
+.actions{gap:10px;align-self:end}
+.actions a{padding:0 20px;gap:8px;justify-content:center;height:48px;color:#0b4b38;font-size:15px;letter-spacing:-.02em;text-decoration:none;background:white;border-radius:15px;border:1px solid #d5e5dd;font-weight:555}
+.actions a+a{color:white;background:#08744d;border-color:#08744d}
+.actions a:hover{filter:brightness(.95)}
+.options,.examples{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.sample,.product,.dark{position:relative;background:#fff;border:1px solid #dce7df;border-radius:24px}
+.sample{color:inherit;cursor:pointer;font:inherit;min-width:0;display:grid;justify-items:center;gap:17px;padding:48px 6px 24px;transition:border-color .2s,box-shadow .2s}
+.sample img{width:min(12vw,130px);transition:transform .28s cubic-bezier(.15,.75,.3,1)}
+.sample:hover img{transform:translateY(-3px) scale(1.05)}
+.sample:hover{border-color:#72bc98}
+.sample strong{font-size:19px;letter-spacing:-.035em;font-weight:600}
+.sample .number,.sample .chosen{position:absolute;top:17px;font-size:13px;font-weight:550;letter-spacing:.02em;color:#6b8278;line-height:24px}
+.number{left:20px}
+.chosen{right:17px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px solid #dce7df}
+.sample[aria-pressed=true]{border-color:#008452;box-shadow:0 0 0 1px #008452,0 9px 22px #0e593b09}
+.sample[aria-pressed=true] .chosen{background:#008452;color:#fff;border:0}
+.examples{grid-template-columns:1.4fr 1fr;margin-top:18px}
+.product{overflow:hidden;min-width:0}
+.appbar{justify-content:space-between;gap:12px;height:80px;border-bottom:1px solid #e6ede8;padding-inline:5%}
+.wordmark{gap:.23em;font-size:27px;font-weight:730;letter-spacing:-.063em;line-height:1}
+.wordmark img{height:1.43em;width:1.43em}
+.nav{gap:7px;font-size:14px;letter-spacing:-.025em;font-weight:470;color:#50665b}
+.nav svg{width:16px;margin-left:9px}
+.sizes{padding:23px 4% 25px;justify-content:space-evenly;gap:12px;background:linear-gradient(180deg,#f9fbfa,#fff)}
+.sizes>div{color:#647b6f;font-size:13px;text-align:center}
+.slot{height:71px;display:grid;place-items:center;margin-bottom:5px}
+.dark{display:grid;place-items:center;min-height:180px;background:radial-gradient(ellipse at 87% 2%,#105947,transparent 72%),#092e28;overflow:hidden;border:0}
+.dark i{position:absolute;width:136%;height:104%;border:1px solid #98efce2b;border-radius:50%;transform:rotate(-26deg);pointer-events:none}
+.dark i:nth-child(2){height:135%;opacity:.75}
+.dark i:nth-child(3){height:170%;opacity:.4}
+.dark i:before{content:'';position:absolute;top:0;left:42%;height:7px;width:7px;border-radius:50%;background:#a3f697}
+.dark i:nth-child(2):before{top:97.8%;left:58%}
+.lockup{position:relative;color:white}
+.lockup .wordmark{font-size:clamp(44px,5vw,68px)}
+.wordmark img,.slot img{animation:appear .32s ease-out}
+@keyframes appear{from{opacity:0;transform:scale(.88) translateY(3px)}}
+@media(max-width:980px){
+  .nav{display:none}
+  .options,.examples{gap:12px}
+  .actions a{padding:0 14px}
+}
+@media(max-width:730px){
+  main{width:calc(100% - 32px);max-width:490px;margin:25px auto}
+  header{display:grid;gap:18px;margin-bottom:18px}
+  .actions a{padding:0 12px;font-size:14px;flex:1;white-space:nowrap;gap:5px}
+  .options{grid-template-columns:1fr 1fr}
+  .sample{padding:29px 4px 14px;gap:7px;border-radius:20px}
+  .sample strong{font-size:16px}
+  .sample img{width:clamp(73px,22vw,100px)}
+  .sample .number,.sample .chosen{top:10px;font-size:11px;line-height:19px}
+  .number{left:13px}
+  .chosen{right:11px;width:19px;height:19px}
+  .chosen svg{width:14px}
+  .examples{grid-template-columns:1fr;margin-top:13px}
+  .appbar{height:64px}
+  .sizes{padding:12px}
+  .dark{min-height:154px}
+  .wordmark{font-size:24px}
+}
+@media(max-width:360px){.actions a{font-size:13px;padding:0 7px}.actions{gap:6px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

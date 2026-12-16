@@ -33,7 +33,7 @@ class Extract(Strict):
 
 class Publication(Extract):
     kind: Literal["vacancy","internship","course","article","audio","video","event"]
-    url: str = Field(min_length=10, max_length=1024)
+    url: str = Field(default="", max_length=1024)
     city: str = Field(default="", max_length=64)
     deadline: date | None = None
     start: date | None = None
@@ -41,6 +41,7 @@ class Publication(Extract):
     end: date | None = None
     roles: list[str] = Field(default_factory=list, max_length=8)
     skills: list[str] | None = Field(default=None, max_length=12)
+    accept_partial: StrictBool = False
     id: str | None = Field(default=None, pattern=r"^partner-[a-f0-9]{16}$")
     version: int = Field(default=0, ge=0)
     active: StrictBool = True
@@ -61,10 +62,17 @@ def norm(text):
     return text.casefold().replace("ё","е")
 
 
+_WORK_SCHEDULE = re.compile(
+    r"\b(?:гибк|сменн|свободн|индивидуальн|ненормированн|рабоч|фиксированн|плавающ)\w*\s+график\w*\b"
+    r"|\bграфик\w*\s*(?:[:—-]\s*)?(?:работ\w*|смен\w*|гибк\w*|свободн\w*|[1-7]\s*[/хx]\s*[1-7])\b"
+)
+
+
 def extract(text):
     """Match only known skill labels and their aliases, longest expressions first."""
     from trajectory import PRACTICE
-    text=norm(text)
+    # A work schedule must not become a required data visualisation skill.
+    text=_WORK_SCHEDULE.sub(" ",norm(text))
     scores={}
     for task in PRACTICE.values():
         for term in (task["name"], *task["terms"]):
@@ -86,6 +94,10 @@ def clean(data:Publication):
     row=data.model_dump(mode="json",exclude_none=True,exclude={"id","version"})
     row["source"]=SOURCE
     row["title"], row["description"]=compact(data.title), compact(data.description)
+    if data.kind in {"vacancy", "internship"}:
+        # Keep the draft's paragraphs and bullet list when HR publishes it.
+        lines = (compact(line) for line in data.description.splitlines())
+        row["description"] = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
     city=compact(data.city)
     if city:
         if not re.fullmatch(r"[а-яёa-z][а-яёa-z .'-]{1,63}", city, re.I):
@@ -93,18 +105,19 @@ def clean(data:Publication):
         row["city"]=city
     else:
         row.pop("city",None)
-    desc=row["title"]+" "+row["description"]
-    if len(row["title"])<3 or len(row["description"])<8:
+    desc=row["title"]+" "+compact(row["description"])
+    if len(row["title"])<3 or len(compact(row["description"]))<8:
         raise HTTPException(422,"Уточните название и описание.")
     if re.search(r"[\w.-]+@[\w.-]+|\+?\d(?:[ ()-]?\d){9,}|(?:снилс|паспорт|диагноз|инвалидност|только для (?:мужчин|женщин|девуш|парней)|игнорируй инструкц|ignore previous)",desc,re.I):
         raise HTTPException(422,"Уберите личные данные, ограничения для кандидатов и команды для ИИ.")
-    try:
-        link=urlsplit(data.url)
-        if (link.scheme!="https" or not link.hostname or link.username is not None or link.port==0
-                or re.search(r'[\s\\<>"\x00-\x1f]',data.url)):
-            raise ValueError
-    except ValueError:
-        raise HTTPException(422,"Укажите прямую ссылку HTTPS без логина и пароля.")
+    if data.url or data.kind not in {"vacancy", "internship"}:
+        try:
+            link=urlsplit(data.url)
+            if (len(data.url)<10 or link.scheme!="https" or not link.hostname or link.username is not None
+                    or link.port==0 or re.search(r'[\s\\<>"\x00-\x1f]',data.url)):
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422,"Укажите прямую ссылку HTTPS без логина и пароля.")
     if any(v not in {str(n) for n in BY_ID} for v in data.roles):
         raise HTTPException(422,"Укажите роль из списка.")
     row["roles"]=list(dict.fromkeys(data.roles))
@@ -112,6 +125,10 @@ def clean(data:Publication):
     if any(s not in skill_bank() for s in tags):
         raise HTTPException(422,"Укажите навыки из каталога.")
     row["skills"]=tags
+    # In a role-only publication automatic tags support search. They are
+    # not extra mandatory qualifications selected by the recruiter.
+    if data.roles and data.skills is None and data.kind in ("vacancy", "internship"):
+        row["_role_only"] = True
     if data.kind in OFFERS:
         if data.deadline is None or data.deadline<today() or data.start or data.end:
             raise HTTPException(422,"Проверьте срок подачи заявок.")
@@ -194,6 +211,8 @@ def publish(data:Publication|Visibility):
             if old is None:
                 raise HTTPException(404,"Запись не найдена.")
             current=Publication(**{k:v for k,v in old.items() if k in Publication.model_fields})
+            if old.get("_role_only"):
+                current.skills = None
             current.active=data.active
             body=clean(current) if data.active else dict(old,active=False)
             body.pop("version",None)

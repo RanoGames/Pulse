@@ -1,14 +1,21 @@
 import {demoHeaders} from './demoStudent'
 import {createPortal} from 'react-dom'
-import {useEffect,useImperativeHandle,useLayoutEffect,useRef,useState,type Ref} from 'react'
-import {ArrowUp,ArrowUpRight,Check,Copy,ChevronRight,FileUp,MessagesSquare,Presentation,RotateCcw,X,Ellipsis,Layers,UserRound,ArrowLeft,ChevronDown,BookOpen,CalendarClock,ListChecks,BriefcaseBusiness,Bell,Route,Mic2,Scale} from 'lucide-react'
-import type {Item,Journey,Plan,Track,ScheduleEvent} from './api'
+import {useEffect,useImperativeHandle,useLayoutEffect,useRef,useState,type ReactNode,type Ref} from 'react'
+import {ArrowUp,ArrowUpRight,Check,Copy,ChevronRight,FileUp,MessagesSquare,Presentation,RotateCcw,X,UserRound,ArrowLeft,ChevronDown,BookOpen,CalendarClock,ListChecks,BriefcaseBusiness,Bell,Sparkles,Mic2} from 'lucide-react'
+import type {PhoneMenu} from './PhoneNav'
+import type {Item,Journey,Plan,Track} from './api'
 import {planRequest,sensitive} from './api'
+import {previewStudy} from './previewStudy'
+import {useRecordStudy} from './StudyStreak'
 import Voice from './Voice'
-import {Sheet} from './GalleryUI'
+import {ChatPanel,ChatQuestion,WelcomeChat} from './ChatPanel'
+import {activeThread,chatBook,chatId,recentTurns,removeThread,updatedBook,type ChatScope,type ChatThread,type ChatBook} from './chatThreads'
 import Vacancy from './Vacancy'
+import './MentorFocus.css'
+import './MentorPages.css'
+import {Planet,planetTone} from './Planet'
 
-type LinkItem=Pick<Item,'id'|'url'|'title'>&{kind?:string,reason?:string,explore?:boolean}
+type LinkItem=Pick<Item,'id'|'url'|'title'>&{kind?:string,reason?:string,explore?:boolean,roles?:string[],skills?:string[]}
 type Estimate=import('./Insight').Estimate
 type Signal={level:Estimate,skill:string,label:string}
 type TopicKind='material'|'event'|'offer'
@@ -24,13 +31,14 @@ const fallbackReasons={
  unavailable:'GigaChat временно недоступен'
 }
 type Origin={engine?:'local'|'gigachat'|'qwen',fallback?:boolean,fallback_reason?:keyof typeof fallbackReasons}
-type Chat=Origin&{signal?:Signal,role:'user'|'assistant',text:string,items?:LinkItem[]}
+type Chat=Origin&{signal?:Signal,role:'user'|'assistant',text:string,items?:LinkItem[],general?:boolean}
 type Reply=Origin&{signal?:Signal,answer:string,items:LinkItem[],proposal?:Suggestion,track_id:string,action?:'scene'|'rehearse',status?:string}
-type Feed={materials:LinkItem[],events:ScheduleEvent[],opportunities?:LinkItem[]}
+type Feed={materials:LinkItem[],opportunities?:LinkItem[]}
 type Feedback={proposal:Suggestion,feedback:{correct:boolean,why:string}[],focus:string[]}
-export type Tab='jobs'|'mentor'|'feed'|'consult'|'test'|'pace'
-type Props={onPractice:(track:Track)=>void,onLife?:()=>void,nav:HTMLDivElement|null,overview:()=>void,profile:()=>void,journey:Journey,save:(j:Journey)=>void,track:Track,download:(type:'map.pptx'|'resume.pdf')=>void,refresh:()=>void}
-const labels:Record<Tab,string>={jobs:'Стажировки и вакансии',mentor:'Обсудить карту',feed:'Подборка на сегодня',consult:'Для консультанта',test:'Разбор и мини-тест',pace:'Настроить темп'}
+export type Tab='jobs'|'mentor'|'consult'|'test'|'pace'
+export type MapNavigation={dock?:PhoneMenu,jobs?:()=>void,openProfile?:()=>void,profilePending?:number,bar:HTMLDivElement|null,menu:HTMLDivElement|null,closeMenu:()=>void}
+type Props={materials:boolean,materialsTarget:HTMLDivElement|null,onPractice:(track:Track)=>void,onLife?:()=>void,nav:MapNavigation,overview:()=>void,profile:()=>void,journey:Journey,save:(j:Journey)=>void,track:Track,download:(type:'map.pptx'|'resume.pdf')=>void,refresh:()=>void}
+const labels:Record<Tab,string>={jobs:'Разобрать вакансию',mentor:'Пульс ИИ',consult:'Для консультанта',test:'Разбор и мини-тест',pace:'Настроить темп'}
 const presets=['Как попасть на собеседование?','Сравни направления','Только стажировки']
 function nextQuestions(messages:Chat[],paused?:boolean){
  if(paused)return ['Возобновить план']
@@ -44,12 +52,10 @@ function nextQuestions(messages:Chat[],paused?:boolean){
    return ['Что показать в портфолио?','Как оформить резюме?','А если нет опыта?'].filter(x=>x!==prior)
  return presets.filter(x=>x!==prior)
 }
-const destinations=[
- {id:'mentor',label:'Диалог',test:'ask',Icon:MessagesSquare},
- {id:'feed',label:'Материалы',test:'feed',Icon:Layers},
- {id:'jobs',label:'Вакансии',test:'jobs',Icon:BriefcaseBusiness},
+const mapTools=[
  {id:'pace',label:labels.pace,test:'pace',Icon:CalendarClock},
  {id:'test',label:labels.test,test:'test',Icon:ListChecks},
+ {id:'jobs',label:labels.jobs,test:'jobs',Icon:BriefcaseBusiness},
  {id:'consult',label:labels.consult,test:'consult',Icon:BookOpen}
 ] as const
 function CodeBlock({code,language}:{code:string,language:string}){
@@ -102,14 +108,14 @@ function AnswerText({text}:{text:string}){
 
 function MessageBody({message:x,latest}:{message:Chat,latest:boolean}){
  if(x.role==='user')return <p>{x.text}</p>
- const compact=(!x.engine||x.engine==='local')&&!x.text.includes('```')
+ const compact=(!x.engine||x.engine==='local')&&!x.text.includes('```')&&!x.text.includes('\n\n')
  const split=compact&&x.text.length>195?x.text.slice(0,170).match(/^([\s\S]{60,}[.!?])\s/)?.[1]:undefined
  const follow=split?x.text.slice(split.length).match(/[^.!?\n]+\?$/)?.[0].trim():undefined
  const more=split?x.text.slice(split.length,follow?-follow.length:undefined).trim():''
  const links=x.items??[]
  const reason=x.fallback_reason&&fallbackReasons[x.fallback_reason]
  const source=x.fallback?['Резервный ответ по карте',reason].filter(Boolean).join(' · '):
-   x.engine==='gigachat'?'GigaChat':x.engine==='qwen'?'Qwen':'Ответ по карте'
+   x.engine==='gigachat'?'GigaChat':x.engine==='qwen'?'Qwen':x.general?'Общий ответ':'Ответ по карте'
  return <>
   {(x.engine||x.fallback)&&<small className="answerSource">{source}</small>}
   <AnswerText text={split||x.text}/>
@@ -121,10 +127,31 @@ function MessageBody({message:x,latest}:{message:Chat,latest:boolean}){
 }
 function Links({items,discuss}:{items:LinkItem[],discuss?:(item:LinkItem)=>void}){
  return <div>{items.map(i=><div key={i.id} className={discuss?'discussLink':undefined}>
-   <a target="_blank" rel="noopener noreferrer" className="mLink" href={i.url}>
-    <span>{i.reason&&<small>{i.reason}</small>}{i.title}</span><ArrowUpRight size={17}/></a>
-   {discuss&&<button type="button" className="softAction" data-testid="feed-discuss" onClick={()=>discuss(i)} aria-label={'Обсудить «'+i.title+'»'} title="Обсудить с наставником"><MessagesSquare size={18}/></button>}
+   {i.url?<a target="_blank" rel="noopener noreferrer" className="mLink" href={i.url}>
+    <span>{i.reason&&<small>{i.reason}</small>}{i.title}</span><ArrowUpRight size={17}/></a>:
+    <span className="mLink"><span><small>Пульс · Работа</small>{i.title}</span></span>}
+   {discuss&&<button type="button" className="softAction" data-testid="feed-discuss" onClick={()=>discuss(i)} aria-label={'Обсудить «'+i.title+'» с ИИ'} title="Обсудить с ИИ"><MessagesSquare size={18}/></button>}
   </div>)}</div>
+}
+
+function courseLibrary(journey:Journey,role:Track,feed?:Feed){
+ const {track,done}=previewStudy(journey,role)
+ const roles=[track.id,track.title.toLowerCase()]
+ const skills=new Set(track.skills.map(s=>s.name.toLowerCase()))
+ function matches(item:LinkItem){
+   if(item.explore)return false
+   if(item.roles?.length)return item.roles.some(r=>roles.includes(r.toLowerCase()))
+   if(item.skills?.length)return item.skills.some(s=>skills.has(s.toLowerCase()))
+   // The catalogue is already scoped by the API. Untagged partner offers are global.
+   return item.kind!=='course'
+ }
+ const cards=new Map<string,LinkItem>()
+ for(const item of track.steps)cards.set(item.id,{...item,reason:done.includes(item.id)?'Пройдено':'В плане'})
+ for(const item of track.continuation??[])if(!cards.has(item.id))cards.set(item.id,{...item,reason:'Дальше по плану'})
+ for(const item of feed?.materials??[])if(!cards.has(item.id)&&matches(item))cards.set(item.id,item)
+ const materials=Array.from(cards.values(),item=>({...item,reason:[item.kind,item.reason].filter(Boolean).join(' · ')}))
+ const courses=feed?.opportunities?.filter(item=>item.kind==='course'&&matches(item)&&!cards.has(item.id))??[]
+ return {materials,courses}
 }
 
 export function Resume({onApply}:{onApply:(s:string)=>void}){
@@ -155,18 +182,27 @@ export function Resume({onApply}:{onApply:(s:string)=>void}){
  </details>
 }
 
-export default function Mentor({ref,nav,onScene,onPractice,onLife,overview,profile,journey:j,track:t,save,download,refresh,onFocus,onTopic,onEstimate}:Props&{onTopic:(id?:string)=>void,onEstimate:(s:Track['skills'][number],level:Estimate)=>void,onScene:(track:Track)=>void,ref?:Ref<MentorHandle>,onFocus:(s:Track['skills'][number])=>void}){
+export default function Mentor({ref,nav,materials,materialsTarget,onScene,onPractice,onLife,overview,profile,journey:j,track:t,save,download,refresh,onFocus,onTopic,onEstimate}:Props&{onTopic:(id?:string)=>void,onEstimate:(s:Track['skills'][number],level:Estimate,role:Track)=>void,onScene:(track:Track)=>void,ref?:Ref<MentorHandle>,onFocus:(s:Track['skills'][number])=>void}){
  const {plan}=j
- const onPracticeFor=(role:Track)=>{modal.current?.close();setMore(false);requestAnimationFrame(()=>onPractice(role))}
- const startPractice=()=>onPracticeFor(t)
- const openLife=()=>{modal.current?.close();setMore(false);if(onLife)requestAnimationFrame(onLife)}
+ const onPracticeFor=(role:Track)=>{modal.current?.close();requestAnimationFrame(()=>onPractice(role))}
+ const openLife=()=>{modal.current?.close();if(onLife)requestAnimationFrame(onLife)}
+ const launchTool=(action:()=>void)=>{nav.closeMenu();requestAnimationFrame(action)}
  const current=useRef(j)
  current.current=j
  const active=useRef(false)
  useEffect(()=>{active.current=true;return ()=>{active.current=false}},[])
  const question=useRef<HTMLTextAreaElement>(null)
- const [tab,go]=useState<Tab>('mentor')
- const [visibleDialog,setVisibleDialog]=useState(false)
+ const [dialogTab,showDialog]=useState<Tab>()
+ const page=nav.dock?.page
+ const pageTab=page==='chat'?'mentor':undefined
+ const tab=pageTab??dialogTab
+ const modal=useRef<HTMLDialogElement>(null)
+ useLayoutEffect(()=>{
+   if(page&&dialogTab)showDialog(undefined)
+ },[page])
+ useLayoutEffect(()=>{
+   if(dialogTab&&!pageTab&&!modal.current?.open)modal.current?.showModal()
+ },[dialogTab,pageTab])
  const [provider,setProvider]=useState<'checking'|'error'|'gigachat'|'local'|'qwen'>('checking')
  const [healthAttempt,recheck]=useState(0)
  const [shareQuestion,setShareQuestion]=useState(false)
@@ -174,7 +210,7 @@ export default function Mentor({ref,nav,onScene,onPractice,onLife,overview,profi
  const canUseCloud=!t.school_area&&!plan.portrait?.minor
  const canShare=canUseCloud&&provider==='gigachat'&&plan.portrait?.minor===false
  useEffect(()=>{
-   if(!visibleDialog||tab!=='mentor'||!canUseCloud)return
+   if(tab!=='mentor'||!canUseCloud)return
    setProvider('checking')
    const controller=new AbortController()
    const timeout=window.setTimeout(()=>{controller.abort();setProvider('error')},5000)
@@ -186,54 +222,127 @@ export default function Mentor({ref,nav,onScene,onPractice,onLife,overview,profi
      .catch(()=>{if(!controller.signal.aborted)setProvider('error')})
      .finally(()=>window.clearTimeout(timeout))
    return ()=>{window.clearTimeout(timeout);controller.abort()}
- },[tab,visibleDialog,canUseCloud,healthAttempt])
- const modal=useRef<HTMLDialogElement>(null)
+ },[tab,canUseCloud,healthAttempt])
  const scroll=useRef<HTMLDivElement>(null)
- const [more,setMore]=useState(false)
- const [count,display]=useState(2)
- useLayoutEffect(()=>{
-   const resize=()=>{
-     // Only the two-row header gives navigation the entire viewport width.
-     const separate=window.matchMedia('(max-width:919px)').matches
-     const size=window.innerWidth/(parseFloat(getComputedStyle(document.documentElement).fontSize)/16)
-     display(separate?(size>=690?3:size>=560?2:1):(size>=1200?3:size>=980?2:1))
-   }
-   resize()
-   const observer=new MutationObserver(resize)
-   observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-large','style']})
-   window.addEventListener('resize',resize)
-   return ()=>{window.removeEventListener('resize',resize);observer.disconnect()}
- },[])
  const [limit,showLimit]=useState(3)
  const [input,write]=useState('')
+ const [gitRequest,reviewGit]=useState<{url:string}>()
  const [context,attach]=useState<Topic>()
  useEffect(()=>onTopic(context?.type==='material'?context.id:undefined),[context,onTopic])
  const retry=useRef<{payload:string,id:string} | null>(null)
  const [contextAnswered,answered]=useState(false)
- const [messages,record]=useState<Chat[]>(()=>j.history?.[t.id]??[])
- const [pending,setPending]=useState<Suggestion>()
- const [error,warn]=useState('')
+ const initialScope=(source?:ChatScope):ChatScope=>({
+   tracks:source?source.tracks.filter(id=>plan.tracks.some(x=>x.id===id)):[t.id],linked:source?.linked??[]
+ })
+ const initialThread=activeThread(j)
+ const [scope,setScope]=useState<ChatScope>(()=>initialScope(initialThread?.draftScope??initialThread))
+ const [used,setUsed]=useState<ChatScope|undefined>(()=>initialThread&&initialScope(initialThread))
+ const [filterHint,setFilterHint]=useState('')
+ const [messages,record]=useState<Chat[]>(()=>activeThread(j)?.messages??[])
+ const drafts=useRef(new Map<string,string>())
+ const [chatProposal,setChatProposal]=useState<Suggestion>()
+ const [toolProposal,setToolProposal]=useState<Suggestion>()
+ const [chatError,setChatError]=useState('')
+ const [toolError,setToolError]=useState('')
+ const pending=tab==='mentor'?chatProposal:tab==='test'||tab==='pace'?toolProposal:undefined
+ const setPending=tab==='mentor'?setChatProposal:setToolProposal
+ const error=tab==='mentor'?chatError:toolError
+ const warn=tab==='mentor'?setChatError:setToolError
  const [busy,working]=useState(false)
  const [list,feed]=useState<Feed>()
- const [turn,setTurn]=useState(t.id)
+ const [feedError,setFeedError]=useState('')
+ const [feedAttempt,reloadFeed]=useState(0)
+ const [lastRole,setTurn]=useState(scope.tracks[0])
+ const turn=scope.tracks.includes(lastRole)?lastRole:scope.tracks[0]??t.id
+ const chatRole=plan.tracks.find(x=>x.id===turn)??t
  const [level,setLevel]=useState(t.hours??3)
  const [answers,answer]=useState<number[]>([])
  const [soft,quiz]=useState<{question:string,options:string[]}[]>([])
  const [feedback,grade]=useState<Feedback>()
+ const recordStudy=useRecordStudy()
  const [dictating,mic]=useState(false)
- const [hide,hideExplore]=useState(false)
  const [selectedKind,filter]=useState('')
  const done=j.done[t.id]??[]
+ const showFeed=(materials&&!t.paused)||tab==='jobs'
+ const doneKey=done.join(',')
+ // Navigating to materials must not cancel an in-flight reply or erase the draft.
+ useEffect(()=>{
+   if(!showFeed)return
+   let live=true
+   feed(undefined)
+   setFeedError('')
+   planRequest<Feed>('feed',plan,t.id,done)
+     .then(data=>{if(live)feed(data)})
+     .catch(e=>{if(live)setFeedError(e instanceof Error&&e.name==='Error'?e.message:'Не удалось загрузить подборку.')})
+   return ()=>{live=false}
+ },[showFeed,plan.signature,t.id,doneKey,feedAttempt])
+ useEffect(()=>{
+   if(tab==='mentor')return
+   // Cloud consent and dictation are scoped to one visit, unlike the text draft.
+   setShareQuestion(false)
+   setConsentDraft('')
+   setProvider('checking')
+   mic(false)
+ },[tab])
+ useEffect(()=>{
+   // Once the question has been answered, don't bind the next visit to an
+   // old material. Keep the attachment when a draft is still being edited.
+   if(tab!=='mentor'&&contextAnswered&&!input.trim()){
+     attach(undefined)
+     answered(false)
+   }
+ },[tab,contextAnswered,input])
+ function persist(chats:ChatBook,base=current.current){
+   const next={...base,chats,history:undefined,openChat:false}
+   current.current=next
+   save(next)
+ }
+ function pickChat(thread?:ChatThread,book=chatBook(current.current)){
+   if(busy||dictating)return
+   if(book.active)drafts.current.set(book.active,input)
+   const scope=initialScope(thread?.draftScope??thread)
+   setUsed(thread&&initialScope(thread));setFilterHint('')
+   setScope(scope);setTurn(scope.tracks[0]??t.id)
+   write(thread?drafts.current.get(thread.id)??'':'')
+   attach(undefined);answered(false);setChatProposal(undefined);setChatError('')
+   setConsentDraft('');setShareQuestion(false);retry.current=null
+   record(thread?.messages??[])
+   persist({...book,active:thread?.id})
+   if(window.matchMedia('(pointer:fine)').matches)requestAnimationFrame(()=>question.current?.focus({preventScroll:true}))
+ }
+ function deleteChat(id:string){
+   const book=chatBook(current.current)
+   const clean=removeThread(book,id)
+   if(book.active===id)pickChat(undefined,clean)
+   else{
+     setScope(old=>({...old,linked:old.linked.filter(key=>key!==id)}))
+     setUsed(old=>old&&({...old,linked:old.linked.filter(key=>key!==id)}))
+     persist(clean)
+   }
+   drafts.current.delete(id)
+ }
+ function changeScope(next:ChatScope){
+   if(busy||dictating)return
+   if(used&&(used.tracks.some(id=>!next.tracks.includes(id))||used.linked.some(id=>!next.linked.includes(id))))return
+   if(context&&!next.tracks.includes(t.id)){attach(undefined);answered(false)}
+   setScope(next);setConsentDraft('');setChatError('');retry.current=null
+   if(!next.tracks.includes(lastRole))setTurn(next.tracks[0]??t.id)
+   const book=chatBook(current.current)
+   if(book.active)persist({...book,threads:book.threads.map(x=>x.id===book.active?{...x,draftScope:next}:x)})
+ }
  useImperativeHandle(ref,()=>({discuss}))
  useEffect(()=>{
    if(j.openChat){
-     record(j.history?.[t.id]??[]);setTurn(t.id);write('');attach(undefined);retry.current=null
-     save({...j,openChat:false})
+     drafts.current.clear()
+     pickChat(activeThread(j))
      open('mentor')
    }
  },[j.openChat])
  function discuss(item:Pick<Item,'id'|'title'>,type:TopicKind){
-   if(busy)return
+   if(busy||dictating){open('mentor');return}
+   // Discussing a card starts an isolated conversation for its own map.
+   pickChat()
+   setChatProposal(undefined);setChatError('')
    setTurn(t.id);answered(false);attach({id:item.id,title:item.title,type})
    write(type==='event'?'Как подготовиться к этому событию?':type==='offer'?'Почему мне подходит это предложение?':'Как применить это на практике?')
    open('mentor')
@@ -242,49 +351,62 @@ export default function Mentor({ref,nav,onScene,onPractice,onLife,overview,profi
  function detach(){
    attach(undefined)
    if(!contextAnswered)write('')
-   answered(false);warn('')
+   answered(false);setChatError('')
  }
  const played=j.played[t.id]??[]
  const mistakes=t.scene.filter((s,i)=>played[i]!==undefined&&!s.choices[played[i]]?.correct).map(x=>x.skill).filter(Boolean)
  useLayoutEffect(()=>{
    const list=scroll.current
-   if(!list||!modal.current?.open||!visibleDialog)return
-   const reply=tab==='mentor'&&messages.at(-1)?.role==='assistant'
-   if(pending||error||(busy&&tab==='mentor'))list.scrollTop=list.scrollHeight
+   if(!list||tab!=='mentor')return
+   const reply=messages.at(-1)?.role==='assistant'
+   if(pending||error||busy||(filterHint&&messages.length))list.scrollTop=list.scrollHeight
    else if(reply){
      // Include quick replies when they fit, but never skip the start of a long answer.
      const last=list.querySelector('.mMessage.assistant:last-child')
      if(last)list.scrollTop+=last.getBoundingClientRect().top-list.getBoundingClientRect().top-10
    }else list.scrollTop=0
- },[messages,pending,busy,error,tab,visibleDialog])
+ },[messages,pending,busy,error,tab,filterHint])
  useEffect(()=>{
-   if(visibleDialog&&tab==='mentor'&&window.matchMedia('(pointer:fine)').matches)question.current?.focus({preventScroll:true})
- },[visibleDialog,tab])
- const request=async(fn:()=>Promise<void>)=>{
+   if(tab==='mentor'&&window.matchMedia('(pointer:fine)').matches)question.current?.focus({preventScroll:true})
+ },[tab])
+ const request=async(fn:()=>Promise<void>,report=warn)=>{
    if(busy)return
-   working(true);warn('')
-   try{await fn()}catch(e){warn(e instanceof Error&&e.name==='Error'?e.message:'Сервис временно недоступен. Попробуй ещё раз.')}
+   working(true);report('')
+   try{await fn()}catch(e){report(e instanceof Error&&e.name==='Error'?e.message:'Сервис временно недоступен. Попробуй ещё раз.')}
    finally{working(false)}
  }
  function open(next:Tab){
-    setVisibleDialog(true);setMore(false);showLimit(3);go(next);setPending(undefined);grade(undefined);answer([]);warn('')
-    if(!modal.current?.open)modal.current?.showModal()
-    if(next==='feed'||next==='jobs'){feed(undefined);void request(async()=>feed(await planRequest<Feed>('feed',plan,t.id,done)))}
+    if(nav.dock&&next==='mentor'){
+      showDialog(undefined)
+      nav.dock.go('chat')
+      return
+    }
+    showDialog(next);setToolProposal(undefined);grade(undefined);answer([]);setToolError('')
     if(next==='test'&&!soft.length)void request(async()=>{
        const res=await fetch('/api/v1/skills/quick',{headers:demoHeaders()})
        if(!res.ok)throw Error('Проверка временно недоступна.')
        quiz(await res.json())
-    })
+    },setToolError)
  }
  function adjust(softAnswers:number[]=[],hours?:number){
    void request(async()=>{
      const r=await planRequest<Feedback>('adjust',plan,t.id,done,{soft:softAnswers,played,hours})
+     if(softAnswers.length&&r.feedback.some(item=>item.correct))recordStudy()
      grade(r);setPending(r.proposal)
    })
  }
  function ask(value:string,allowText=false){
    if(busy||!value.trim()||dictating)return
+   setFilterHint('')
    const message=value.trim()
+   // A Git assessment is opt-in. Keep the link out of chat history and
+   // model prompts and ask for confirmation in the project picker.
+   const repo=message.match(/(?:^|\s)((?:https:\/\/)?(?:www\.)?(?:github\.com|gitverse\.ru|gitlab\.com)\/[a-z\d][a-z\d_.-]*(?:\/[a-z\d_.-]+)?\/?(?:\?tab=repositories)?)(?=$|\s|[,!])/i)
+   if(repo||/(?:оцени|посмотри|разбери|проверь|проанализируй).{0,26}(?:мои проекты|мой репозиторий|профиль на (?:github|gitlab|gitverse|гитхаб))/i.test(message)){
+     reviewGit({url:repo?.[1].replace(/\.$/,'')??''})
+     write('');setConsentDraft('');warn('')
+     return
+   }
    if(sensitive(message)){warn('Убери личные сведения из вопроса.');return}
    const draft=input
    write('');setPending(undefined);setConsentDraft('')
@@ -292,19 +414,24 @@ export default function Mentor({ref,nav,onScene,onPractice,onLife,overview,profi
    void request(async()=>{
      let r:Reply
      // Turn accepts 1800 Unicode characters, including the text around a code sample.
-     const extra={message,program_id:j.admission?.[turn],
+     const progress=scope.tracks.length?j.done[turn]??[]:[]
+     const extra={message,program_id:scope.tracks.length?j.admission?.[turn]:undefined,
+       context_tracks:scope.tracks,context_done:Object.fromEntries(scope.tracks.map(id=>[id,j.done[id]??[]])),
        ...(canShare&&(shareQuestion||allowText)?{share_question:true}:{}),
        ...(context?{context_type:context.type,context_id:context.id}:{}),
-       history:messages.slice(-8).map(({role,text})=>({role,text:Array.from(text).slice(0,1800).join('')}))}
-     const payload=JSON.stringify([turn,j.done[turn],extra,document.documentElement.hasAttribute('data-simple')])
+       history:recentTurns(chatBook(j),scope.linked,messages)}
+     const payload=JSON.stringify([turn,progress,extra,document.documentElement.hasAttribute('data-simple')])
      if(retry.current?.payload!==payload)retry.current={payload,id:Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
      try{
-       r=await planRequest<Reply>('ask',plan,turn,j.done[turn]??[],{...extra,client_message_id:retry.current.id})
+       r=await planRequest<Reply>('ask',plan,turn,progress,{...extra,client_message_id:retry.current.id})
        retry.current=null
-       if(context)answered(true)
      }catch(e){record(messages);write(draft||message);throw e}
      if(!active.current)return
-     if(r.status==='needs_question'&&modal.current?.open){
+     if(r.status==='filtered'){
+       record(messages);setFilterHint(r.answer)
+       return
+     }
+     if(r.status==='needs_question'){
        record(messages);write(message)
        if(canUseCloud&&plan.portrait?.minor===false&&!shareQuestion&&!allowText){
          setConsentDraft(message)
@@ -313,98 +440,97 @@ export default function Mentor({ref,nav,onScene,onPractice,onLife,overview,profi
        question.current?.focus({preventScroll:true})
        return
      }
-     if(r.action&&modal.current?.open){
+     if(r.action&&question.current){
        const role=plan.tracks.find(x=>x.id===r.track_id)
        if(role){
          record(messages)
-         if(r.action==='scene'){modal.current.close();requestAnimationFrame(()=>onScene(role))}
+         if(r.action==='scene'){modal.current?.close();requestAnimationFrame(()=>onScene(role))}
          else onPracticeFor(role)
          return
        }
      }
+     if(context)answered(true)
+     setUsed(scope)
      const latest=current.current
-     const response={role:'assistant' as const,text:r.answer,engine:r.engine,fallback:r.fallback,fallback_reason:r.fallback_reason}
+     const response={role:'assistant' as const,text:r.answer,engine:r.engine,fallback:r.fallback,fallback_reason:r.fallback_reason,general:!scope.tracks.length}
      const recent:Chat[]=[...messages,{role:'user',text:message},{...response,items:r.items,signal:r.signal}]
-     record(recent.slice(-20))
-     if(modal.current?.open&&window.matchMedia('(pointer:fine)').matches)question.current?.focus({preventScroll:true})
+     record(recent)
+     if(window.matchMedia('(pointer:fine)').matches)question.current?.focus({preventScroll:true})
      if(!sensitive(response.text)&&!/[@]|\d{6}|паспорт|снилс|здоров|инвалид|диагноз|овз|забол|лечени/i.test(message)){
-       const history={...latest.history,[t.id]:[...(latest.history?.[t.id]??[]),{role:'user' as const,text:message},response].slice(-12)}
-       save({...latest,history})
+       const book=chatBook(latest)
+       const prior=activeThread(latest)
+       if(prior)drafts.current.delete(prior.id)
+       const entry={...scope,id:prior?.id??chatId(),updated:Date.now(),
+         messages:[...(prior?.messages??[]),...recent.slice(-2)]}
+       persist(updatedBook(book,entry),latest)
      }
-     if(modal.current?.open)setPending(r.proposal)
-     setTurn(r.track_id)
+     if(nav.dock||modal.current?.open)setPending(r.proposal)
+     if(scope.tracks.includes(r.track_id))setTurn(r.track_id)
    })
  }
  function accept(){
     if(!pending)return
-    const next:Journey={plan:pending.plan,admission:j.admission,legacyVisual:j.legacyVisual,selected:pending.track_id,done:{},played:{},history:j.history}
+    const next:Journey={...j,plan:pending.plan,selected:pending.track_id,done:{},played:{},
+      started:pending.plan.tracks.filter(t=>t.id===j.selected||t.id===pending.track_id||j.started?.includes(t.id)).map(t=>t.id)}
     for(const track of next.plan.tracks){
       if(j.done[track.id])next.done[track.id]=j.done[track.id].filter(id=>track.steps.some(s=>s.id===id))
       if(j.played[track.id])next.played[track.id]=j.played[track.id]
     }
-    modal.current?.close();setPending(undefined);save(next)
+    modal.current?.close();setPending(undefined);save(next);nav.dock?.go('map')
  }
  const hint=messages.at(-1)?.signal
- const suggested=hint&&t.skills.find(s=>s.name===hint.skill)
+ const suggested=hint&&chatRole.skills.find(s=>s.name===hint.skill)
  const alternative=pending?.plan.tracks.find(x=>x.id===pending.track_id)
  const jobs=list?.opportunities?.filter(x=>x.kind!=='course')??[]
- const courses=list?.opportunities?.filter(x=>x.kind==='course')??[]
- const visible=list?.materials.filter(x=>(!hide||!x.explore)&&(!selectedKind||x.kind===selectedKind))??[]
- return <div className="mentor">
-   {nav&&createPortal(<nav className="gNav" aria-label="Разделы карты">
-    <button data-testid="all-roles" onClick={overview}><ArrowLeft/>Направления</button>
-    <button data-testid="portrait" onClick={profile}><UserRound/>Профиль</button>
-    {destinations.slice(0,count).map(({id,Icon,label,test})=><button key={id} data-testid={test} disabled={busy} onClick={()=>open(id)}><Icon/>{label}</button>)}
-    <button aria-label="Ещё действия" data-testid="more" disabled={busy} onClick={()=>setMore(true)}><Ellipsis/><span>Ещё</span></button>
-   </nav>,nav)}
-   {more&&<Sheet title="Инструменты" close={()=>setMore(false)}><div className="gMenu">
-     {onLife&&<button data-testid="life" onClick={openLife}><Bell/>{t.school_area||plan.portrait?.minor?'Подписки':'Результаты и подписки'}</button>}
-     <button data-testid="menu-interview" onClick={startPractice}><Mic2/>Пробное собеседование</button>
-     {destinations.slice(count).map(({id,Icon,label,test})=><button key={id} data-testid={test} onClick={()=>{setMore(false);requestAnimationFrame(()=>open(id))}}><Icon/>{label}</button>)}
-   </div></Sheet>}
-   <dialog className="mDialog" data-tab={tab} ref={modal} aria-label={labels[tab]} onClose={()=>{setVisibleDialog(false);setShareQuestion(false);setConsentDraft('');setProvider('checking');mic(false);setPending(undefined);grade(undefined);if(context)detach()}}>
-    <div className="mTop"><div><span>{tab==='mentor'?plan.tracks.find(x=>x.id===turn)?.title??t.title:t.title}</span><h2>{tab==='mentor'&&canShare&&shareQuestion?'Диалог с GigaChat':labels[tab]}</h2></div>
-      {tab==='mentor'&&!!messages.length&&<button type="button" className="gText newTopic" disabled={busy||dictating} title="Сохранить текущий диалог можно в кабинете" onClick={()=>{
-        const history={...j.history};delete history[t.id]
-        save({...j,history});record([]);attach(undefined);write('');answered(false);setPending(undefined);setTurn(t.id);warn('');retry.current=null
-        question.current?.focus()
-      }}>Новая тема</button>}
-      <button className="iconBtn" aria-label="Закрыть панель" onClick={()=>modal.current?.close()}><X/></button></div>
-    {tab==='mentor'&&canUseCloud&&provider==='checking'&&<div className="mentorShare" role="status">Проверяю подключение…</div>}
-    {tab==='mentor'&&canUseCloud&&(provider==='local'||provider==='error')&&<div className="mentorShare" role="status">
-      <span>{provider==='local'?'Ответы по карте · GigaChat отключён':'Не удалось проверить подключение'}</span>
+ const feedStatus=!list&&(feedError?<div className="error" role="alert">{feedError} <button type="button" className="link" onClick={()=>reloadFeed(v=>v+1)}>Попробовать ещё раз</button></div>:<p role="status">Загружаю подборку…</p>)
+ function renderMaterials(){
+   if(t.paused)return <p>Подборка на паузе. Напиши наставнику «Возобновить план».</p>
+   const library=courseLibrary(j,t,list)
+   const visible=library.materials.filter(item=>!selectedKind||item.kind===selectedKind)
+   return <>
+     <div className="mPills" role="group" aria-label="Формат материала">
+       {['','Видео','Статья','Аудио'].map(kind=><button type="button" key={kind} aria-pressed={selectedKind===kind}
+         onClick={()=>{filter(kind);showLimit(3)}}>{kind||'Все'}</button>)}
+     </div>
+     {visible.length?<Links items={visible.slice(0,limit)} discuss={item=>discuss(item,'material')}/>:list&&<p>Материалов такого формата пока нет.</p>}
+     {visible.length>limit&&<button type="button" className="softAction moreMaterials" onClick={()=>showLimit(n=>n+3)}>Показать ещё {Math.min(visible.length-limit,3)}</button>}
+     {feedStatus}
+     {!selectedKind&&!!library.courses.length&&<details><summary>Курсы<ChevronDown size={18}/></summary>
+       <Links items={library.courses} discuss={item=>discuss(item,'offer')}/>
+     </details>}
+   </>
+ }
+ const panelClass=tab==='mentor'?'mDialog mentorFocus aiPanel':'mDialog'
+ const connection=canUseCloud?<>
+    {provider==='checking'&&<div className="mentorShare" role="status">Проверяю подключение…</div>}
+    {(provider==='local'||provider==='error')&&<div className="mentorShare" role="status">
+      <span>{provider==='local'?'По карте, без GigaChat':'Не удалось проверить подключение'}</span>
       <button type="button" className="gText" disabled={busy} onClick={()=>recheck(n=>n+1)}>Проверить</button>
     </div>}
-    {tab==='mentor'&&canShare&&(!shareQuestion&&consentDraft&&input.trim()===consentDraft?
-     <div className="mentorShare mentorConsent" role="status">
-      <span>Отправить вопрос в GigaChat?
-        <small>Разрешение на текст вопросов до закрытия диалога. Без истории переписки.</small>
-      </span>
-      <button type="button" className="gPrimary" data-testid="mentor-consent-send" disabled={busy||dictating}
-        onClick={()=>{setShareQuestion(true);ask(input,true)}}>Разрешить и отправить</button>
-     </div>:
-     <button type="button" className="mentorShare" role="switch" aria-checked={shareQuestion}
+    {canShare&&<button type="button" className="mentorShare" role="switch" aria-checked={shareQuestion}
       aria-label="Передавать текст вопроса в GigaChat" data-testid="mentor-direct" disabled={busy}
       onClick={()=>{setShareQuestion(value=>!value);setConsentDraft('');warn('')}}>
-      <span>Передавать вопросы в GigaChat
-        <small>{shareQuestion?'До закрытия диалога, без переписки. Не вводи личные данные.':'Сейчас передаётся только тема. Включи для ответа на свой вопрос.'}</small>
+      <span>Отправлять текст в GigaChat
+        <small>{shareQuestion?'Без истории, пока диалог открыт. Не вводи личные данные.':'Сейчас отправляется только тема.'}</small>
       </span><i aria-hidden="true"/>
-    </button>)}
+    </button>}
+    {provider==='qwen'&&<p>Ответы готовит Qwen.</p>}
+ </>:null
+ const status=!canUseCloud||provider==='local'?'Локальный режим':provider==='checking'?'Подключение…':provider==='error'?'Нет связи':provider==='gigachat'?'GigaChat':'Qwen'
+ const welcome=!messages.length&&!busy&&!context&&!consentDraft
+ const content=(settings?:ReactNode,covered?:boolean)=>tab&&<>
+    {tab!=='mentor'&&<div className="mTop"><div><span>{t.title}</span><h2>{labels[tab]}</h2></div>
+      <button className="iconBtn" aria-label="Закрыть панель" onClick={()=>modal.current?.close()}><X/></button></div>}
     <div className="mScroll" ref={scroll}>
     {tab==='mentor'&&<>
-      {!messages.length&&!busy&&!context&&<div className="chatPrompts">
-       <h3>С чего начнём?</h3>
-       <button className="actionTile" disabled={dictating} onClick={()=>ask(t.paused?'Возобновить план':'Какой мой следующий шаг?')}><Route size={19}/><span>{t.paused?'Возобновить план':'Разобрать следующий шаг'}</span><ArrowUp size={17}/></button>
-       <button className="actionTile" data-testid="chat-interview" disabled={dictating} onClick={startPractice}><Mic2 size={19}/><span>Пройти собеседование</span><ChevronRight size={17}/></button>
-       <button className="actionTile" disabled={dictating} onClick={()=>ask(t.school_area?'Какие вузы подходят для поступления?':'Сравни направления')}><Scale size={19}/><span>{t.school_area?'Узнать о поступлении':'Сравнить направления'}</span><ArrowUp size={17}/></button>
-      </div>}
+      {welcome&&<WelcomeChat j={j} covered={covered} scope={scope}/>}
       <div role="log" aria-live="polite">{messages.map((x,i)=><div className={'mMessage '+x.role} key={i}>
         <MessageBody message={x} latest={i===messages.length-1}/>
       </div>)}</div>
       {hint&&suggested&&!pending&&!busy&&!context?<button type="button" className="chatHint" data-testid="chat-clarify"
-         onClick={()=>{modal.current?.close();requestAnimationFrame(()=>onEstimate(suggested,hint.level))}}>
+         onClick={()=>{modal.current?.close();requestAnimationFrame(()=>onEstimate(suggested,hint.level,chatRole))}}>
           <span><small>{hint.label}</small>Уточнить опыт · {hint.skill}</span><ChevronRight size={18}/>
-        </button>:messages.length>0&&!pending&&!busy&&!context&&<div className="mPills chatNext">{nextQuestions(messages,t.paused).slice(0,2).map(x=><button key={x} disabled={dictating} onClick={()=>ask(x)}>{x}<ArrowUp size={14}/></button>)}</div>}
+        </button>:messages.length>0&&!input.trim()&&!pending&&!busy&&!context&&<div className="mPills chatNext">{nextQuestions(messages,!!scope.tracks.length&&chatRole.paused).filter(x=>x!=='Сравни направления'||scope.tracks.length>1).slice(0,2).map(x=><button key={x} disabled={dictating} onClick={()=>ask(x)}>{x}</button>)}</div>}
     </>}
     {tab==='pace'&&<>
        <p>Сколько часов в неделю получится выделить на практику?</p>
@@ -432,19 +558,11 @@ export default function Mentor({ref,nav,onScene,onPractice,onLife,overview,profi
     </>}
     {tab==='jobs'&&list&&<>
        {onLife&&<button className="softAction" onClick={openLife}><Bell size={16}/>Подписки и результаты</button>}
-       {visibleDialog&&<Vacancy track={t} journey={j} offers={jobs} discuss={discuss}
-         focus={skill=>{modal.current?.close();requestAnimationFrame(()=>onFocus(skill))}}/>}
-    </>}
-    {tab==='feed'&&list&&<>
-       {t.paused?<p>Подборка на паузе. Напиши наставнику «Возобновить план».</p>:<>
-        <div className="mPills">{['','Видео','Статья','Аудио'].map(x=><button key={x} aria-pressed={selectedKind===x} onClick={()=>filter(x)}>{x||'Все форматы'}</button>)}</div>
-        {!!list.materials.find(x=>x.explore)&&<button className="link" onClick={()=>hideExplore(!hide)}>{hide?'Вернуть смежные роли':'Скрыть смежные роли'}</button>}
-        {visible.length?<><Links items={visible.slice(0,limit)} discuss={item=>discuss(item,'material')}/>{visible.length>limit&&<button className="gText" onClick={()=>showLimit(n=>n+2)}>Показать ещё {Math.min(visible.length-limit,2)}</button>}</>:<p>Новых материалов такого формата пока нет.</p>}
-        {!!courses.length&&<details><summary>Курсы<ChevronDown size={18}/></summary><Links items={courses} discuss={item=>discuss(item,'offer')}/></details>}
-        {!!list.events.length&&<details><summary>Ближайшие события<ChevronDown size={18}/></summary><Links items={list.events.map(x=>({...x,reason:new Date(x.start+'T12:00:00').toLocaleDateString('ru-RU')}))} discuss={item=>discuss(item,'event')}/></details>}
-       </>}
+       <Vacancy track={t} journey={j} offers={jobs} discuss={discuss}
+         focus={skill=>{modal.current?.close();requestAnimationFrame(()=>onFocus(skill))}}/>
     </>}
     {tab==='test'&&<>
+      <div className="quizGlobe"><Planet orbit tone={planetTone(t)} formation={feedback?1:.17+answers.length*.27}/></div>
       {played.length>0&&<div className="mExercise">
         <h3>По итогам примерки</h3><p>{mistakes.length?'Предлагаю начать с тем, на которых возникли трудности — '+mistakes.join(', ')+'.':'Учту правильные решения в профиле навыков.'}</p>
         {!feedback&&<button className="link" disabled={busy} onClick={()=>adjust()}>Учесть решения в плане <ChevronRight size={16}/></button>}
@@ -464,19 +582,57 @@ export default function Mentor({ref,nav,onScene,onPractice,onLife,overview,profi
        <div className="mTools"><button data-testid="accept-change" className="send" onClick={accept}><Check size={17}/>{pending.label}</button>
        <button className="minor" onClick={()=>{setPending(undefined);if(tab==='test')modal.current?.close()}}>Оставить как есть</button></div>
     </section>}
-    {busy&&<p role="status">{tab==='mentor'?'Готовлю ответ…':'Сверяю с картой…'}</p>}
+    {tab==='jobs'&&feedStatus}
+    {tab==='mentor'&&canShare&&!shareQuestion&&consentDraft&&input.trim()===consentDraft&&
+      <div className="mentorShare mentorConsent" role="status">
+        <span>Отправить вопрос в GigaChat?
+         <small>До закрытия чата отправляются новые вопросы без истории переписки.</small></span>
+        <button type="button" className="gPrimary" data-testid="mentor-consent-send" disabled={busy||dictating}
+          onClick={()=>{setShareQuestion(true);ask(input,true)}}>Разрешить и отправить</button>
+      </div>}
+    {busy&&tab!=='jobs'&&<p role="status">{tab==='mentor'?'Готовлю ответ…':'Сверяю с картой…'}</p>}
     {error&&<div className="error" role="alert">{error}{error.includes('Обнови')&&<button className="link" onClick={()=>{modal.current?.close();refresh()}}><RotateCcw size={16}/>Обновить</button>}</div>}
     </div>
-    {context&&visibleDialog&&tab==='mentor'&&<div className="attachedTopic" data-testid="dialog-topic">
+    {filterHint&&tab==='mentor'&&<div className="aiFilterHint" data-testid="chat-filtered" role="status">
+      <Sparkles size={17} aria-hidden="true"/><span>{filterHint}</span>
+      <button type="button" className="aiIcon" aria-label="Скрыть подсказку" onClick={()=>setFilterHint('')}><X size={17}/></button>
+    </div>}
+    {context&&tab==='mentor'&&<div className="attachedTopic" data-testid="dialog-topic">
       <span><small>{context.type==='event'?'Событие':context.type==='material'?'Материал':'Предложение'}</small>{context.title}</span>
       <button type="button" className="iconBtn" aria-label="Убрать тему" title="Убрать тему" disabled={busy} onClick={detach}><X size={17}/></button>
     </div>}
-    {visibleDialog&&tab==='mentor'&&<form className="mCompose gComposer" onSubmit={e=>{e.preventDefault();ask(input)}}>
-      <textarea ref={question} readOnly={busy} rows={1} placeholder="Твой вопрос" aria-label="Вопрос наставнику" maxLength={700} value={input} onChange={e=>{warn('');write(e.target.value)}}
+    {tab==='mentor'&&<form className="mCompose gComposer" onSubmit={e=>{e.preventDefault();ask(input)}}>
+      <ChatQuestion ref={question} rotate={welcome&&!covered&&!dictating} track={scope.tracks.length?chatRole:undefined} multiple={scope.tracks.length>1}
+       readOnly={busy} rows={1} aria-label="Вопрос наставнику" maxLength={700} value={input} onChange={e=>{warn('');setConsentDraft('');setFilterHint('');write(e.target.value)}}
        onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();ask(input)}}}/>
+      {settings}
       <Voice disabled={busy||input.length>=700} onActive={mic} onText={x=>write(old=>(old+' '+x).trim().slice(0,700))}/>
         <button className="gSend" disabled={!input.trim()||busy||dictating} aria-label="Спросить наставника"><ArrowUp size={19}/></button>
     </form>}
-   </dialog>
+ </>
+ const body=tab==='mentor'?<ChatPanel j={j} scope={scope} onScope={changeScope} busy={busy||dictating} gitRequest={gitRequest} clearGit={()=>reviewGit(undefined)}
+   used={used} onPick={pickChat} onRemove={deleteChat} status={status} connection={connection}
+   header={nav.dock?.chatHeader} close={pageTab?undefined:()=>modal.current?.close()}>{content}</ChatPanel>:content()
+ return <div className="mentor">
+   {materials&&materialsTarget&&createPortal(renderMaterials(),materialsTarget)}
+   {!nav.dock&&nav.bar&&createPortal(<nav className="gNav mapNav" aria-label="Разделы карты">
+    <button data-testid="all-roles" aria-label="Обучение · Мои направления" onClick={overview}><ArrowLeft/><span>Обучение</span></button>
+    {nav.jobs?<button data-testid="tab-jobs" onClick={nav.jobs}><BriefcaseBusiness/>Работа</button>:
+      <button data-testid="portrait" onClick={profile}><UserRound/>Интересы</button>}
+    <button data-testid="ask" disabled={busy} onClick={()=>open('mentor')}><Sparkles/>ИИ</button>
+    {nav.openProfile&&<button type="button" data-testid="cabinet-open" onClick={nav.openProfile}><UserRound/>Профиль{(nav.profilePending??0)>0&&<i className="navNotice" data-testid="cabinet-pending" aria-label="Есть новые сообщения"/>}</button>}
+   </nav>,nav.bar)}
+   {nav.menu&&createPortal(<section className="gMenu" aria-label="Карта развития">
+     <h3>Карта развития</h3>
+     {mapTools.map(({id,Icon,label,test})=><button key={id} data-testid={test} disabled={busy} onClick={()=>launchTool(()=>open(id))}><Icon/>{label}</button>)}
+     <button data-testid="menu-interview" disabled={busy} onClick={()=>launchTool(()=>onPractice(t))}><Mic2/>Пробное собеседование</button>
+     {onLife&&<button data-testid="life" disabled={busy} onClick={()=>launchTool(onLife)}><Bell/>{t.school_area||plan.portrait?.minor?'Подписки':'Результаты и подписки'}</button>}
+   </section>,nav.menu)}
+   {pageTab?<section className={'mentorPage '+panelClass} data-tab={tab} data-testid={page+'-page'} aria-label="ИИ">
+     {body}
+   </section>:dialogTab&&<dialog className={panelClass} data-tab={tab} ref={modal} aria-label={labels[dialogTab]} onClose={event=>{
+     if(event.target!==event.currentTarget)return
+     showDialog(undefined);setPending(undefined);warn('');grade(undefined);if(dialogTab==='mentor'&&context)detach()
+   }}>{body}</dialog>}
  </div>
 }

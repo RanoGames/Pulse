@@ -8,6 +8,8 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field, StrictBool, StrictInt
 
+import ai_audit
+import career_filter
 import events
 import economy
 import insight
@@ -21,7 +23,7 @@ from coach import priority
 from gigachat import failure
 from hallucination_guard import UNVERIFIED_SUFFIX
 from interview import Answer, Interview, PRIVACY, Strict, normalize, rank, HEALTH, input_error
-from routes import Export, resolve, signed, build_snapshot, upcoming
+from routes import DIRECTION_LIMIT, Export, resolve, signed, build_snapshot, upcoming
 
 router = APIRouter(prefix="/api/v1", tags=["mentor"])
 FORMATS = {"people":"Польза для людей", "solo":"Самостоятельная работа", "mentor":"Обратная связь наставника",
@@ -67,6 +69,9 @@ class Ask(Export):
     client_message_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     context_type: Literal["material","event","offer"] | None = None
     context_id: str | None = Field(default=None, min_length=1, max_length=128)
+    # Omitted by the original single-conversation client. [] is an explicit opt-out.
+    context_tracks: list[str] | None = Field(default=None, max_length=DIRECTION_LIMIT)
+    context_done: dict[str, list[str]] = Field(default_factory=dict, max_length=DIRECTION_LIMIT)
 
 
 class Interpret(Export):
@@ -161,6 +166,11 @@ def target(message, tracks, default):
     for idx,rule in enumerate([r"\bперв\w* (?:рол|вариант|професси|направлен|трек)|\b1[уюяй]\b|(?:роль|вариант|трек) 1\b",
                                r"\bвтор\w* (?:рол|вариант|професси|направлен|трек)|\b2[уюяй]\b|(?:роль|вариант|трек) 2\b"]):
         if idx<len(tracks) and re.search(rule,message):
+            return tracks[idx]
+    for idx, root in enumerate(("трет", "четверт", "пят", "шест"), 2):
+        if idx < len(tracks) and re.search(
+            rf"\b{root}\w* (?:рол|вариант|професси|направлен|трек)|\b(?:роль|вариант|трек|направление) {idx+1}\b", message
+        ):
             return tracks[idx]
     for track in tracks:
         if normalize(track["title"]) in message:
@@ -449,37 +459,15 @@ _HELLO = re.compile(r"(?:привет(?:ик|ствую)?|здравствуй(?
                     r"(?:[\s,!]+(?:бот|наставник|гигачат|gigachat|как дела))?[\s!.,?👋]*")
 _SOCIAL = (
     (r"(?:а )?(?:кто ты|ты кто|что (?:ты )?умеешь|чем (?:ты )?можешь помочь|как ты работаешь)",
-     "Кратко представься как карьерный наставник и назови два способа помочь с картой.",
      "Я карьерный наставник. Могу объяснить навык, разобрать задание или помочь подготовиться к собеседованию."),
-    (r"как (?:у тебя )?дела|как ты", "Дружелюбно ответь на вопрос «Как дела?» и спроси, чем помочь.",
-     "Спасибо, я на связи! Чем могу помочь?"),
-    (r"(?:большое )?спасибо(?: большое)?|благодарю", "Студент поблагодарил тебя. Коротко ответь на благодарность.",
-     "Пожалуйста! Если появятся вопросы по карте, я рядом."),
+    (r"как (?:у тебя )?дела|как ты", "Спасибо, я на связи! Чем могу помочь?"),
+    (r"(?:большое )?спасибо(?: большое)?|благодарю", "Пожалуйста! Если появятся вопросы по карте, я рядом."),
 )
 _CATALOG = re.compile(r"\b(?:материал|подбери|найди|поищи|видео|стать[ияюе]|аудио|курс\b|курсы|курса|стажир|ваканс|меропр|событи|календар|хакатон)")
 _SECRET = re.compile(r"меня зовут|мо[её] имя|фамили[яю]|паспорт|снилс|\bинн\b|мой (?:адрес|телефон)|"
                      r"токен|парол[ья]|секретн\w* ключ|api[ _-]?key|bearer\s+|https?://|www\.|@|"
                      r"\b[\da-zA-Z_\-]{28,}\b|(?:\d[\s.()\-]*){7,}",re.I)
-_CODE = re.compile(r"\b(?:код\b|скрипт|программ[уыа]\b|напиши|написать|реализуй|создай|сделай|пример кода|функци[юя])")
 _PYTHON = re.compile(r"\b(?:python3?|питон\w*|пайтон\w*)\b")
-_FOLLOW_CODE = re.compile(
-    r"(?:а |и |теперь |можешь |пожалуйста,? )*(?:объясни|поясни|разбери|проверь|что делает|зачем|"
-    r"как (?:это|он|работает|проверить|протестировать|запустить)|построчно|по строкам|почему|что если|что будет)"
-    r"(?:[\s,]+(?:эт[аоутй]|он[ао]?|код\w*|скрипт\w*|по|пошагово|построчно|поэтапно|шаг\w*|строк\w*|"
-    r"программ\w*|результат\w*|работа\w*|решени\w*|пример\w*|проще|подробнее|мне|на|при|дел\w*|"
-    r"н[оу]л\w*|0|если|ошиб\w*|ввод\w*|ввест\w*|пожалуйста|как|тут|здесь|провер\w*|нуж\w*|"
-    r"if|else|elif|input|print|float|int|цикл\w*|услови\w*|для|чего|так))*[.?! ]*")
-_EXERCISES = (
-    ("calculator", r"калькулятор|calculator", "консольный калькулятор на Python для двух чисел и операций +, -, *, /. "
-     "Прочитай два числа и знак через input, выведи результат, обработай деление на ноль и неверный знак. "
-     "Используй if, elif и else, без методов объектов."),
-    ("average", r"средн(?:ее|его|юю)|среднеарифм", "вычисление среднего значения списка чисел на Python, включая случай пустого списка"),
-    ("sort", r"сортир|отсортир", "сортировка списка чисел по возрастанию на Python"),
-    ("sum", r"сумм|сложени", "сложение чисел из списка на Python"),
-    ("factorial", r"факториал", "вычисление факториала неотрицательного числа на Python с циклом for"),
-    ("maximum", r"максимум|наибольш\w* (?:элемент|числ)", "поиск максимума в списке чисел на Python, включая пустой список"),
-    ("minimum", r"минимум|наименьш\w* (?:элемент|числ)", "поиск минимума в списке чисел на Python, включая пустой список"),
-)
 _TECH_TOPICS = (
     (r"\b(?:left|inner|right|full|cross)?\s*join\b|джойн", "INNER JOIN и LEFT JOIN в SQL"),
     (r"\bgroup by\b|группировк", "GROUP BY в SQL"),
@@ -490,68 +478,9 @@ _TECH_TOPICS = (
 )
 
 
-def _code_request(text):
-    """Distinguish a programming task from writing about a programming job."""
-    if re.search(r"\b(?:резюме|cv\b|письм|отклик|ваканс|портфолио|собеседован|стажир|разработчик)",text):
-        return False
-    if re.search(r"\b(?:объясни|поясни|разбери|зачем|как работает|что такое|что делает|в чем разниц)",text):
-        return bool(re.search(r"\b(?:напиши|приведи|покажи|дай)\b.{0,30}\b(?:код|скрипт|программ[уы])\b",text))
-    return bool(_CODE.search(text) or "калькулятор" in text
-                or re.search(r"\b(?:найди|вычисли|посчитай|отсортируй)\b",text))
-
-
-def _exercise(text):
-    """Keep only a server-defined task label, never the source of a previous message."""
-    if _CATALOG.search(re.sub(r"\bнайди\b","",text)) or not (_PYTHON.search(text) or "калькулятор" in text):
-        return None
-    if "калькулятор" in text and re.search(r"\b(?:javascript|js|java|ruby|go|vba|excel|sql|c\+\+|с\+\+|html|php)\b",text) and not _PYTHON.search(text):
-        return None
-    if not _code_request(text):
-        return None
-    return next(((key,label) for key,pattern,label in _EXERCISES if re.search(pattern,text)),None)
-
-
-def _chat_intent(text, history):
-    # Do this before continuing an unsuccessful search. A fresh request about Python
-    # is not an answer to "Which material should I search for?".
-    if _HELLO.fullmatch(text):
-        return ("greeting","Поздоровайся со студентом словом «Привет» и спроси, чем помочь. Без заданий.",
-                "Привет! Что хочешь обсудить — направление, навыки или подготовку к работе?",{})
-    for pattern,question,local in _SOCIAL:
-        if re.fullmatch(pattern,text.rstrip(" .!?")):
-            return "social",question,local,{}
-    if task:=_exercise(text):
-        key,label=task
-        return ("python","Напиши работающий учебный скрипт. Задача — "+label,
-                "Сейчас не получилось подготовить код. Попробуй отправить вопрос ещё раз.",
-                {"упражнение":key,"язык":"Python"})
-    if _CATALOG.search(text):
-        return None
-    # A follow-up can refer to an exercise without sending the actual transcript.
-    if _FOLLOW_CODE.fullmatch(text):
-        for turn in reversed(history):
-            if turn.role!="user":
-                continue
-            previous=normalize(turn.text)
-            if _FOLLOW_CODE.fullmatch(previous):
-                continue
-            prev=_exercise(previous)
-            if not prev:
-                break
-            task="Объясни решение по шагам"
-            if re.search(r"нул|ноль|\b0\b",text):
-                task="Объясни проверку деления на ноль"
-            elif re.search("провери|протестир",text):
-                task="Приведи два тестовых примера с ожидаемыми результатами"
-                if prev[0]=="calculator":
-                    task+=". Используй ровно такие вводы по порядку — 5, +, 3 и 8, /, 0. Не заменяй / двоеточием"
-            elif re.search("запуст",text):
-                task="Объясни, как запустить учебный пример в Python"
-            elif name:=re.search(r"\b(?:float|int|if|else|elif|input|print)\b",text):
-                task="Объясни назначение "+name[0]+" в данном решении"
-            return ("explain_code",task+". Ответь без кода. Задача — "+prev[1],
-                    "Какую часть примера разобрать?",{"упражнение":prev[0]})
-    return None
+def _filtered(track, answer):
+    ai_audit.record("local","filter","rejected")
+    return {**reply(track,answer),"status":"filtered"}
 
 
 def _needs_question(track):
@@ -576,12 +505,10 @@ def _last_subject(history):
     return []
 
 
-async def _chat(coach,t,intent,private,question=None,recent=()):
+async def _chat(coach,t,intent,private,question=None,recent=(),*,with_role=True):
     mode,task,local,extra=intent
-    role=BY_ID[int(t["id"])]
-    if private or role.group=="security" or coach.engine=="local":
-        if mode=="python":
-            local="В локальном режиме я могу разобрать шаги решения. Для готового кода нужен подключённый помощник."
+    role=BY_ID[int(t["id"])] if with_role else None
+    if private or (role and role.group=="security") or coach.engine=="local":
         return reply(t,local)
     context={"режим":mode,"вопрос":task,**extra}
     if mode=="direct":
@@ -592,11 +519,9 @@ async def _chat(coach,t,intent,private,question=None,recent=()):
             # short technical questions. Only include facts relevant to this turn.
             context.pop("вопрос")
             value=normalize(question)
-            if "калькулятор" in value and _PYTHON.search(value):
-                context["способ"]="Объясни словами ввод двух чисел и операции, выбор по if и проверку деления на ноль. Без eval и exec."
             if re.search(r"\bмедиан",value):
                 context["определение"]="В отсортированном ряду возьми центральный элемент или среднее двух центральных. Равные медиане числа не меньше и не больше неё. Учитывай повторы."
-            if re.search(r"\b(?:мо[яеий]\b|роль|професси|направлени|работ[уыае]\b|навык|проект|ваканс|стажир|"
+            if role and re.search(r"\b(?:мо[яеий]\b|роль|професси|направлени|работ[уыае]\b|навык|проект|ваканс|стажир|"
                          r"карьер|портфолио|резюме|собеседован|отклик|рекрутер|наставник)",value):
                 context["роль"]=role.title
             if recent and (_FOLLOWUP.search(value) or _topic(value) in {"novice","worry","example"}):
@@ -636,8 +561,8 @@ async def ask(data:Ask, request:Request):
     async def respond():
         result = await _answer(data,request)
         if (result.get("proposal") or result.get("action") or result.get("fallback")
-                or result.get("status")=="needs_question"
-                or data.context_type or result.get("track_id")!=data.track_id):
+                or result.get("status") in ("needs_question","filtered")
+                or data.context_type or data.context_tracks==[] or result.get("track_id")!=data.track_id):
             return result
         text=normalize(data.message)
         if PRIVACY.search(text) or HEALTH.search(text) or input_error(text) or _SECRET.search(data.message):
@@ -695,21 +620,157 @@ async def _context_reply(data, coach, t, remaining, private, direct):
     raise HTTPException(409,"Эта запись больше недоступна. Закрой тему и выбери актуальный материал.")
 
 
+def _chat_tracks(data, snapshot):
+    """Keep the original signed snapshot intact for accepted changes to the map."""
+    ids=data.context_tracks
+    progress=data.context_done.copy()
+    if ids is None:
+        if progress:
+            raise HTTPException(422,"Укажи направления этого чата.")
+        return snapshot["tracks"],{data.track_id:data.done}
+    available={x["id"]:x for x in snapshot["tracks"]}
+    if (len(set(ids))!=len(ids) or set(ids)-available.keys() or progress.keys()-set(ids)
+            or (ids and data.track_id not in ids)
+            or (not ids and (data.done or data.context_type or data.program_id))):
+        raise HTTPException(422,"Проверь выбранные для чата направления.")
+    if ids:
+        if len(set(data.done))!=len(data.done) or ("done" in data.model_fields_set
+                and set(data.done)!=set(progress.get(data.track_id,data.done))):
+            raise HTTPException(422,"Проверь прогресс текущего направления.")
+        progress.setdefault(data.track_id,data.done)
+    for key,done in progress.items():
+        if len(set(done))!=len(done) or set(done)-{s["id"] for s in available[key]["steps"]}:
+            raise HTTPException(422,"Проверь отмеченные шаги в направлениях чата.")
+    return [available[key] for key in ids],progress
+
+
+def _remaining(track, progress):
+    done=progress.get(track["id"],[])
+    return [step for step in track["steps"] if step["id"] not in done]
+
+
+class _ChatCoach:
+    """Add only public curriculum labels to model prompts, scoped to this request."""
+    def __init__(self, coach, tracks, progress):
+        self.engine=coach.engine
+        self.coach=coach
+        self.directions=[{"роль":BY_ID[int(x["id"])].title,
+                          "навыки":[s["name"] for s in x["skills"]],
+                          "ближайшая практика":[s["skill"] for s in _remaining(x,progress)[:1]]}
+                         for x in tracks]
+
+    async def discuss(self, context):
+        if context.get("режим") in (None,"direct"):
+            context={**context,"направления":self.directions}
+        return await self.coach.discuss(context)
+
+
+_CHAT_ROLES=re.compile(
+    r"\b(?:каки[ех]|что за|сколько|перечисли|покажи|назови|напомни|мои)\b"
+    r"(?:\s+(?:мои|ты|мне|мне доступны|знаешь|у меня|в этом чате|сейчас|выбраны|добавлены|подключены|моих))*\s+"
+    r"\b(?:направлени|треки|треков|рол[ие]|професси|обучени|специальност)"
+    r"|\b(?:что я (?:сейчас )?изучаю|чему я учусь|на кого я учусь|что ты (?:обо мне знаешь|знаешь обо мне)|мой прогресс|какой у меня прогресс)\b")
+
+
+def _chat_overview(t, tracks, progress, *, compare=False, steps=False):
+    lines,items=[],[]
+    for track in tracks:
+        left=_remaining(track,progress)
+        total=len(track["steps"])
+        line=track["title"]
+        if compare:
+            line+=" — "+BY_ID[int(track["id"])].work
+        line+=f". Основные шаги — {total-len(left)} из {total}."
+        if steps and left:
+            line+=" Дальше — «"+left[0]["skill"]+"»."
+            if len(tracks)==1:
+                line+=" "+left[0]["description"]
+            items.append(left[0])
+        elif steps:
+            more=track.get("continuation",[])
+            if more:
+                line+=" Для продолжения — «"+more[0]["skill"]+"»."
+                items.append(more[0])
+            else:
+                line+=" Покажи результат наставнику." if total else "Попробуй примерку роли."
+        lines.append(line)
+    if compare and len(tracks)==1:
+        lines.append("Для сравнения добавь ещё одно направление в настройках чата.")
+    if compare and len(tracks)>1:
+        lines.append("Попробуй по одной задаче из каждого направления и сравни, какую захотелось продолжить.")
+    return reply(t,"\n\n".join(lines),items,full=True)
+
+
+async def _general_answer(coach, t, text, history, private, can_share, question):
+    """No map, role, material or profile is available to this conversation."""
+    if _CHAT_ROLES.search(text) or re.search(r"сравни\w* (?:рол|направлени)|мой план|мо[ие] навык|мой трек",text):
+        return reply(t,"В этом чате направления не выбраны. Добавь их в настройках чата, чтобы я учёл твой прогресс.")
+    topic,recent,_=_dialogue(text,history)
+    answers={
+        "role":"Вспомни две задачи, которые тебе понравились в учёбе или проекте. Выбери по профессии с похожими задачами и попробуй каждую на небольшом примере. Что тебе хотелось бы повторить?",
+        "resume":"Начни с желаемой должности. Опиши один учебный проект, свой вклад и результат. Добавь навыки, которые можешь показать на этом примере.",
+        "interview":"Выбери один учебный проект. За минуту расскажи, в чём была задача, что ты сделал и как проверил результат. Попробуй ответить на вопрос «Что бы ты изменил сейчас?»",
+        "portfolio":"Возьми одну работу и покажи постановку задачи, два варианта решения и результат проверки. Подпиши, за какую часть отвечал ты.",
+        "cover":"Укажи позицию, назови интересную задачу из описания и приведи один пример, как решал похожую. В конце предложи обсудить работу на встрече.",
+        "apply":"Выбери стажировку и найди в описании два важных навыка. Для каждого подготовь пример из учебного проекта. К отклику приложи короткое резюме.",
+    }
+    fallback="Начни с задачи, которую тебе интересно попробовать. Расскажи, что тебе нравится делать и чему хочешь научиться, и вместе наметим первый шаг."
+    answer=answers.get(topic,answers["apply"] if topic=="start" or "стажир" in text else fallback)
+    if question:
+        intent=("direct","",answer,{})
+    elif can_share and not topic:
+        return _needs_question(t)
+    else:
+        intent=("social",_QUESTIONS[topic or "clarify"][0]+" Дай общий совет без привязки к профессии.",answer,{})
+    return await _chat(coach,t,intent,private,question,recent,with_role=False)
+
+
 async def _answer(data:Ask, request:Request):
     snapshot,current,_=resolve(request,data)
-    tracks=snapshot["tracks"]
+    tracks,progress=_chat_tracks(data,snapshot)
+    scoped=data.context_tracks is not None
     text=normalize(data.message)
     if bool(data.context_type)!=bool(data.context_id):
         raise HTTPException(422,"Уточни, какой материал обсудить.")
-    t=current if data.context_type else target(text,tracks,current)
-    done=data.done if current["id"]==t["id"] else []
-    remaining=[s for s in t["steps"] if s["id"] not in done]
     if PRIVACY.search(text):
-        return reply(t,"Убери контактные данные и номера документов. Для обсуждения карты хватит названия навыка или направления.")
+        return _filtered(current,"Убери контактные данные и номера документов. Для обсуждения карты хватит названия навыка или направления.")
     if HEALTH.search(text):
-        return reply(t,"Здоровье не определяет твои интересы. Выберем удобный формат и задачи, которые хочешь попробовать?")
+        return _filtered(current,"Здоровье не определяет твои интересы. Выберем удобный формат и задачи, которые хочешь попробовать?")
+    if _SECRET.search(data.message):
+        return _filtered(current,"Убери личные сведения, ссылки и ключи из вопроса. В GigaChat ничего не отправлено.")
     if issue:=input_error(text):
-        return reply(t,issue)
+        return _filtered(current,issue)
+    portrait_data=snapshot.get("portrait",{})
+    # The topic gate always precedes direct text sharing, attached topics and plan changes.
+    if _HELLO.fullmatch(text):
+        return reply(current,"Привет! Что хочешь обсудить — направление, навыки или подготовку к работе?")
+    for pattern,answer in _SOCIAL:
+        if re.fullmatch(pattern,text.rstrip(" .!?")):
+            return reply(current,answer)
+    if refusal:=career_filter.check_topic(text,data.history,school=bool(portrait_data.get("grade")),
+                                          attached=bool(data.context_type)):
+        return _filtered(current,refusal)
+    coach=request.app.state.coach
+    private=bool(portrait_data.get("minor") or portrait_data.get("grade") or
+                 (scoped and any(x.get("school_area") or BY_ID[int(x["id"])].group=="security" for x in tracks)))
+    can_share=not private and coach.engine=="gigachat" and portrait_data.get("minor") is False
+    if not tracks:
+        routing={"id":data.track_id}
+        return await _general_answer(coach,routing,text,data.history,private,can_share,
+                                     data.message if can_share and data.share_question else None)
+    t=current if data.context_type else target(text,tracks,current)
+    named=[]
+    if scoped and not data.context_type:
+        subjects=trajectory._keywords(text)
+        named=[x for x in tracks if trajectory._keywords(x["title"]) & subjects]
+        if len(named)==1:
+            t=named[0]
+    done=progress.get(t["id"],[])
+    remaining=_remaining(t,progress)
+    if scoped:
+        coach=_ChatCoach(coach,tracks,progress)
+    if scoped and not data.context_type and len(tracks)==1 and re.search(r"(?:втор|друг)\w* (?:рол|трек|направлени)",text):
+        return reply(t,"В этом чате одно направление. Добавь другое в настройках чата.")
     if re.match(r"^(?:(?:хочу|давай|помоги|можно|пожалуйста|начать)\s+)*(?:примерить|примерь|примерка|попробовать|попробуй)\s+(?:(?:первую|вторую|другую|эту|новую)\s+)?рол[ьи]",text):
         if "другую роль" in text:
             t=next((x for x in tracks if x["id"]!=current["id"]),current)
@@ -726,17 +787,18 @@ async def _answer(data:Ask, request:Request):
             return reply(t,*answer)
     if re.search(r"девуш|женщин|парн|мужчин|национальн|по возраст|для моего пола|мальчик|девочк",text):
         return reply(t,"Пол, возраст и происхождение не определяют пригодность к работе. Сравним задачи и навыки двух ролей? "+t["next"])
-    private=bool(snapshot.get("portrait",{}).get("minor") or t.get("school_area"))
-    coach=request.app.state.coach
-    can_share=(not private and coach.engine=="gigachat" and BY_ID[int(t["id"])].group!="security"
-               and snapshot.get("portrait",{}).get("minor") is False)
+    private=private or bool(t.get("school_area"))
+    can_share=can_share and not private and BY_ID[int(t["id"])].group!="security"
     direct=can_share and data.share_question
-    if direct and _SECRET.search(data.message):
-        return reply(t,"Убери личные сведения, ссылки и ключи из вопроса. В GigaChat ничего не отправлено.")
     if data.context_type:
         return await _context_reply(data,coach,t,remaining,private,direct)
-    if intent:=_chat_intent(text,data.history):
-        return await _chat(coach,t,intent,private,data.message if direct else None)
+    if scoped and named and re.search(r"\b(?:что (?:мне )?(?:делать )?дальше|следующ\w* шаг|прогресс)\b",text):
+        return _chat_overview(t,named,progress,steps=True)
+    if scoped and _CHAT_ROLES.search(text) and not re.search(r"подход|почему|сравн|отлич|выбрать|стоит|подбер",text):
+        return _chat_overview(t,tracks,progress)
+    if scoped and len(tracks)>1 and not named and re.search(r"\b(?:какие (?:у меня |мои )?|мои )навыки\b",text):
+        lines=[x["title"]+" — "+", ".join(s["name"] for s in x["skills"])+"." for x in tracks]
+        return reply(t,"В планах этих направлений есть такие навыки.\n\n"+"\n\n".join(lines),full=True)
     # Short answers to an explicit clarification are scoped to that single search.
     if not direct and data.history and data.history[-1].role=="assistant" and data.history[-1].text.startswith("Не нашёл совпадения.") and not re.search(
             r"пауз|сменить|спасибо|направлени|сравни|календар|как |почему|собеседован|час|поступ|подбери|найди|покажи|ваканс|стажир|меропр|напиши|объясни|расскажи|скрипт|что такое|кто ты",text):
@@ -748,6 +810,8 @@ async def _answer(data:Ask, request:Request):
     if (re.search(r"\b(?:сравн|отлич|разниц|выбрать между|обе роли)",text)
             and re.search(r"\b(?:направлени|рол[ьяиейю]|трек|професси|вариант|специальност)",text)
             and not re.search(r"\b(?:подбери|найди|поищи|материал|видео|ваканс)",text)):
+        if scoped:
+            return _chat_overview(t,tracks,progress,compare=True)
         return await _compare_tracks(coach,t,tracks,private,data.message if direct else None)
     if (re.fullmatch(r"(?:подскажи,? |скажи,? |а )?(?:с чего (?:мне |лучше )?начать|что (?:мне )?делать "
                      r"(?:сейчас|дальше)|что (?:у меня )?дальше|что (?:у меня )?по плану)[?.! ]*",text)
@@ -758,6 +822,8 @@ async def _answer(data:Ask, request:Request):
         if remaining and re.search(r"\b(?:какой|какое|какая|что за)\s+(?:курс|материал|урок|задани)",text):
             step=remaining[0]
             return reply(t,f"Сейчас в плане — {step['kind'].lower()} по теме «{step['skill']}». "+step["description"],[step])
+        if scoped:
+            return _chat_overview(t,named or tracks,progress,steps=True)
         return await _next_step(coach,t,remaining,private,data.message if direct else None)
     step=re.search(r"(перв|втор|трет)\w*\s+шаг",text)
     if step:
@@ -768,6 +834,8 @@ async def _answer(data:Ask, request:Request):
         return await _discuss(coach,t,"step",[],None,remaining,private=private,
                               local=(s["description"],[s]),step=s,direct_question=data.message if direct else None)
     if re.search(r"\b(?:трет|четверт)\w*\s+(?:рол|трек|вариант|направлен|професси)|(?:роль|трек|вариант) [3-9]\b",text) and len(tracks)<3:
+        if scoped:
+            return reply(t,"Этого направления нет в чате. Добавь его в настройках чата.")
         return reply(t,"В этой карте только два направления. Уточни, какое сравнить, или предложи новую цель.")
     duration=re.sub(r"\b(один|два|три|четыре|пять)\b(?=\s+час)",lambda m:str(["","один","два","три","четыре","пять"].index(m[1])),text)
     hours=re.search(r"(?<![\d.,-])(\d{1,3})\s*(?:ч\b|час\w*)",duration)
@@ -807,7 +875,10 @@ async def _answer(data:Ask, request:Request):
                  r"(?:хочу|давай|готов|решил\w*) перейти (?:в|на)|^перейти (?:в|на)|переквалифиц|поменяй (?:цел|трек|направлени|рол)|перепрофил",text) or (
         data.history and "Какое занятие или профессию" in data.history[-1].text
     ):
-        portrait_data=snapshot.get("portrait",{})
+        if scoped:
+            if len(named)!=1:
+                return reply(t,"Выбери нужное направление в «Обучении» и добавь его в настройках этого чата.")
+            return reply(t,"Предлагаю открыть направление «"+t["title"]+"».",proposal=change(snapshot,t,"Сменить направление"))
         req=Interview(answers=[Answer(id="interest",text=text)],finish=True,minor=portrait_data.get("minor",False),
                       tests=portrait_data.get("tests") or None,education={"year":portrait_data.get("grade") or ""})
         ranked,_,_=rank(req)
@@ -815,9 +886,14 @@ async def _answer(data:Ask, request:Request):
             return reply(t,"Какое занятие или профессию примерим вместо текущего направления?")
         alternative=next((x for x in tracks if x["id"]==str(ranked[0])),None)
         if not alternative:
+            if len(tracks)>=DIRECTION_LIMIT:
+                return reply(t,f"В карте уже {DIRECTION_LIMIT} направлений. Можно перейти к одному из них.")
             plan=await build_snapshot(req,request)
             alternative=plan["tracks"][0]
-            snapshot["tracks"]=[current,alternative]
+            if alternative["id"]!=str(ranked[0]):
+                return reply(t,"Этого направления сейчас нет в каталоге. Уточни, какую роль хочешь попробовать.")
+            alternative["added"]=True
+            snapshot["tracks"]=[*tracks,alternative]
         calibration.revise(portrait_data,current,tracks,text,None)
         calibration.refresh_practice(portrait_data,snapshot["tracks"])
         return reply(t, "Предлагаю перейти на «"+alternative["title"]+"». Сохраним предыдущий трек и выполненные шаги. Подтверди смену цели.",proposal=change(snapshot,alternative,"Сменить направление"))
@@ -833,12 +909,10 @@ async def _answer(data:Ask, request:Request):
     tools=[name for pattern,name in _TECH_TOPICS if re.search(pattern,text)]
     teaching=bool(tools and re.search(r"как |что |объясн|зачем|когда |разниц|отлич|сравн|почему|расскажи|поясн|пример|код\b|напис|напиши|скрипт|покажи",text))
     if direct and not search and not control and topic!="salary":
-        code=bool(_PYTHON.search(text) and _code_request(text))
-        question="Напиши короткий учебный пример на Python по текущему вопросу." if code else ""
         previous=_last_subject(data.history) if not tools and re.search(
             r"пример|поясн|подробн|проще|продолж|как это|для чего|как им|зачем|объясни|расскажи еще|"
             r"как провер|зачем он|как его|как ее|а если|почему так",text) else []
-        prompt=("python" if code else "direct",question,
+        prompt=("direct","",
                 "Не удалось получить ответ на этот вопрос. Попробуй ещё раз или уточни формулировку.",
                 {"предыдущая тема":previous} if previous else {})
         return await _chat(coach,t,prompt,private,data.message,recent)
@@ -884,6 +958,8 @@ async def _answer(data:Ask, request:Request):
             return reply(t,"В карте нет актуального мероприятия. Обнови подбор, чтобы сверить расписание.")
         return reply(t,ev["label"]+". "+ev["description"],[ev])
     if re.search(r"сравн|отлич|разниц|обе роли",text):
+        if scoped:
+            return _chat_overview(t,tracks,progress,compare=True)
         return await _compare_tracks(coach,t,tracks,private)
     if re.search("поступ|абитури|вуз|егэ",text):
         return reply(t,school(t))
@@ -899,6 +975,9 @@ async def _answer(data:Ask, request:Request):
                     or re.fullmatch(r"(?:почему|объясни)[?!. ]*",text)
                     or re.search(r"(?:почему|объясни).*(?:рол[ьи]|выб[ор]|трек|направлен|рекоменд|карт[уые]|подход|професси)",text))
     if explain_choice and not re.search("статьи|видео|аудио",text):
+        if scoped:
+            role={**t,"why":"Здесь ты будешь "+BY_ID[int(t["id"])].work+"."}
+            return reply(t,explain(role,{}),remaining[:1])
         return reply(t,explain(t,snapshot.get("portrait",{})),remaining[:1])
     if re.search("школ|класс",text):
         return reply(t,school(t))
@@ -921,6 +1000,8 @@ async def _answer(data:Ask, request:Request):
             return _empty_search(t,"материалы",data.history)
         return reply(t,"По запросу нашлись материалы в разделе «Развитие». Это аннотации из каталога.",resources)
     if re.search("дальше|начать|следующ|остал|прогресс|продолж|план|первый шаг",text):
+        if scoped:
+            return _chat_overview(t,named or tracks,progress,steps=True)
         return await _next_step(coach,t,remaining,private)
     if re.search(r"нагрузк|успева|часов|врем\w* (?:на |для )?(?:уч[её]б|практик|занят|задан|удел|остал)|"
                  r"сколько времени|мало времени|нет времени|(?:план|график) занят",text):
@@ -959,6 +1040,7 @@ def school(t):
     return f"Попробуй направление «{idea}». {preparation_advice(t)} В разделе «Вузы» сравни программы и проверь условия поступления."
 
 class Adjust(Export):
+    keep_directions: StrictBool = False
     played: list[StrictInt] = Field(default_factory=list,max_length=3)
     hours: StrictInt | None = Field(default=None,ge=1,le=40)
     soft: list[StrictInt] = Field(default_factory=list,max_length=3)
@@ -1019,6 +1101,14 @@ async def adjust(data:Adjust,request:Request):
     if data.correction or data.dismiss or data.confirm:
         previous={track["id"]:track for track in snapshot["tracks"]}
         req,suggestions,reason=calibration.revise(portrait_data,t,snapshot["tracks"],data.correction,data.dismiss,data.confirm)
+        if data.keep_directions or any(track.get("added") for track in snapshot["tracks"]):
+            # Editing a profile after selecting a route must not replace the user's
+            # parallel maps with the two suggested by the initial interview.
+            calibration.refresh_practice(portrait_data,snapshot["tracks"])
+            reason="Интересы обновятся. Все направления и пройденные шаги сохранятся."
+            proposal=change(snapshot,t,"Применить изменения")
+            proposal["reason"]=reason
+            return {"proposal":proposal,"reason":reason,"feedback":feedback,"focus":misses}
         from interview import Result
         from routes import decorate
         # Preserve evidence, answer order and scheduled tasks of every retained role.

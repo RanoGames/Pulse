@@ -13,6 +13,7 @@ from cabinet_store import archive, tenant
 import events
 import hr_catalog
 from interview import Strict, PRIVACY, HEALTH, INJECTION, ABUSE, input_error
+from routes import DIRECTION_LIMIT
 
 router = APIRouter(prefix="/api/v1/cabinet", tags=["cabinet"], dependencies=[Depends(no_store)])
 MAX_BYTES = 10 * 1024 * 1024
@@ -123,6 +124,8 @@ def upsert(data: Entry, owner: str = Depends(student)):
                 raise HTTPException(409, "В портфолио можно сохранить до 30 записей.")
             item = {"id": secrets.token_hex(8)}
             entries.insert(0, item)
+        # A manually edited entry is no longer the project that the review describes.
+        item.pop("review", None)
         # Any change to the text revokes the existing publication. New preview is required.
         item.update(kind=data.kind, title=data.title, summary=data.summary, when=data.when.isoformat(),
                     url=url, skills=list(dict.fromkeys(data.skills)), shared=False,
@@ -214,7 +217,7 @@ def download(entry: str, owner: str = Depends(student)):
 
 class Line(Strict):
     role: Literal["user", "assistant"]
-    text: str = Field(min_length=1, max_length=1800)
+    text: str = Field(min_length=1, max_length=4096)
     engine: Literal["gigachat", "local", "qwen"] | None = None
     fallback: StrictBool = False
 
@@ -222,6 +225,7 @@ class Line(Strict):
 class Conversation(Strict):
     version: StrictInt = Field(ge=1)
     track: str = Field(pattern=r"^\d{1,3}$")
+    context_tracks: list[str] = Field(default_factory=list, max_length=DIRECTION_LIMIT)
     consent: StrictBool
     messages: list[Line] = Field(min_length=2, max_length=20)
 
@@ -233,20 +237,31 @@ def save_dialogue(data: Conversation, owner: str = Depends(student)):
     if len(data.messages)%2 or any(line.role!=("user" if i%2==0 else "assistant")
                                    for i,line in enumerate(data.messages)):
         raise HTTPException(422, "Дождись ответа наставника.")
+    # A full comparison has one line per selected role. Keep user messages and
+    # short chats at 1800, with at most ten question/answer pairs per archive.
+    reply_limit = max(1800, 140 * len(data.context_tracks))
+    if any(len(line.text) > (1800 if line.role=="user" else reply_limit) for line in data.messages):
+        raise HTTPException(422, "Слишком длинное сообщение для этой беседы.")
     if any(private_text(line.text) for line in data.messages):
         raise HTTPException(422, "Диалог содержит личные сведения или ссылки. Начни новую тему без них.")
     with archive() as db:
         a = account(db, owner)
         version = next((v for v in a["versions"] if v["version"]==data.version), None)
-        if not version or not any(t["id"]==data.track for t in version["journey"]["plan"]["tracks"]):
+        track_ids = {t["id"] for t in version["journey"]["plan"]["tracks"]} if version else set()
+        if data.track not in track_ids:
             raise HTTPException(409, "Сначала сохрани эту карту в кабинете.")
+        # Older clients omit the field. An explicit [] means a chat without a map.
+        context = data.context_tracks if "context_tracks" in data.model_fields_set else [data.track]
+        if len(set(context)) != len(context) or not track_ids.issuperset(context):
+            raise HTTPException(422, "Выбери направления этой карты без повторов.")
         rows = a.setdefault("conversations", [])
         messages = [m.model_dump(exclude_none=True) for m in data.messages]
         saved = next((x for x in rows if x["version"]==data.version and x["track"]==data.track
+                      and x.get("context_tracks", [x["track"]])==context
                       and x["messages"]==messages), None)
         if not saved:
             saved = dict(id=secrets.token_hex(8), version=data.version, track=data.track,
-                         messages=messages, when=now())
+                         context_tracks=context, messages=messages, when=now())
             rows.insert(0, saved)
             del rows[12:]
             db.put(owner, a)
@@ -272,7 +287,7 @@ def load_conversation(key: str, owner: str = Depends(student)):
         a = account(db,owner)
         for x in a.get("conversations", []):
             if x["id"]==key:
-                return x
+                return {**x, "context_tracks": x.get("context_tracks", [x["track"]])}
         raise HTTPException(404, "Беседа удалена.")
 
 

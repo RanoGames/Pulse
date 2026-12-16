@@ -1,0 +1,102 @@
+/* Keep these rules local to the map conversation. Other tools share mDialog. */
+.gMap .mDialog.mentorFocus[open] {
+  --chat-inset: 22px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 16px 54px #132e2714;
+}
+.gMap .mDialog.mentorFocus .mTop {
+  padding-inline: var(--chat-inset);
+  border-bottom: 0;
+}
+.gMap .mentorFocus .mTop > div { min-width: 0; overflow-wrap: anywhere }
+.gMap .mentorFocus .mTop .newTopic { flex: none; min-height: 44px }
+.gMap .mentorFocus .mTop .iconBtn { width: 44px; height: 44px }
+
+/* The permission stays visible and separate from the suggested questions. */
+.gMap .mentorFocus .mentorShare {
+  padding: 8px var(--chat-inset);
+  background: var(--bg-canvas);
+  font-size: .86rem;
+  min-height: 44px;
+  border-bottom: 0;
+}
+.gMap .mentorFocus .mentorShare[role=status]:not(.mentorConsent) {
+  color: var(--muted);
+  font-weight: 450;
+  padding-block: 0;
+}
+.gMap .mentorFocus .mentorShare .gText { min-height: 44px; font-size: inherit }
+.gMap .mentorFocus .mentorConsent,
+.gMap .mentorFocus .mentorShare[aria-checked=true] { background: var(--tint) }
+
+.gMap .mDialog.mentorFocus .mScroll {
+  flex: 1 1 auto;
+  padding: 16px var(--chat-inset);
+}
+.gMap .mentorFocus .chatPrompts {
+  padding: 0;
+  gap: 2px;
+}
+.gMap .mentorFocus .chatPrompts .mentorPrompt {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  text-align: left;
+  gap: 12px;
+  padding: 10px 14px;
+  min-height: 50px;
+  color: var(--fg);
+  font-size: .98rem;
+  font-weight: 510;
+  line-height: 1.35;
+  border-radius: 14px;
+}
+.mentorPrompt > svg { color: var(--muted) }
+.gMap .mentorFocus .chatPrompts .nextStepPrompt {
+  padding-block: 14px;
+  background: var(--tint);
+  font-weight: 620;
+  margin-bottom: 4px;
+}
+.nextStepPrompt small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: .88rem;
+  font-weight: 430;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.nextStepPrompt > svg, .mentorPrompt:hover > svg { color: var(--green) }
+.mentorPrompt:hover:enabled { background: var(--bg-canvas); box-shadow: inset 0 0 0 1px var(--edge) }
+.mentorPrompt.nextStepPrompt:hover:enabled { box-shadow: inset 0 0 0 1px var(--green) }
+.gMap .mentorFocus .mMessage.assistant {
+  background: transparent;
+  padding: 6px 0;
+  max-width: 100%;
+}
+.gMap .mentorFocus .mScroll .mPills.chatNext button {
+  border-color: var(--edge);
+  color: var(--green);
+  min-height: 44px;
+}
+.gMap .mDialog.mentorFocus .mCompose {
+  margin: 4px var(--chat-inset) max(env(safe-area-inset-bottom), var(--chat-inset));
+}
+.gMap .mentorFocus .attachedTopic { margin-inline: var(--chat-inset) }
+
+/* Dock the composer on small phones and keep the latest response readable. */
+@media (max-width: 600px) {
+  .gMap .mDialog.mentorFocus[open] { --chat-inset: 14px }
+  .gMap .mDialog.mentorFocus .chatPrompts .mentorPrompt { gap: 9px; font-size: .94rem; padding-inline: 10px }
+  .gMap .mentorFocus .mentorShare { font-size: .82rem }
+}
+@media (max-width: 359px), (max-height: 500px) {
+  .gMap .mDialog.mentorFocus[open] { --chat-inset: 10px }
+  .gMap .mDialog.mentorFocus .mScroll { padding-block: 8px }
+  .gMap .mentorFocus .chatPrompts .mentorPrompt { min-height: 44px; padding-block: 6px }
+  .gMap .mentorFocus .chatPrompts .nextStepPrompt { padding-block: 8px }
+}
+@media (max-height: 500px) {
+  .gMap .mentorFocus .nextStepPrompt small { display: none }
+}

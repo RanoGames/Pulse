@@ -1,0 +1,63 @@
+.cbScope .hrAssist,
+.hrDialogue,.hrPreview,.hrBrief,.hrFindings,.hrPrevious>div {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:.65rem;
+  min-width:0;
+}
+.cbScope .hrAssist {
+  border:1px solid var(--edge);
+  border-radius:18px;
+  padding:.25rem .9rem;
+  background:var(--paper);
+}
+.cbScope .hrAssist.isOpen,.cbScope .hrReport {padding:.8rem 1rem}
+.cbScope .hrAssist .hrAssistHead {
+  display:flex;
+  gap:.5rem;
+  align-items:center;
+  width:100%;
+  justify-content:flex-start;
+  text-align:left;
+}
+.hrAssistHead svg {flex:none}
+.hrAssistHead svg:last-child {margin-left:auto}
+.hrAssist small svg {vertical-align:-2px;color:var(--green)}
+.hrAssist small:last-child {padding-bottom:.35rem}
+.hrAssist .cbLine {flex-wrap:wrap}
+.cbScope .hrAssist .cbError {position:static}
+.hrDialogue,.hrDiscard {scroll-margin-block:5rem}
+.hrPrevious>div {padding:.65rem 0;border-bottom:1px solid var(--edge)}
+.hrPrevious summary {cursor:pointer;color:var(--muted);font-size:.875rem}
+.cbScope .hrAssist .hrPrompt {
+  justify-self:end;
+  max-width:94%;
+  background:var(--tint);
+  border-radius:15px 15px 4px 15px;
+  color:var(--fg);
+  padding:.5rem .85rem;
+  white-space:pre-wrap;
+}
+.hrPreview,.hrBrief {
+  padding:.9rem;
+  background:var(--panel);
+  border-radius:15px;
+  border:1px solid var(--edge);
+}
+.hrPreview p {white-space:pre-wrap}
+.hrPreview>small:first-child,.hrReport>small:first-child {color:var(--green);font-weight:550}
+.hrAssist .hrTags button {min-height:2.25rem;background:var(--panel);border:1px solid var(--edge)}
+.hrAssist .hrTags button:not(:disabled):hover {background:var(--tint)}
+.hrAssist .hrChanged {padding:.75rem;border-left:3px solid var(--green);background:var(--panel)}
+.cbScope .hrReport label {display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;font-size:.875rem;font-weight:550}
+.hrFindings {border-top:1px solid var(--edge);padding:.9rem 0 .25rem;gap:.8rem}
+.hrFindings span {margin-left:.5rem;color:var(--green);font-size:.8rem;font-weight:550}
+.hrFindings strong,.hrPreview strong {font-size:.9rem}
+.hrFindings p {margin-top:.15rem}
+.cbScope .hrEditor .cbConsent {display:flex;align-items:flex-start;gap:.7rem}
+.cbScope .hrEditor .hrAssist textarea {min-height:4.7rem}
+.cbScope .hrDiscard {position:sticky;top:4.2rem;z-index:3;border:1px solid var(--green)}
+@media(max-width:450px){
+  .cbScope .hrAssist.isOpen,.cbScope .hrReport,.hrBrief,.hrPreview {padding:.7rem}
+  .cbScope .hrEditor .cbNumbers {grid-template-columns:minmax(0,1fr)}
+}

@@ -1,0 +1,266 @@
+/* Keep these choices local to the student profile. HR shares the cbScope controls. */
+:root:not([data-simulation],[data-contrast],[data-theme="a11y-high-contrast"]) .cbStudent {
+  --paper: #f6f8f5;
+  --fg: #132e27;
+  --green: #087a51;
+  --edge: #dfe7e1;
+}
+
+.cbAvatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  forced-color-adjust: none;
+}
+.gallery .gToolbar button.cbOpen {
+  width: 44px;
+  min-height: 44px;
+  padding: 3px;
+  gap: 0;
+  border-radius: 50%;
+  flex: none;
+}
+.gallery .gToolbar .cbOpen .cbAvatar { width: 36px; height: 36px }
+.gallery .gSHead .cbOpen {
+  justify-self: end;
+  width: 44px;
+  padding: 5px;
+  font-size: 0;
+  gap: 0;
+  border-radius: 50%;
+  background: var(--bg-surface-solid);
+}
+.gallery .gSHead .cbOpen .cbAvatar { width: 34px; height: 34px }
+.cbStudent .cbHeading { gap: 4px }
+.cbStudent .cbHeading h2 { margin-right: auto }
+.cbStudent .cbHeading .cbAccountTitle { font: inherit; color: inherit; letter-spacing: inherit }
+.cbStudent .cbAccountTitle span { color: var(--muted); font-size: .9rem; font-weight: 450; letter-spacing: .01em }
+.cbStudent .cbHeading .iconBtn { width: 44px; height: 44px; border-radius: 50% }
+.cbStudent .cbHeading .iconBtn:last-child { background: var(--paper); color: var(--fg) }
+.cbStudent .cbHeading .iconBtn:hover { background: var(--tint); color: var(--green) }
+.cbStudent .cbAccessibility {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 12px;
+  color: var(--muted);
+  font-weight: 530;
+  font-size: .9rem;
+  border-radius: 24px;
+}
+.cbStudent .cbAccessibility:hover { background: var(--paper); color: var(--green) }
+.cbStudent .cbIdentity { min-width: 0 }
+.cbIdentity .cbIdentityTop {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 6px 0 16px;
+}
+.cbIdentity .cbAvatarEdit {
+  position: relative;
+  flex: none;
+  width: clamp(58px, 16vw, 76px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.cbIdentity .cbAvatarEdit span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  background: var(--fg);
+  color: var(--panel);
+  border: 2px solid var(--panel);
+}
+.cbIdentity .cbAvatarEdit:hover span { background: var(--green) }
+.cbIdentity .cbIdentityTop h3 { font-size: 1.28rem; line-height: 1.23; text-wrap: balance }
+.cbIdentity .cbIdentityTop small {
+  display: inline-flex;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 16px;
+  color: var(--green);
+  background: var(--tint);
+  font-size: .81rem;
+  font-weight: 560;
+}
+.cbIdentity .cbFold {
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+}
+.cbIdentity .cbFold > summary { min-height: 46px; color: var(--fg); font-weight: 590 }
+.cbIdentity .cbFold > summary:hover { color: var(--green) }
+.cbIdentity .cbFold[open] > summary { margin: 0 }
+.cbIdentity dl, .cbIdentity dd { margin: 0 }
+.cbIdentity dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+}
+.cbIdentity dt { font-size: .81rem; color: var(--muted) }
+.cbIdentity dd { line-height: 1.35; font-weight: 510; letter-spacing: -.015em }
+.cbIdentity .cbDemoAction { grid-column: 2; grid-row: 1 / 3 }
+.cbIdentity .cbDemoAction button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 9px;
+  background: var(--paper);
+  border-radius: 14px;
+  font-size: .86rem;
+  font-weight: 540;
+  color: var(--green);
+}
+.cbIdentity .cbDemoAction button:hover { background: var(--tint) }
+.cbIdentity .cbDemoInfo { grid-column: 1 / -1 }
+.cbIdentity .cbDemoHint { color: var(--green); margin: 4px 0; font-weight: 490 }
+@media (max-width: 520px) {
+  .cbIdentity .cbDemoAction button span, .cbStudent .cbAccessibility span { display: none }
+  .cbStudent .cbAccessibility { padding-inline: 0 }
+  .cbIdentity .cbIdentityTop { gap: 14px }
+  .cbIdentity .cbIdentityTop h3 { font-size: 1.12rem }
+  .cbIdentity dl > div { padding: 7px 0 }
+  .cbIdentity .cbDemoAction button { border-radius: 50% }
+}
+
+:is(dialog.cbModal,section.cbPage) .cbStudent .cbTabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-radius: 15px;
+  background: var(--paper);
+}
+:is(dialog.cbModal,section.cbPage) .cbStudent .cbTabs button {
+  min-width: 0;
+  min-height: 44px;
+  gap: 4px;
+  border-radius: 12px;
+  line-height: 1.24;
+  overflow-wrap: anywhere;
+}
+.cbStudent .cbTabs button[aria-pressed=true] {
+  box-shadow: 0 1px 3px #14271a0b, inset 0 0 0 1px var(--edge);
+  font-weight: 630;
+}
+.cbStudent .cbUnread { background: var(--green); width: 6px; height: 6px; flex: none; border-radius: 50% }
+
+.cbStudent .cbWelcome { gap: 16px }
+.cbStudent .cbFirstSave > p { margin-bottom: .25rem }
+.cbStudent .cbFirstSave > button { margin-top: .3rem }
+.cbStudent .cbLatest {
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: var(--paper);
+  padding: clamp(14px, 3vw, 20px);
+}
+.cbStudent .cbLatest h3 { margin-top: 3px; font-size: 1.25rem; line-height: 1.2 }
+.cbStudent .cbProfileHeading { display: flex; align-items: center; gap: 14px }
+.cbStudent .cbProfileHeading > div { min-width: 0 }
+.cbStudent .cbProfileHeading .planet { width: clamp(44px, 12vw, 60px); flex: none }
+.cbStudent .cbProfileHeading h3 { text-wrap: pretty; margin: 0 }
+.cbStudent .cbProfileHeading small { line-height: 1.3; margin-block: 3px }
+.cbStudent .cbProfileSummary p { text-wrap: pretty }
+.cbStudent .cbLatest button, .cbStudent .cbHome .cbRow button { flex-shrink: 0 }
+.cbStudent .cbSavedProgress { display: flex; gap: .75rem; align-items: center }
+.cbStudent .cbSavedProgress small { font-variant-numeric: tabular-nums; white-space: nowrap }
+.cbStudent .cbSavedProgress progress {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 5px;
+  background: var(--edge);
+  accent-color: var(--green);
+  overflow: hidden;
+}
+.cbSavedProgress progress::-webkit-progress-bar { background: var(--edge) }
+.cbSavedProgress progress::-webkit-progress-value { background: var(--green); border-radius: inherit }
+.cbSavedProgress progress::-moz-progress-bar { background: var(--green); border-radius: inherit }
+
+.cbStudent .cbHome > .cbFold, .cbStudent .cbWelcome > .cbFold, .cbStudent .cbVisibility {
+  border: none;
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+  padding: 6px 0 0;
+}
+.cbStudent .cbHome > .cbFold + :is(.cbFold, .cbVisibility) { margin-top: -6px }
+.cbStudent .cbHome > .cbFold > summary, .cbStudent .cbVisibility {
+  min-height: 46px;
+  color: var(--fg);
+  font-size: .94rem;
+  font-weight: 520;
+  gap: 8px;
+}
+.cbStudent .cbVisibility > span { flex: 1 }
+.cbStudent .cbHome > .cbFold > summary svg, .cbStudent .cbVisibility svg,
+.cbStudent .cbHome > .cbFold > summary:hover, .cbStudent .cbVisibility:hover {
+  color: var(--green);
+  background: none;
+  border-color: var(--edge);
+}
+
+@media (max-width: 639px) {
+  :root:not([data-large]) :is(dialog.cbModal,section.cbPage) .cbStudent .cbTabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+  }
+  .cbStudent .cbHome > .cbAction, .cbStudent .cbFirstSave > button { width: 100% }
+  .cbStudent .cbSignIn input { font-size: 1rem }
+}
+@media (max-width: 390px) {
+  :root:not([data-large]) .cbStudent .cbSignIn { flex-wrap: nowrap; gap: 8px }
+  :root:not([data-large]) .cbStudent .cbSignIn input { flex: 1; padding-inline: 10px }
+  .cbStudent .cbSignIn .cbAction { padding-inline: 12px }
+  :root[data-large] .cbStudent .cbSignIn .cbAction { width: 100% }
+  .cbStudent .cbLatest .cbLine > div { flex-basis: 100% }
+  .cbStudent .cbFirstSave > button { padding-inline: .5rem }
+  .cbStudent .cbProfileHeading { gap: 10px }
+  .cbStudent .cbProfileHeading h3 { font-size: 1.1rem }
+  :root[data-large] .cbStudent .cbProfileHeading .planet { display: none }
+}
+@media (max-height: 640px) and (max-width: 520px) {
+  .cbIdentity .cbIdentityTop { padding: 2px 0 10px }
+  .cbIdentity dl > div { padding: 4px 0 }
+  .cbStudent .cbWelcome { gap: 8px }
+  .cbStudent .cbIdentity + .cbWelcome { margin-top: -6px }
+}
+@media (forced-colors: active) {
+  .cbStudent .cbTabs button[aria-pressed=true] { border: 2px solid Highlight }
+  .cbStudent .cbUnread { background: Highlight; forced-color-adjust: none }
+}
+
+/* The mobile profile scrolls with the document, including its heading. */
+.gallery .gToolbar .cbOpen[aria-current] { border-color: var(--green); box-shadow: 0 0 0 2px var(--tint) }
+.cbPage { width: 100%; max-width: 640px; margin: 0 auto }
+.cbPage .cbStudent { --inset: 0px; padding: 14px var(--gutter) 24px; gap: 14px }
+.cbPage .cbStudent .cbContent { padding: 0; overflow: visible; gap: 16px; overscroll-behavior: auto }
+.cbPage .cbHeading { flex-wrap: nowrap; gap: 5px }
+.cbPage .cbHeading h1 { margin-right: auto; font-size: clamp(1.48rem,6.6vw,1.8rem) }
+.cbPage .cbHeading h1 span { display: block; margin-top: 3px; color: var(--muted); font-size: .82rem; font-weight: 450; letter-spacing: 0 }
+.cbPage .cbHeading :is(.cbAccessibility,.iconBtn) { flex: none; background: var(--panel); border: 1px solid var(--edge) }
+.cbPage .cbHeading .iconBtn:first-child { background: transparent; border: 0; margin-left: -10px }
+.cbPage .cbStudent :is(.cbIdentity,.cbLatest) {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  padding: clamp(12px,4vw,20px);
+}
+.cbPage .cbIdentity .cbIdentityTop { padding-top: 0 }
+.cbPage .cbIdentity .cbFold { border-bottom: 0; margin-bottom: -6px }
+.cbPage .cbIdentity .cbDemoAction button { min-width: 44px; min-height: 44px }
+.cbPage .cbStudent .cbTabs { background: var(--accent-soft) }
+.cbPage .cbStudent .cbTabs button { padding-inline: 3px; flex-basis: auto }
+.cbPage .cbStudent input:not([type=checkbox]) { min-width: 0; font-size: 1rem }
+.cbPage .cbStudent .cbAction { max-width: 100% }
+.cbPage .cbStudent > :is(.cbError,.cbNotice) { position: sticky; bottom: calc(var(--bottom-space,0px) + 10px) }
+@media (max-width: 360px) {
+  .cbPage .cbIdentity .cbIdentityTop { gap: 10px }
+  .cbPage .cbStudent .cbFirstSave > .cbAction { padding-inline: 6px }
+}

@@ -1,17 +1,20 @@
 import {useEffect,useState} from 'react'
 import {ChevronDown,Download,FileText,FolderOpen,LockKeyhole,Paperclip,Plus} from 'lucide-react'
 import {request,useAction} from './Cabinet'
+import {GitProjects,GitReport,type Review} from './GitProjects'
 import {demoHeaders} from './demoStudent'
 import type {Dialogue,Journey} from './api'
+import {activeThread,chatBook,chatId,updatedBook} from './chatThreads'
 import './Portfolio.css'
 
 const kinds=['Проект','Диплом','Сертификат','Хакатон','Олимпиада','Стажировка','Конференция','Курс']
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 const empty=()=>({title:'',kind:kinds[0],summary:'',url:'',skills:[] as string[],when:today(),revision:0})
-export type Evidence=Omit<ReturnType<typeof empty>,'revision'>&{verified?:boolean}
+export type Evidence=Omit<ReturnType<typeof empty>,'revision'>&{verified?:boolean,review?:Review}
 type Entry=Evidence&{id:string,shared:boolean,revision:number,file?:{ext:string,size:number}}
 type Draft=ReturnType<typeof empty>&{id?:string}
 type State={items:Entry[],sharing:boolean,skills:string[],saved?:string}
+export type PortfolioState=State
 const showDate=(v:string)=>new Date(v.slice(0,10)+'T12:00:00').toLocaleDateString('ru-RU',{year:'numeric',month:'short',day:'numeric'})
 
 function attachmentType(file?:File){
@@ -36,7 +39,7 @@ export function Work({item:e}:{item:Evidence}){
  return <div className="workSummary">
    <small>{e.kind} · {showDate(e.when)} · {e.verified?'Подтвердил партнёр':'Со слов студента'}</small>
    <strong>{e.title}</strong><p>{e.summary}</p>
-   {!!e.skills.length&&<div className="workSkills">{e.skills.map(s=><span key={s}>{s}</span>)}</div>}
+   {e.review?<GitReport report={e.review}/>:!!e.skills.length&&<div className="workSkills">{e.skills.map(s=><span key={s}>{s}</span>)}</div>}
    {e.url&&<a href={e.url} target="_blank" rel="noopener noreferrer">Открыть проект ↗</a>}
  </div>
 }
@@ -81,7 +84,12 @@ export function Portfolio({token}:{token:string}){
   {feedback}
   {!state&&!busy&&<button className="cbLink" onClick={refresh}>Повторить</button>}
   {!state&&busy&&<p role="status">Открываю работы…</p>}
+  {state&&!draft&&<>
+    <GitProjects key={token} token={token} onSaved={s=>{set(s);approve('');warn('');info('')}}/>
+    {state.items.some(i=>i.review)&&<small data-testid="git-total">Личные баллы за проекты · {state.items.reduce((n,i)=>n+(i.review?.points??0),0)}</small>}
+  </>}
   {draft&&<form className="cbGroup" onSubmit={e=>{e.preventDefault();save()}}>
+    {state?.items.find(i=>i.id===draft.id)?.review&&<p>После ручной правки разбор и баллы этой работы сбросятся.</p>}
     <div className="workFields"><label>Тип<select value={draft.kind} onChange={e=>edit({...draft,kind:e.target.value})}>{kinds.map(k=><option key={k}>{k}</option>)}</select></label>
     <label>Когда завершил<input type="date" min="1950-01-01" max={today()} value={draft.when} required onChange={e=>edit({...draft,when:e.target.value})}/></label></div>
     <label>Название<input required minLength={3} maxLength={100} data-testid="work-title" value={draft.title} placeholder="Аналитика регистраций" onChange={e=>edit({...draft,title:e.target.value})}/></label>
@@ -118,7 +126,7 @@ export function Portfolio({token}:{token:string}){
        <button className="cbLink" disabled={busy} onClick={()=>approve('file'+e.id)}>Убрать файл</button>
      </div>}
      {confirm==='share'+e.id?<div className="cbKey">
-      <small>Работодатель увидит эту запись и ссылку на проект. Ссылка может раскрыть имя автора. Файл останется личным.</small>
+      <small>Работодатель увидит эту запись и ссылку на проект. Ссылка может раскрыть имя автора. Файл останется личным.{e.review&&' HR также увидит признаки структуры, навыки и способ работы с ИИ. Детали помощи ИИ, личные баллы и советы останутся у тебя.'}</small>
       <div className="workActions"><button className="cbAction" disabled={busy} onClick={()=>change(e,'share')}>Разрешить показ</button><button className="cbLink" onClick={()=>approve('')}>Отмена</button></div>
      </div>:confirm==='delete'+e.id||confirm==='file'+e.id?<div className="workActions">
       <button className="cbDanger" disabled={busy} onClick={()=>change(e,confirm==='file'+e.id?'remove_file':'delete')}>{confirm==='file'+e.id?'Удалить файл?':'Удалить запись вместе с файлом?'}</button>
@@ -142,18 +150,23 @@ export function SavedChats({token,journey,accountVersion,onOpen}:ArchiveProps){
  const {busy,run,info,feedback}=useAction()
  const load=()=>request<Saved[]>('/conversations',token)
  useEffect(()=>{void run(async()=>set(await load()))},[token,accountVersion])
- const track=journey?.selected
- const lines=track?journey?.history?.[track]:undefined
+ const chat=journey&&activeThread(journey)
+ const track=chat?.tracks[0]??journey?.selected
+ const lines=chat?.messages.slice(-20)
+ useEffect(()=>consent(false),[chat?.id,chat?.updated])
  const save=()=>run(async()=>{
    if(!allowed||!lines||!journey||!track)return
    const state=await request<Journey>('/versions/'+accountVersion,token)
    if(state.plan.signature!==journey?.plan.signature)throw Error('Сначала сохрани текущую карту.')
-   await request('/conversations',token,{version:accountVersion,track,consent:true,messages:lines.map(({role,text,engine,fallback})=>({role,text,engine,fallback}))})
+   await request('/conversations',token,{version:accountVersion,track,context_tracks:chat?.tracks,consent:true,messages:lines.map(({role,text,engine,fallback})=>({role,text,engine,fallback}))})
    set(await load());consent(false);info('Диалог сохранён. История доступна по ключу кабинета.')
  })
  const restore=(saved:Saved)=>run(async()=>{
-    const [j,reply]=await Promise.all([request<Journey>('/versions/'+saved.version,token),request<{messages:Dialogue[]}>('/conversations/'+saved.id,token)])
-    onOpen({...j,selected:saved.track,history:{[saved.track]:reply.messages},openChat:true})
+    const [j,reply]=await Promise.all([request<Journey>('/versions/'+saved.version,token),request<{messages:Dialogue[],context_tracks?:string[]}>('/conversations/'+saved.id,token)])
+    const base=journey?.plan.signature===j.plan.signature?journey:j
+    const tracks=reply.context_tracks??[saved.track]
+    const thread={id:chatId(),updated:Date.now(),tracks,linked:[],messages:reply.messages.map(m=>({...m,general:!tracks.length}))}
+    onOpen({...base,selected:saved.track,chats:updatedBook(chatBook(base),thread),openChat:true})
  })
  return <details className="cbFold" data-testid="chat-archive">
   <summary><FileText size={17}/>Мои диалоги · {history.length}<ChevronDown size={16}/></summary>

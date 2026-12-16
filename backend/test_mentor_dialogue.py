@@ -312,19 +312,12 @@ def test_screenshot_flow_after_failed_search(monkeypatch):
         pytest.fail("Conversation became a catalogue search")
     monkeypatch.setattr(trajectory,"search_catalog",no_search)
     history=[("assistant","Не нашёл совпадения. Какую тему поискать в материалах?")]
-    for msg,answer,mode in [
-        ("привет","Привет! Чем помочь?","greeting"),
-        ("напиши python скрипт калькулятора",CALC+"\n"+"Проверь делитель. "*27,"python"),
-        ("Объясни по шагам","Операция «*» умножает числа, а «/» делит.","explain_code"),
-        ("Как проверить результат?","Например, для 8 / 2 ожидается 4. Проверь деление на ноль.","explain_code"),
-    ]:
-        sent=model_stub(monkeypatch,answer)
-        result=ask(data,msg,*history)
-        assert len(sent)==1 and sent[0]["режим"]==mode
-        assert result["engine"]=="gigachat" and result["fallback"] is False
-        assert result["answer"]==answer.strip() and not result["items"] and result["proposal"] is None
-        assert "Не нашёл" not in str(sent) and "текст вопроса" not in sent[0]
-        history.extend([("user",msg),("assistant",result["answer"])])
+    sent=model_stub(monkeypatch,"Могу помочь с выбором направления.")
+    hello=ask(data,"привет",*history)
+    assert hello["engine"]=="local" and hello["answer"].startswith("Привет")
+    result=ask(data,"напиши python скрипт калькулятора",*history)
+    assert result["status"]=="filtered" and not result["items"] and result["proposal"] is None
+    assert not sent
 
 
 def test_opt_in_shares_only_the_current_question(monkeypatch):
@@ -358,19 +351,17 @@ def test_private_data_minors_and_map_actions_stay_local_even_with_opt_in(monkeyp
     "```python\nimport os\n```", "```python\nprint(eval(input()))\n```",
     "```python\nif 1:\n```",CALC+"\nhttps://example.org",CALC[:-3],
 ])
-def test_code_message_requires_a_complete_checked_example(monkeypatch,reply):
-    data=student()
-    sent=model_stub(monkeypatch,reply)
-    r=ask(data,"напиши python скрипт калькулятора")
-    assert len(sent)==1 and sent[0]["упражнение"]=="calculator"
-    assert r["fallback_reason"]=="validation" and r["engine"]=="local" and "```" not in r["answer"]
+def test_code_message_requires_a_complete_checked_example(reply):
+    # The career assistant no longer requests code. Keep testing the standalone validator.
+    assert not gigachat.checked_python_reply(reply,{"упражнение":"calculator"})
 
 
-def test_greeting_fallback_is_not_an_assignment(monkeypatch):
+def test_greeting_is_local_and_not_an_assignment(monkeypatch):
     data=student()
-    model_stub(monkeypatch,TimeoutError())
+    sent=model_stub(monkeypatch,TimeoutError())
     r=ask(data,"Привет!")
-    assert r["fallback_reason"]=="timeout" and r["answer"].startswith("Привет") and not r["items"]
+    assert not sent and r["engine"]=="local" and not r["fallback"]
+    assert r["answer"].startswith("Привет") and not r["items"]
 
 
 def test_consent_then_sql_follow_up_without_transcript(monkeypatch):
@@ -458,11 +449,11 @@ def test_general_questions_do_not_receive_exercise_or_code(monkeypatch,question)
     assert "задача" not in sent[0] and sent[0]["текст вопроса"]==question
 
 
-def test_find_sum_is_not_a_catalogue_search(monkeypatch):
+def test_find_sum_does_not_spend_mentor_tokens(monkeypatch):
     data=student("Анализ данных и SQL")
     sent=model_stub(monkeypatch,"print(sum([1, 2]))")
     result=ask(dict(data,share_question=True),"Найди сумму чисел на Python")
-    assert result["engine"]=="gigachat" and sent[0]["упражнение"]=="sum"
+    assert result["engine"]=="local" and not sent and result["status"]=="filtered"
 
 
 def test_comparison_phrase_is_not_a_blanket_filter_bypass(monkeypatch):

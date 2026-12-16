@@ -32,7 +32,7 @@ export default function Course({value,onChange,school=false}:{value:string,onCha
     </button>
     {open&&<div role="listbox" id="course-options" aria-labelledby="course-label" className={'courses'+(up?' above':'')}>
       {years.map((n,i)=><div id={'course-'+i} key={n} role="option" aria-selected={value===n} className={index===i?'hot':''}
-       onMouseDown={e=>e.preventDefault()} onMouseEnter={()=>focus(i)} onClick={()=>pick(i)}>
+         onMouseDown={e=>e.preventDefault()} onMouseMove={e=>{if(e.movementX||e.movementY)focus(i)}} onClick={()=>pick(i)}>
         {name(n)}{n===value&&<Check size={17}/>}
       </div>)}
     </div>}

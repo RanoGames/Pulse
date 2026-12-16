@@ -20,13 +20,17 @@ def _tags(value):
     return [str(s).strip() for s in value]
 
 
-def _clean(row):
+def _clean(row, *, internal=False):
     if not isinstance(row, dict):
         raise ValueError
     item = {}
     for key, limit in {"id": 128, "kind": 20, "title": 240, "url": 2048,
                        "description": 1500, "deadline": 10}.items():
         value = row.get(key)
+        if key == "url" and internal and row.get("kind") in {"vacancy", "internship"} and value == "":
+            # Only the partner cabinet can publish a position entirely within Pulse.
+            item[key] = ""
+            continue
         if not isinstance(value, str) or not value.strip() or len(value) > limit:
             raise ValueError
         item[key] = value.strip()
@@ -35,12 +39,14 @@ def _clean(row):
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", item["deadline"]) or date.fromisoformat(item["deadline"]) < events.today():
         raise ValueError
     link = urlsplit(item["url"])
-    if (link.scheme != "https" or not link.hostname or link.username is not None
+    if item["url"] and (link.scheme != "https" or not link.hostname or link.username is not None
             or "\\" in item["url"] or re.search(r"[\s\x00-\x1f]", item["url"])
             or link.port == 0):
         raise ValueError
     item["roles"] = _tags(row.get("roles", []))
     item["skills"] = _tags(row.get("skills", []))
+    if row.get("accept_partial") is True:
+        item["accept_partial"] = True
     if isinstance(row.get("city"), str) and re.fullmatch(r"[а-яёa-z][а-яёa-z .'-]{1,63}",row["city"].strip(),re.I):
         item["city"] = row["city"].strip()
     return item
@@ -64,17 +70,20 @@ def _feed():
 
 def list_open(track=None, *, db=None) -> list[dict]:
     """Specific role, then shared skill, then unrestricted cards, nearest deadlines first."""
-    rows = _feed() + [r for r in publications(db) if r["kind"] in KINDS]
+    feed = _feed()
+    rows = feed + [r for r in publications(db) if r["kind"] in KINDS]
     roles = {str(track.get("id", "")), str(track.get("title", "")).casefold()} if track else set()
     skills = {str(s.get("name", "") if isinstance(s, dict) else s).strip().casefold()
               for s in track.get("skills", [])} if track else set()
     offers = {}
     repeated = set()
-    for row in rows:
+    for index, row in enumerate(rows):
         try:
-            item = _clean(row)
+            item = _clean(row, internal=index >= len(feed))
         except (ValueError, TypeError):
             continue
+        if index >= len(feed) and row.get("_role_only") and item["roles"]:
+            item["role_only"] = True
         if item["id"] in offers:
             repeated.add(item["id"])
         offers[item["id"]] = item

@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {Check,ChevronDown,X} from 'lucide-react'
 import type {Axis} from './api'
 import {readMeter} from './sessionMetrics'
+import {previewBrand} from './brand'
 
 type Prefs={contrast:boolean,large:boolean,still:boolean,simple:boolean}
 const defaults:Prefs={contrast:false,large:false,still:false,simple:false}
@@ -28,11 +29,13 @@ export function Access({access,toggle}:ReturnType<typeof useAccess>){
      {['Высокий контраст','Крупный текст','Без анимаций и 3D','Объяснять проще'][i]}<i/>
    </button>)}</div>
 }
-export function Logo(){
- return <div className="gLogo"><svg viewBox="0 0 42 42" width="40" height="40" fill="none" aria-hidden="true">
+export function Logo({section}:{section?:string}){
+ return <div className="gLogo">{previewBrand?<svg viewBox="0 0 96 96" width="40" height="40" aria-hidden="true" data-brand={previewBrand}>
+   <image href={'/brand/'+previewBrand+'.svg'} width="96" height="96"/>
+ </svg>:<svg viewBox="0 0 42 42" width="40" height="40" fill="none" aria-hidden="true">
    <path d="M4 23A17 17 0 1 0 29 6M22 4A17 17 0 0 0 6 14" stroke="currentColor" strokeWidth="4.3" strokeLinecap="round"/>
    <path d="M5 23H13L17 14L22 28L27 17L38 8" stroke="currentColor" strokeWidth="3.6" strokeLinejoin="round" strokeLinecap="round"/>
- </svg>Пульс</div>
+  </svg>}{section?<span className="mapWordmark">Пульс<small>{section}</small></span>:'Пульс'}</div>
 }
 export function Progress({progress}:{progress:number}){
  return <div className="gProgress" role="progressbar" aria-label="Знакомство" aria-valuenow={Math.round(progress*100)}><i style={{transform:'scaleX('+progress+')'}}/></div>
@@ -67,7 +70,7 @@ export function Audit(){
  },[])
  return <>
   <p>Для подбора нужны только ответы об учёбе, интересах и опыте. Не вводи контакты, номера документов и сведения о здоровье.</p>
-  <p>GigaChat получает темы, навыки и задания из карты. Если включить передачу текста в «Диалоге», модель также получит текущий вопрос без переписки. При закрытии диалога разрешение сбрасывается. Диктовка через браузер включается отдельно и может передать запись поставщику браузера.</p>
+  <p>В разделе «ИИ» выбери, какие направления учитывать. Сервер «Пульса» проверяет карту целиком. GigaChat получает темы и учебные данные по выбранным направлениям. Текст текущего вопроса передаётся только с разрешения. При выходе или смене чата разрешение сбрасывается. Сама переписка в GigaChat не отправляется. Диктовка через браузер включается отдельно и может передать запись поставщику браузера.</p>
   {meter&&<div className="gAudit" data-testid="token-meter"><strong>До первой карты · {meter.tokens} из {meter.limit} токенов</strong>
    <p>{meter.limit?'Осталось '+meter.remaining:'Только локальные ответы'}{meter.estimated?' · по оценке '+meter.estimated:''}</p></div>}
   {data?<><strong>Журнал ИИ · {data.total} операций</strong><small>{data.policy}</small>
@@ -76,7 +79,7 @@ export function Audit(){
  </>
 }
 export function StageArt({children,progress,stage,label}:{children:ReactNode,progress:number,stage:boolean,label:string}){
- return <div className={'gDisplay'+(stage?' first':'')} aria-hidden="true">
+ return <div className={'gDisplay'+(stage?' first':'')}>
   <div className="gObject">{children}</div>
   <div className="gSignature"><i/><span>{stage?'Твой профиль':label}</span><b>·</b>{stage?'Начальная форма':progress===1?'Собран':'В процессе'}</div>
  </div>

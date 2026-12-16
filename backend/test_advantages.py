@@ -192,6 +192,36 @@ def test_only_explicit_dialogue_history_restores_exact_map(api,journey):
     api(one,me,code=404)
 
 
+def test_conversation_preserves_selected_directions_including_none(api, journey):
+    from cabinet_store import archive, owner_id
+
+    me = create()
+    save(me, journey)
+    path = C+"conversations"
+    first, second = [t["id"] for t in journey["plan"]["tracks"][:2]]
+    body = {"version":1, "track":first, "consent":True,
+            "messages":[{"role":"user","text":"С чего начать?"},
+                        {"role":"assistant","text":"Начни с практики."}]}
+    for invalid in ([first, first], [first, "999"], [int(first)], None, [str(i) for i in range(7)]):
+        api(path, me, {**body,"context_tracks":invalid}, 422)
+    assert api(path, me)==[]
+    old = api(path, me, body)
+    # Simulate a row written before per-chat directions existed.
+    with archive() as db:
+        owner = owner_id(me)
+        state = db.one(owner)
+        state["conversations"][0].pop("context_tracks")
+        db.put(owner, state)
+    assert api(path+"/"+old["id"], me)["context_tracks"]==[first]
+    assert api(path, me, {**body,"context_tracks":[first]})==old
+    for context in ([], [second], [second, first]):
+        data = {**body,"context_tracks":context}
+        saved = api(path, me, data)
+        assert api(path, me, data)==saved
+        assert api(path+"/"+saved["id"], me)["context_tracks"]==context
+    assert len(api(path, me))==4
+
+
 def test_methodology_versions_access_and_rollback(api):
     api("method",ADMIN,code=403)
     api("method",create(),code=403)

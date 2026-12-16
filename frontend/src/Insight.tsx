@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {ArrowRight,Check,ChevronRight,HelpCircle,Scale} from 'lucide-react'
 import {Sheet} from './GalleryUI'
+import {FitBadge} from './DirectionFit'
 import {planRequest,type Journey,type Plan,type Track} from './api'
 
 type Skill=Track['skills'][number]
@@ -77,6 +78,8 @@ export function CompareRoles({journey:j,choose}:{journey:Journey,choose:(t:Track
    <table className="roleCompare">
     <thead><tr><th>Направление</th>{tracks.map(t=><th key={t.id} scope="col">{roleTitle(t,tracks)}</th>)}</tr></thead>
     <tbody>
+     {j.plan.portrait?.directionFit&&tracks.some(t=>j.plan.portrait?.directionFit?.[t.id]!==undefined)&&
+       <tr><th scope="row">Совпадение по тесту</th>{tracks.map(t=><td key={t.id}><FitBadge score={j.plan.portrait?.directionFit?.[t.id]}/></td>)}</tr>}
      <tr><th scope="row">Что попробуешь</th>{tracks.map(t=><td key={t.id}>{t.next}</td>)}</tr>
      {[...shared,...skills.filter(s=>!shared.includes(s))].map(s=><tr key={s} className={shared.includes(s)?'sharedSkill':''}>
       <th scope="row">{s}{shared.includes(s)&&<small>Обе роли</small>}</th>

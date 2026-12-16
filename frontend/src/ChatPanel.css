@@ -1,0 +1,211 @@
+/* One row of controls for the conversation and the existing profile avatar. */
+.gallery.hasPhoneNav[data-page=chat] .gHeader{gap:4px;padding-inline:max(12px,(100% - 610px)/2);background:var(--bg-surface-solid)}
+.chatHeaderSlot{flex:1;min-width:0}
+.aiHeader{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
+.aiHeading{flex:1;min-width:0}
+.gallery .aiHeader .aiHeading h1{
+  font-size:1.04rem;line-height:1.25;font-weight:650;letter-spacing:-.025em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0
+}
+.aiHeading span{display:block;color:var(--muted);font-size:.77rem;line-height:1.25;margin-top:1px}
+.gallery .aiIcon{
+  width:44px;height:44px;padding:0;border-radius:50%;color:var(--fg);
+  background:none;flex:none;display:inline-flex;align-items:center;justify-content:center
+}
+.gallery .aiIcon:hover,.gallery .aiIcon:focus-visible{background:var(--accent-soft);color:var(--green)}
+.gallery .aiHeader [data-testid=chat-new]{color:var(--green)}
+.gallery.hasPhoneNav[data-page=chat],.gallery.hasPhoneNav[data-page=chat] .gMain{background:var(--bg-surface-solid)}
+.gallery .gMap dialog.mDialog.mentorFocus.aiPanel[open]{
+  --chat-inset:24px;width:min(750px,93vw);height:min(820px,91dvh);max-height:94dvh;margin:auto;max-width:93vw;
+  display:flex;flex-flow:column nowrap;overflow:hidden;position:fixed
+}
+dialog.aiPanel>.aiHeader{padding:10px 16px;border-bottom:1px solid var(--edge)}
+.gallery .gMap dialog.mDialog.aiPanel[open]::backdrop{background:rgb(8 28 23 / .32)}
+.gallery .gMap .mDialog.aiPanel .mScroll{padding:12px var(--chat-inset);flex:1 1 0;overscroll-behavior:contain}
+.gallery .gMap .aiPanel .mScroll:has(.aiWelcome){display:flex;flex-direction:column}
+.aiWelcome{width:100%;margin:auto;text-align:center;padding:8px 0 16px}
+.aiSolar{width:min(100%,clamp(168px,130dvh - 340px,416px));aspect-ratio:304/176;margin:0 auto 10px;position:relative}
+.aiSolar canvas{display:block;width:100%;height:100%;touch-action:manipulation;user-select:none;-webkit-touch-callout:none}
+.aiSolar canvas:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:20px}
+.aiSolar.wide{aspect-ratio:320/240;width:min(100%,clamp(130px,128dvh - 405px,426px))}
+.gallery .aiSolarPause{
+  position:absolute;right:-6px;top:-6px;width:40px;height:40px;display:grid;place-items:center;
+  padding:0;background:transparent;border-radius:50%;color:var(--muted)
+}
+.gallery .aiSolarPause:is(:hover,:focus-visible){color:var(--green);background:var(--accent-soft)}
+:root:is([data-still],[data-contrast]) .aiSolarPause{display:none}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.gallery .aiSolarPause{display:none}}
+.aiPlanetName{
+  position:absolute;z-index:2;top:0;left:0;pointer-events:none;user-select:none;
+  width:max-content;max-width:min(100%,236px);padding:8px 12px;border-radius:13px;
+  font-size:.85rem;line-height:1.28;font-weight:570;text-wrap:balance;overflow-wrap:anywhere;
+  color:#fff;background:#103d32;box-shadow:0 4px 14px #0e382d38
+}
+.aiPlanetName::after{
+  content:"";position:absolute;left:var(--tip-x);top:100%;width:9px;height:9px;
+  transform:translate(-50%,-55%) rotate(45deg);background:inherit
+}
+.aiPlanetName[data-below]::after{top:0}
+:root[data-contrast] .aiPlanetName{outline:2px solid currentColor}
+@media(forced-colors:active){.aiPlanetName{border:2px solid CanvasText}}
+.aiScopeTools{flex:none;padding-inline:3px}
+.aiScopeTools .aiSearch{display:flex;align-items:center;gap:9px;padding:1px 12px;background:var(--bg-canvas);border:1px solid var(--edge);border-radius:14px;color:var(--muted)}
+.aiScopeTools .aiSearch input{width:100%;background:transparent}
+.aiScopeTools>div{display:flex;align-items:center;justify-content:space-between;font-size:.88rem;color:var(--muted);min-height:44px}
+.gallery .aiScopeTools .gText{font-size:.88rem;min-height:42px}
+.gallery .aiScopeTools .gText:disabled{display:none}
+.gallery dialog.aiOptions:has(.aiScopeTools){height:min(710px,88dvh)}
+.aiScopeTools+.aiOptionList{flex:1}
+.gallery .aiWelcome h2{margin:0;font-size:clamp(1.65rem,6.6vw,2rem);line-height:1.15;letter-spacing:-.05em;font-weight:650}
+.aiOption .planetSurface{box-shadow:none}
+.gallery .gMap .aiPanel .mMessage.user{background:var(--accent-soft);border-radius:20px 20px 5px 20px;padding:11px 16px;max-width:88%;margin:12px 0 18px auto}
+.gallery .gMap .aiPanel .mMessage p{line-height:1.52;font-size:1rem;white-space:pre-wrap;text-wrap:pretty;color:var(--fg)}
+.gallery .gMap .aiPanel .mMessage.assistant{padding:0;margin-block:16px 22px}
+.aiPanel .answerSource{display:flex;align-items:center;gap:6px}
+.aiPanel .answerSource:before{content:'';width:8px;height:8px;background:var(--green);border-radius:50%}
+.gallery .aiPanel .chatNext button{font-size:.88rem;text-align:left}
+.gallery .gMap .mDialog.aiPanel .mCompose{
+  --prompt-inset:4px 8px 7px;--prompt-size:1rem;
+  display:grid;grid-template-columns:minmax(0,1fr) 42px 42px;gap:4px;align-items:center;
+  border:1px solid var(--edge);box-shadow:0 3px 20px #132f2310;flex:none;
+  background:var(--bg-canvas);border-radius:24px;padding:11px 10px 9px;
+  margin:4px var(--chat-inset) clamp(10px,2dvh,20px)
+}
+.gallery .gMap .aiPanel .mCompose:focus-within{
+  outline:none;border-color:color-mix(in srgb,var(--green) 55%,var(--edge));box-shadow:0 3px 18px #13836010
+}
+.gallery .aiPanel .mCompose :is(textarea,.aiPromptRoll){grid-area:1/1/2/-1}
+.gallery .aiPanel .mCompose textarea{
+  width:100%;font-size:1rem;line-height:1.45;min-height:36px;
+  max-height:min(7lh,22dvh);padding:var(--prompt-inset);background:transparent;color:var(--fg)
+}
+.gallery .aiPanel .mCompose textarea::placeholder{color:var(--muted);font-size:var(--prompt-size)}
+.aiPromptRoll{display:none;pointer-events:none;user-select:none}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :root:not([data-still],[data-contrast]) .gallery .aiPanel .mCompose textarea[data-rolling]::placeholder{opacity:0}
+  :root:not([data-still],[data-contrast]) .aiPanel textarea:placeholder-shown+.aiPromptRoll{
+    position:relative;display:block;align-self:stretch;overflow:hidden;margin:var(--prompt-inset);
+    color:var(--muted);font-size:var(--prompt-size);line-height:1.45;letter-spacing:-.2px;text-align:start
+  }
+  .aiPromptRoll>span{
+    position:absolute;inset:0;animation:aiHintIn .42s cubic-bezier(.36,.04,.22,1) both
+  }
+  .aiPromptRoll>span:first-child{animation-name:aiHintOut}
+  @keyframes aiHintOut{to{transform:translateY(-100%);opacity:0}}
+  @keyframes aiHintIn{from{transform:translateY(100%);opacity:0}}
+}
+.gallery .aiPanel .mCompose .voiceButton{background:none;color:var(--fg);border:0;border-radius:50%;height:42px;padding:0}
+.gallery .aiPanel .mCompose .voiceNotice{grid-column:1/-1}
+.gallery .aiPanel .mCompose .gSend{color:var(--text-inverse);background:var(--green);opacity:1}
+.gallery .aiPanel .mCompose .gSend:disabled{background:var(--border-strong);color:var(--bg-surface-solid)}
+.gallery .aiPanel .mCompose .aiSettings{
+  display:inline-flex;justify-self:start;align-items:center;justify-content:center;
+  width:42px;height:42px;padding:0;color:var(--green);
+  border-radius:50%;border:0;background:transparent
+}
+.gallery .aiPanel .mCompose .aiSettings:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--accent-soft)}
+.aiPanel .aiFilterHint{
+  display:flex;align-items:flex-start;gap:9px;flex:none;margin:0 var(--chat-inset) 8px;
+  max-height:24dvh;overflow:auto;background:var(--accent-soft);color:var(--label);
+  border-radius:16px;padding:10px 6px 10px 12px;font-size:.92rem;line-height:1.42
+}
+.aiFilterHint>svg{color:var(--green);flex:none;margin-top:3px}
+.aiFilterHint>span{flex:1}
+.gallery .aiFilterHint .aiIcon{margin:-8px 0 -8px -4px;width:38px;height:38px}
+.gallery .aiPanel .mentorConsent{border-radius:16px;margin-block:14px;padding:14px}
+
+/* Dialogs use the browser's focus trap and Escape behavior. */
+.gallery dialog.aiOverlay{
+  margin:auto;padding:20px;border:1px solid var(--edge);color:var(--fg);background:var(--bg-surface-solid);
+  width:min(440px,96vw);max-width:100%;max-height:88dvh;border-radius:24px;overscroll-behavior:contain;
+  box-shadow:0 16px 60px #102f2318;overflow:auto;text-align:left
+}
+.gallery dialog.aiOverlay[open]{display:flex;flex-direction:column}
+.gallery dialog.aiOverlay::backdrop{background:rgb(8 28 23 / .32)}
+.aiOverlay .aiOverlayTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex:none}
+.gallery .aiOverlay h2{font-size:1.3rem;letter-spacing:-.04em;line-height:1.25;margin:0;outline:none}
+.gallery .aiOverlay h3{margin:22px 0 6px;font-size:1rem;letter-spacing:-.018em;font-weight:620;line-height:1.35}
+.gallery .aiOverlay h3:first-child{margin-top:0}
+.gallery .aiOverlay p{font-size:.89rem;line-height:1.45;margin:6px 0 12px;color:var(--muted)}
+.aiOverlay .aiOptionList,.aiOverlay .aiHistoryList{overflow:auto;overscroll-behavior:contain;min-height:0;padding:3px}
+.aiOverlay .aiOptionList{padding-bottom:12px}
+.gallery .aiOverlay .gPrimary,.gallery .aiOverlay .aiNewChat,.gallery .aiOverlay .aiBack,.gallery .aiOverlay .aiDelete{
+  border-radius:16px;width:100%;min-height:46px;gap:9px;padding:9px 16px;
+  font-size:.96rem;font-weight:580;flex:none
+}
+.gallery .aiOverlay .aiNewChat{color:var(--green);background:var(--accent-soft)}
+.gallery .aiOverlay .aiOption{
+  display:flex;align-items:center;width:100%;min-width:0;min-height:52px;padding:10px 0;
+  gap:12px;border-bottom:1px solid var(--edge);text-align:left;color:var(--fg);
+  font-size:.94rem;line-height:1.3;font-weight:470
+}
+.aiOption .planet{width:30px;flex:none}
+.aiOverlay .aiOption span{flex:1;min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.aiOverlay .aiOption i{display:grid;place-items:center;flex:none;width:23px;height:23px;border:1px solid var(--border-strong);border-radius:50%}
+.aiOverlay .aiOption[aria-pressed=true] i{border-color:var(--green);background:var(--green);color:var(--text-inverse)}
+.gallery .aiOverlay .mentorShare{border-radius:14px;padding:10px 12px}
+.gallery dialog.aiConfirm{width:min(360px,92vw);padding:24px}
+.aiConfirm>div>svg{color:var(--green);margin-bottom:13px}
+.gallery .aiConfirm p{font-size:.96rem;margin:10px 0 20px;overflow-wrap:anywhere}
+.aiConfirm .aiDelete{background:#b12a2c;color:white}
+.aiConfirm .aiBack{margin-top:4px;color:var(--green)}
+.gallery dialog.aiHistory{width:min(390px,92vw);height:min(720px,88dvh)}
+.aiHistoryList{flex:1}
+.aiOverlay .aiHistoryList h3{margin:19px 0 6px;font-size:.8rem;color:var(--muted);font-weight:550}
+.aiHistory .aiHistoryRow{display:flex;align-items:center;gap:2px;border-radius:14px}
+.aiHistoryRow:hover,.aiHistoryRow[data-active=true]{background:var(--bg-canvas)}
+.gallery .aiHistoryOpen{display:flex;flex:1;min-width:0;gap:10px;text-align:left;padding:13px 10px;border-radius:14px;font-size:.94rem}
+.aiHistoryRow .aiHistoryOpen span{flex:1;min-width:0}
+.aiHistoryOpen strong,.aiHistoryOpen small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aiHistoryOpen strong{font-weight:540}
+.aiHistoryOpen small{color:var(--muted);margin-top:5px;font-size:.76rem}
+.gallery .aiHistoryRow .aiIcon{color:var(--muted)}
+.gallery .aiHistoryRow .aiIcon:hover{color:#ae2930;background:#fdefef}
+.gallery .aiHistory .aiPrivacy{flex:none;margin:12px 2px 0;font-size:.82rem}
+.aiHistory .aiSearch{display:flex;align-items:center;gap:8px;margin:13px 2px;padding:0 12px;background:var(--bg-canvas);border-radius:14px;color:var(--muted)}
+.gallery .aiSearch input{border:0;padding:10px 0;background:none;min-width:0;width:100%;font-size:.94rem;color:var(--fg)}
+.aiEmpty{display:flex;align-items:center;text-align:center;flex-direction:column;justify-content:center;gap:8px;height:100%;color:var(--muted);font-size:.92rem}
+.aiEmpty strong{color:var(--fg);font-size:1.06rem}
+.aiEmpty svg{margin-bottom:12px;color:var(--green)}
+@media(max-width:919px){
+  .gallery dialog.aiHistory{height:100dvh;max-height:100dvh;margin:0 auto 0 0;border-radius:0 24px 24px 0;padding:16px 14px max(16px,env(safe-area-inset-bottom))}
+  .gallery dialog.aiOptions{margin:auto auto 0;width:min(100%,520px);border-radius:24px 24px 0 0;padding:16px 18px max(16px,env(safe-area-inset-bottom))}
+}
+@media(max-height:814px){
+  .aiWelcome{padding-block:3px}
+  .gallery .gMap .mDialog.aiPanel .mCompose{padding:6px 8px;margin-bottom:8px;gap:1px}
+}
+@media(max-height:670px){
+  .aiWelcome .aiSolar{margin-bottom:4px}
+  .gallery .aiWelcome{padding-block:0}
+  .gallery .aiWelcome h2{font-size:1.32rem}
+  .gallery .gMap .aiPanel .mScroll:has(.aiWelcome){padding-block:3px}
+}
+@media(min-width:615px) and (max-height:500px){
+  .aiWelcome{display:flex;align-items:center;justify-content:center;gap:20px}
+  .aiWelcome .aiSolar{width:clamp(130px,120dvh - 200px,280px);margin:0}
+  .aiWelcome .aiSolar.wide{width:clamp(130px,100dvh - 175px,250px)}
+}
+@media(max-width:359px){
+  .gallery .gMap .mDialog.aiPanel .mCompose{--prompt-size:.92rem}
+}
+@media(max-height:630px) and (min-width:460px){
+  .gallery .gMap .mDialog.aiPanel .mCompose{--prompt-inset:6px;grid-template-columns:38px minmax(0,1fr) 36px 36px;border-radius:20px;margin-block:2px 5px;padding:4px 6px;gap:1px}
+  .gallery .aiPanel .mCompose .aiSettings{grid-area:1/1;padding:0;width:36px;height:36px;border:0}
+  .gallery .aiPanel .mCompose :is(textarea,.aiPromptRoll){grid-area:1/2;max-height:2lh}
+  .gallery .aiPanel .mCompose :is(.voiceButton,.gSend){min-height:36px;min-width:36px;width:36px;height:36px}
+}
+@media(max-height:500px){
+  .aiScopeTools>div{min-height:34px}
+  .gallery .aiScopeTools .gText{min-height:34px}
+  .gallery dialog.aiOptions:has(.aiScopeTools){height:97dvh}
+  .gallery .gMap .aiPanel .mScroll{padding-block:4px}
+  .gallery dialog.aiOverlay{max-height:97dvh;padding-block:10px}
+  .gallery .aiOverlay .aiOverlayTop{margin-bottom:3px}
+  .gallery .aiHistory .aiPrivacy{display:none}
+}
+:root[data-contrast] .gallery .aiPanel :is(.aiOption i,.aiSettings,.mCompose){border:1px solid currentColor}
+:root[data-contrast] .gallery .aiPanel [aria-pressed=true]{text-decoration:underline}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-still]) .aiWelcome,:root:not([data-still]) .aiOverlay[open]{animation:gMove .2s ease-out}
+}

@@ -42,7 +42,7 @@ export default function Vacancy({track:t,journey:j,offers,discuss,focus}:Props){
      </form>}
      {!expanded&&offers.map(x=><div key={x.id} className="jobListing">
        <button className="actionTile" disabled={busy} onClick={()=>select(x.id)}><span>{x.title}<small>{x.reason}</small></span><ArrowRight size={17}/></button>
-       <a target="_blank" rel="noopener noreferrer" href={x.url} title="Открыть у работодателя" aria-label={'Открыть «'+x.title+'»'}><ArrowUpRight size={18}/></a>
+       {x.url&&<a target="_blank" rel="noopener noreferrer" href={x.url} title="Открыть у работодателя" aria-label={'Открыть «'+x.title+'»'}><ArrowUpRight size={18}/></a>}
      </div>)}
      {!expanded&&!offers.length&&<p>{t.paused?'Подборка на паузе.':'Сейчас нет открытых вакансий по твоему направлению. Можешь проверить свою.'}</p>}
    </>}
@@ -51,7 +51,7 @@ export default function Vacancy({track:t,journey:j,offers,discuss,focus}:Props){
    {result&&<div data-testid="vacancy-review">
      <h3>{result.title}</h3>
      {offer&&<div className="workActions">
-       <a className="gText" href={offer.url} target="_blank" rel="noopener noreferrer">К объявлению <ArrowUpRight size={16}/></a>
+       {offer.url&&<a className="gText" href={offer.url} target="_blank" rel="noopener noreferrer">К объявлению <ArrowUpRight size={16}/></a>}
        <button className="softAction" onClick={()=>discuss(offer,'offer')}><MessagesSquare size={16}/>Обсудить</button>
      </div>}
      {result.requirements.length?<><div className="jobRoles">{result.roles.map(r=><div key={r.id}><strong>{r.name}</strong>

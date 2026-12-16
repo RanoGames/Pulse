@@ -31,14 +31,14 @@ try{
    await page.goto(url.href);await by('stage-student').waitFor();await capture('welcome')
    await by('menu').click();await by('sber').click()
    await by('sber-toggle').click();assert.equal(await by('sber-toggle').getAttribute('aria-pressed'),'true');await escape()
-   await by('access').click()
+   await by('cabinet-open').click();await by('access').click()
    await by('access-all').click()
    for(const id of ['large','still','contrast'])assert.equal(await by('access-'+id).getAttribute('aria-checked'),'true')
-   await escape();await capture('large')
+   await page.keyboard.press('Escape');await escape();await capture('large')
    if(!school){
-    await by('access').click()
+    await by('cabinet-open').click();await by('access').click()
     for(const id of ['large','still','contrast'])await by('access-'+id).click()
-    await escape()
+    await page.keyboard.press('Escape');await escape()
    }
    if(school){
     await by('stage-school').click()
@@ -97,6 +97,7 @@ try{
    await by('confirm').click();await by('results').waitFor();await capture('compare')
    assert.ok(await by('play').count()>=2)
    const role=(await sess()).journey.plan.tracks[0]
+   const currentTrack=page.locator('[data-testid="switch-track"][data-direction="'+role.id+'"]')
    await by('play').first().click()
    await capture('scene')
    for(const [i,m] of role.scene.entries()){
@@ -144,6 +145,7 @@ try{
    for(const [id,file,signature] of [['pdf','pulse-map.pdf','%PDF'],['map-pptx','pulse-map.pptx','PK'],['map-resume','pulse-resume.pdf','%PDF']]){
      await by('exports').click();await save(id,file,signature)
    }
+   await by('tab-event').click()
    const ics=(await save('ics','pulse-next.ics','BEGIN:VCALENDAR')).toString().replace(/\r\n /g,'')
    assert.ok(ics.includes('[x]')&&ics.includes(url.host))
    for(const id of ['google','outlook','office']){
@@ -157,27 +159,36 @@ try{
    await page.getByLabel('Вопрос наставнику').fill('Какой первый шаг?')
    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/v1/plan/ask')),page.getByLabel('Вопрос наставнику').press('Enter')])
    await capture('mentor');await escape()
-   for(const action of ['feed','jobs']){
-     if(!(await by(action).count()))await by('more').click()
-     await submit(by(action),'/api/v1/plan/feed');await capture(action);await escape()
-   }
+   await by('feed').waitFor()
+   await submit(by('feed'),'/api/v1/plan/feed')
+   await by('materials-page').getByRole('group',{name:'Формат материала'}).waitFor()
+   await capture('feed')
+   await by('tab-plan').click()
+   await by('materials-page').waitFor({state:'hidden'})
+   await by('menu').click()
+   await submit(by('jobs'),'/api/v1/plan/feed');await capture('jobs');await escape()
    for(const action of ['pace','test','consult']){
-     await by('more').click();await by(action).click()
+     if(!await by('more-page').isVisible())await by('menu').click()
+     await by(action).click()
      await page.locator('.mDialog[open]').waitFor()
      if(action==='test')await page.locator('.mChoice').first().waitFor()
      await capture(action);await escape()
    }
+   if(school){await by('map-top').click();await currentTrack.click()}
    await by('tab-skills').click();await by('lab-open').click()
    await by('lab-option').first().click()
    await page.getByText('Следующая задача').waitFor()
    await capture('lab');await escape()
-   await by('menu').click();await page.getByRole('dialog').getByText('Данные и ИИ').click()
+   await by('menu').click()
+   const menu=school?by('more-page'):page.getByRole('dialog')
+   await menu.getByText('Данные и ИИ').click()
    await page.getByText(/Журнал ИИ ·/).waitFor();await capture('audit');await escape()
+   if(school){await by('map-top').click();await currentTrack.click()}
    await by('tab-extra').click();await by('play').click()
    await by('verdict').waitFor()
    assert.equal(await page.locator('[data-testid="option"]:disabled').count(),3)
    await page.keyboard.press('Escape');await by('map').waitFor()
-   await checkResults({cleanFailure:true})
+   await checkResults()
   }catch(e){await capture('error').catch(()=>{});console.error(await page.locator('body').innerText().then(x=>x.slice(-275)).catch(()=>''));throw e}
   finally{await context.close()}
  }

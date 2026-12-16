@@ -8,19 +8,22 @@ import secrets
 import time
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
-from pydantic import Field, StrictBool, StrictInt, StrictStr
+from pydantic import Field, StrictBool, StrictInt, StrictStr, StringConstraints
 
 import events
 import hr_catalog
+import hr_assistant
+import hr_review
 import opportunities
 import pilot
+import student_jobs
 import trajectory
 from cabinet_store import archive, chosen, demo_address, hr_allowed, issue_demo_pass, latest, owner_id, profile, summary, test_hr_session
 from interview import Strict
-from routes import base, sign
+from routes import DIRECTION_LIMIT, base, sign
 
 
 def no_store(response: Response):
@@ -67,10 +70,18 @@ def account(db, owner, *, allow_locked=False):
     return data
 
 
+PlanetSeed = Annotated[str, StringConstraints(strict=True, strip_whitespace=False, pattern=r"^[a-f0-9]{32}$")]
+
+
+class Planet(Strict):
+    planet_seed: PlanetSeed
+
+
 class Consent(Strict):
     consent: Literal[True]
     minor: StrictBool = False
     guardian: StrictBool = False
+    planet_seed: PlanetSeed | None = None
 
 
 class Guardian(Strict):
@@ -80,9 +91,13 @@ class Guardian(Strict):
 class Journey(Strict):
     plan: dict[str, Any]
     selected: str | None = None
-    admission: dict[str, StrictStr] | None = Field(default=None, max_length=6)
-    done: dict[str, list[StrictStr]] = Field(default_factory=dict, max_length=6)
-    played: dict[str, list[StrictInt]] = Field(default_factory=dict, max_length=6)
+    started: list[StrictStr] | None = Field(default=None, max_length=DIRECTION_LIMIT)
+    job_status: Literal["looking", "open", "inactive"] | None = None
+    job_since: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    experience_months: StrictInt | None = Field(default=None, ge=0, le=960)
+    admission: dict[str, StrictStr] | None = Field(default=None, max_length=DIRECTION_LIMIT)
+    done: dict[str, list[StrictStr]] = Field(default_factory=dict, max_length=DIRECTION_LIMIT)
+    played: dict[str, list[StrictInt]] = Field(default_factory=dict, max_length=DIRECTION_LIMIT)
 
 
 class Save(Strict):
@@ -160,6 +175,8 @@ class Scan(Strict):
 class Application(Strict):
     id: str = Field(min_length=1, max_length=128)
     action: Literal["apply", "cancel"]
+    letter: StrictStr | None = Field(default=None, min_length=1, max_length=1500)
+    version: StrictInt | None = Field(default=None, ge=0)
 
 
 class Decision(Strict):
@@ -172,27 +189,27 @@ class Decision(Strict):
 def validate(j: Journey):
     plan = j.plan.copy()
     stamp = plan.pop("signature", None)
-    if (len(json.dumps(plan)) > 512_000 or not isinstance(stamp, str)
+    # Measure UTF-8 bytes as stored, without inflating Cyrillic into ASCII escapes.
+    if (not isinstance(stamp, str) or len(json.dumps(plan, ensure_ascii=False).encode()) > 512_000
             or not hmac.compare_digest(stamp.encode(), sign(plan).encode())):
         raise HTTPException(409, "Не удалось проверить карту. Обнови подбор перед сохранением.")
     tracks = {t["id"]: t for t in plan.get("tracks", [])}
     if not tracks or (j.selected is not None and j.selected not in tracks):
         raise HTTPException(422, "Выбери одно из направлений карты.")
-    if (set(j.done) | set(j.played)) - set(tracks):
-        raise HTTPException(422, "Этих направлений нет в карте.")
+    student_jobs.validate_progress(tracks, j.done, j.played, j.started or [])
+    if j.job_since:
+        try:
+            since = date.fromisoformat(j.job_since)
+        except ValueError:
+            raise HTTPException(422, "Укажи существующую дату начала поиска.")
+        if since > events.today():
+            raise HTTPException(422, "Дата начала поиска не может быть в будущем.")
     if j.admission:
         from admission_catalog import selected_program
         for key, program_id in j.admission.items():
             if (key not in tracks or len(program_id)>64 or not tracks[key].get("school_area")
                     or not selected_program(tracks[key],program_id)):
                 raise HTTPException(422, "Выбери программу заново в разделе «Вузы».")
-    for key, t in tracks.items():
-        done, answers = j.done.get(key, []), j.played.get(key, [])
-        if len(done) != len(set(done)) or set(done) - {s["id"] for s in t["steps"]}:
-            raise HTTPException(422, "Проверь пройденные шаги.")
-        if len(answers) > len(t["scene"]) or any(
-                n < 0 or n >= len(t["scene"][i]["choices"]) for i, n in enumerate(answers)):
-            raise HTTPException(422, "Проверь ответы примерки.")
     return j.model_dump(exclude_none=True)
 
 
@@ -237,12 +254,15 @@ def view(a, db=None):
     from match_review import explanation
     from career_life import public_news
     track = chosen(latest(a)) if latest(a) else None
+    offers = student_jobs.offers(latest(a), db=db, minor=a.get("minor"),
+                                 include_courses=True, recommendations=True) if track else []
     return {"id": a["id"], "share": a["share"], "notify": a["notify"],
+            "planet_seed": a.get("planet_seed"),
             "pilot": "pilot" in a, "pilot_available": pilot.eligible(a),
             "work_format":a.get("work_format",""),
             "minor":a.get("minor",False), "guardian":a.get("guardian",False),
             "offers": [{**x, "reason":explanation(track,x,a.get("portfolio",[]))}
-                       for x in opportunities.list_open(track,db=db)] if track else [],
+                       for x in offers],
             "applications": a.get("applications", []),
             "version": a["versions"][0]["version"] if a["versions"] else 0,
             "selected": track["id"] if track else None, "demo": test_hr_session.get(),
@@ -279,9 +299,23 @@ def create(data: Consent):
     a = {"id": secrets.token_hex(8), "created": now(), "versions": [], "share": False, "notify": False,
          "minor":data.minor,"guardian":data.minor and data.guardian,
          "events": [], "notes": [], "invites": [], "follow": []}
+    if data.planet_seed is not None:
+        a["planet_seed"] = data.planet_seed
     with archive() as db:
         db.add(owner_id(token), a)
     return {"token": token, "state": view(a)}
+
+
+@router.post("/planet")
+def initialize_planet(data: Planet, owner: str = Depends(student)):
+    # The archive write lock serializes first use on multiple devices.
+    # Keep the seed private and independent of signed plan revisions.
+    with archive() as db:
+        a = account(db, owner)
+        if a.get("planet_seed") is None:
+            a["planet_seed"] = data.planet_seed
+            db.put(owner, a)
+        return {"planet_seed": a["planet_seed"]}
 
 
 @router.get("/me")
@@ -447,6 +481,10 @@ def follow(data: Follow, owner: str = Depends(student)):
 
 @router.post("/applications")
 def apply(data: Application, owner: str = Depends(student)):
+    if data.letter:
+        student_jobs.check_letter(data.letter)
+        if data.action != "apply":
+            raise HTTPException(422, "Для отзыва заявки письмо не требуется.")
     with archive() as db:
         a = account(db, owner)
         records = a.setdefault("applications", [])
@@ -458,7 +496,11 @@ def apply(data: Application, owner: str = Depends(student)):
         else:
             if not profile(a):
                 raise HTTPException(409, "Сохрани выбранную роль и разреши просмотр для HR.")
-            target = next((r for r in opportunities.list_open(chosen(latest(a)),db=db) if r["id"] == data.id), None)
+            if data.version is not None and data.version != a["versions"][0]["version"]:
+                raise HTTPException(409, "Профиль изменился. Обнови кабинет перед отправкой.")
+            # Recheck the live publication against the saved profile, not a client-provided score.
+            eligible = student_jobs.offers(latest(a), db=db, minor=a.get("minor"), include_courses=True)
+            target = next((r for r in eligible if r["id"] == data.id), None)
             if not target:
                 raise HTTPException(409, "Предложение уже недоступно для этого направления.")
             if existing and existing["status"] != "cancelled":
@@ -466,6 +508,7 @@ def apply(data: Application, owner: str = Depends(student)):
             if existing:
                 records.remove(existing)
             records.insert(0, {**{k: target[k] for k in ("id", "kind", "url", "title", "deadline")},
+                               **({"letter": data.letter} if data.letter else {}),
                                "submission": secrets.token_hex(8), "status": "pending", "when": now()})
             pilot.visit(a,action=True)
         return persist(db, owner, a)
@@ -633,13 +676,16 @@ def search(data:Filter):
         found=[]
         for candidate in db.public():
             solved=[name for name in skills if name in candidate["skills"]]
-            practice=[name for name in skills if name in candidate["studying"]]
+            practice=[name for name in skills if name in candidate["studying"]
+                      or name in candidate.get("completed_skills",[]) or name in candidate.get("example_skills",[])]
             examples={s for x in candidate.get("portfolio",[]) for s in x["skills"]}
-            direct=candidate["role_id"] in roles
-            if (roles or skills) and not (solved or practice or direct or examples.intersection(skills)):
+            direct=candidate["role_id"] in roles or any(t["id"] in roles for t in candidate.get("roles",[]))
+            applied=data.offer and any(r["id"]==data.offer for r in candidate.get("applications",[]))
+            if (roles or skills) and not (solved or practice or direct or applied or examples.intersection(skills)):
                 continue
             if term and not data.offer and not roles and not skills:
-                if term not in candidate["id"] and term not in hr_catalog.norm(candidate["role"]):
+                if (term not in candidate["id"] and term not in hr_catalog.norm(candidate["role"])
+                        and not any(term in hr_catalog.norm(t["title"]) for t in candidate.get("roles",[]))):
                     continue
             found.append((len(solved),direct,len(practice),candidate))
         found.sort(key=lambda hit:(-hit[0],not hit[1],-hit[2],hit[3]["id"]))
@@ -659,6 +705,16 @@ def set_visibility(data:hr_catalog.Visibility):
 @router.post("/hr/catalog/skills", dependencies=[Depends(organizer)])
 def detect(data:hr_catalog.Extract):
     return {"skills":hr_catalog.extract(data.title+" "+data.description)}
+
+
+@router.post("/hr/catalog/draft", dependencies=[Depends(organizer)])
+async def draft_vacancy(data: hr_assistant.Draft, request: Request):
+    return await hr_assistant.draft(data, getattr(request.app.state, "coach", None))
+
+
+@router.post("/hr/review", dependencies=[Depends(organizer)])
+async def review_candidate(data: hr_review.Review, request: Request):
+    return await hr_review.review(data, getattr(request.app.state, "coach", None))
 
 
 @router.post("/hr/shortlist", dependencies=[Depends(organizer)])
