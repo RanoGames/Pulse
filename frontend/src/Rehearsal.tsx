@@ -3,6 +3,7 @@ import {ArrowRight,ArrowUp,Check,ChevronDown,RefreshCw,ArrowUpRight} from 'lucid
 import {planRequest,sensitive,type Journey,type Track} from './api'
 import {Sheet} from './GalleryUI'
 import Voice from './Voice'
+import {useRecordStudy} from './StudyStreak'
 
 type Feedback={found:string[],missing:string[],hint:string,engine:'gigachat'|'local'}
 type Turn={topic:string,question:string,hint:string,position:number,total:number,feedback?:Feedback}
@@ -17,6 +18,7 @@ function previous(key:string):Log{
  return []
 }
 export default function Rehearsal({journey:j,track:t,close}:Props){
+ const recordStudy=useRecordStudy()
  const key='pulse.rehearsal.'+j.plan.signature+'.'+t.id
  const [log,setLog]=useState<Log>(()=>previous(key))
  const [turn,setTurn]=useState<Turn>()
@@ -35,6 +37,7 @@ export default function Rehearsal({journey:j,track:t,close}:Props){
    warn('');work(true)
    try{
       const data=await planRequest<Turn>('rehearse',j.plan,t.id,done,{position:log.length,answer:text})
+      if(id===active.current&&text&&data.feedback?.found.length&&!data.feedback.missing.length)recordStudy()
       if(id===active.current)setTurn(data)
    }catch(e){if(id===active.current)warn(e instanceof Error&&e.name==='Error'?e.message:'Связь прервалась. Попробуй ещё раз.')}
    finally{if(id===active.current)work(false)}

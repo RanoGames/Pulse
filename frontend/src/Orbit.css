@@ -1,0 +1,189 @@
+/* Extend the grab area beyond the 43% orbit. Keep the four corners scrollable. */
+.planet.system{--diameter:69%;container-type:inline-size;min-width:0;user-select:none;-webkit-user-select:none}
+.planet.system .orbitGrip{
+  position:absolute;inset:0;z-index:0;border-radius:50%;pointer-events:auto;
+  cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent
+}
+.practicePreview .previewCompact{position:relative}
+.practicePreview .previewCompact,.practicePreview .previewRoles button{z-index:1}
+.planet.system .planetSurface,.planet.system .satellite{
+  position:absolute;display:grid;place-items:center;pointer-events:auto;
+  padding:0;border:none;min-height:0;min-width:0;cursor:grab;
+  background:transparent;border-radius:50%;touch-action:none;transition:none;
+  -webkit-tap-highlight-color:transparent
+}
+.planet.system .planetSurface{
+  width:var(--diameter);height:var(--diameter);
+  inset:calc((100% - var(--diameter))/2);z-index:2;box-shadow:none;
+  filter:drop-shadow(0 3cqw 3cqw #104a502b)
+}
+.planet.system button.planetSurface:active{transform:none}
+.planet.system button:is(.planetSurface,.satellite):active{cursor:grabbing}
+.planet.system .satellite,.planet.system button.satellite:active{
+  --moon-size:9cqw;
+  width:max(min(44px,19cqw),var(--moon-size));height:max(min(44px,19cqw),var(--moon-size));
+  transform:translate(-50%,-50%);left:50%;top:50%
+}
+.planet.system .satellite:nth-of-type(2){--moon-size:11.5cqw}
+.planet.system .satellite:nth-of-type(4){--moon-size:7.6cqw}
+.planet.system[data-arriving] :is(.orbit,.orbitProgress,.starlight),
+.planet.system[data-arriving]::after{opacity:var(--orbit-fade,0)}
+.planet.system[data-arriving] .satellite{
+  opacity:var(--moon-fade,0);transform:translate(-50%,-50%) scale(var(--moon-fade,0))
+}
+.planet.system[data-arriving] :is(.pinHead,.cityMarker canvas){opacity:var(--pin-fade,0)}
+.planet.system[data-arriving] :is(.satellite,.studyPin,.cityMarker){pointer-events:none!important}
+.planet.system .satellite canvas{
+  pointer-events:none;display:block;width:var(--moon-size);height:var(--moon-size);border-radius:50%;
+  box-shadow:0 .9cqw 1.65cqw #15494f3b;transform:scale(var(--depth,1));
+  transition:box-shadow .16s ease
+}
+.planet.system .satellite:is(:hover,:focus-visible) canvas{box-shadow:0 0 0 3px #ffffffda,0 0 0 4px #0e794e,0 .9cqw 1.65cqw #15494f3b}
+.planet.system :is(.planetSurface,.satellite):focus-visible{outline-offset:2px}
+.planetSurface :is(.globeCanvas,canvas){
+  position:absolute;display:block;width:100%;height:100%;top:0;left:0;pointer-events:none
+}
+.planetSurface>canvas{border-radius:50%}
+.planetSurface .globeCanvas[data-ready]+canvas{display:none}
+.planet.system .orbitProgress{
+ position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible
+}
+.orbitProgress circle{stroke:var(--green);stroke-width:.7;fill:none;stroke-linecap:round;transition:stroke-dasharray .5s ease}
+.orbitProgress .orbitTip{fill:var(--green);stroke:white;stroke-width:.4;transition:transform .5s ease}
+.learningPlanet .system .orbitalA{border:2px solid #0f804327}
+.planet.system .studyPin,.planet.system .studyPin:active{
+ display:grid;place-items:center;position:absolute;z-index:4;visibility:hidden;
+ border:0;background:transparent;touch-action:none;padding:0;pointer-events:auto;
+ cursor:pointer;border-radius:50%;width:44px;height:44px;min-width:44px;min-height:44px;
+ transform:translate(-50%,-50%);transition:none
+}
+.planet.system button.cityMarker,.planet.system button.cityMarker:active{
+  --city-size:clamp(28px,15cqw,68px);
+  display:grid;place-items:center;position:absolute;z-index:3;left:50%;top:50%;
+  width:max(44px,var(--city-size));height:max(44px,var(--city-size));min-width:0;min-height:0;
+  padding:0;border:0;border-radius:50%;touch-action:none;cursor:pointer;opacity:0;
+  background:none;transform:translate(-50%,-50%);transition:none;
+  -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none
+}
+.cityMarker canvas{
+  --aura:#e3fcffcd;display:block;width:var(--city-size);height:var(--city-size);pointer-events:none;
+  transform:scale(var(--city-scale,1));filter:drop-shadow(0 1px 2px #122b6c) drop-shadow(0 0 3px var(--aura))
+}
+.cityMarker:is([data-level="1"],[data-level="2"]) canvas{--aura:#62ffdc}
+.cityMarker[data-level]:not([data-level="0"],[data-level="1"],[data-level="2"]) canvas{
+  --aura:#ffd56c;filter:drop-shadow(0 2px 2px #122b6c) drop-shadow(0 0 4px var(--aura)) drop-shadow(0 0 5px #69ffdcb0)
+}
+.cityMarker[data-peek] canvas{--aura:#fff;transform:scale(1.13)}
+:root[data-contrast] .cityMarker canvas{border:2px solid currentColor;border-radius:50%;background:white}
+@media(forced-colors:active){.cityMarker canvas{border:2px solid ButtonText;border-radius:50%;background:ButtonFace}}
+.planet.system button.satellite[data-filled]{cursor:pointer;z-index:5;min-width:44px;min-height:44px}
+.planet.system .satellite[data-filled] canvas{box-shadow:0 0 0 3px #fff,0 0 0 5px #13875a,0 4px 12px #174c4d47}
+.planet.system .pinHead{
+ display:grid;place-items:center;color:#fff;background:#026746;
+ width:32px;height:32px;box-shadow:0 0 0 5px #fff4,0 4px 10px #123c467a;
+ border:3px solid white;border-radius:50%;font-weight:640;font-size:.92rem;
+ pointer-events:none;transform:scale(var(--shrink,1));line-height:1
+}
+.satellite .pinHead{position:absolute;bottom:-4px;right:-4px}
+.planet.system .satellite .pinHead{width:24px;height:24px;font-size:.76rem;border-width:2px;box-shadow:0 2px 6px #14372933}
+.planet.system button[data-step]{-webkit-touch-callout:none}
+.planet.system .pinText{
+ position:absolute;display:none;pointer-events:none;
+ top:calc(100% + 9px);left:calc(50% + var(--shift,0px));transform:translateX(-50%);
+ width:max-content;max-width:min(248px,75vw);padding:10px 13px;border-radius:14px;
+ font-size:.86rem;font-weight:500;line-height:1.28;white-space:normal;
+ text-wrap:pretty;overflow-wrap:anywhere;text-align:left;background:#103d32;color:#fff;
+ box-shadow:0 6px 21px #0e382d38;border:1px solid #ffffff3d
+}
+.planet.system .pinText b{display:block;color:#a6f2c8;font-size:.78rem;margin-bottom:3px}
+.planet.system button[data-above] .pinText{top:auto;bottom:calc(100% + 9px)}
+.planet.system button[data-peek]{z-index:7!important}
+.planet.system button[data-peek] .pinText{display:block}
+@media(prefers-reduced-motion:no-preference){
+ :root:not([data-still]) .planet.system .pinHead{transition:box-shadow .16s ease,background .16s ease}
+}
+.planet.system button[data-peek] .pinHead{
+ box-shadow:0 0 0 6px #ccffade0,0 1px 17px 4px #164e3c66;background:#053c32;transform:scale(1.13)
+}
+.planet.system button.satellite[data-peek] canvas{box-shadow:0 0 0 3px #fff,0 0 0 7px #9becac,0 0 19px 8px #1c7d6240}
+.planet.system[data-dragging] :is(button,.orbitGrip){cursor:grabbing}
+.pointTouch{display:none}
+@media (hover:none),(pointer:coarse),(max-width:699px){
+ .pointTouch{display:inline}
+ .pointMouse{display:none}
+}
+@media(min-width:821px) and (min-height:630px){
+ .gMap .learningPlanet{position:sticky;align-self:start;top:12px}
+}
+@container(max-width:309px){
+ .planet.system .pinHead{width:26px;height:26px;font-size:.78rem;border-width:2px}
+ .planet.system .satellite[data-filled] canvas{width:13cqw;height:13cqw;min-width:21px;min-height:21px}
+ .planet.system .satellite .pinHead{bottom:2px;right:2px;width:20px;height:20px;font-size:.7rem}
+}
+:root[data-contrast] .planet.system .pinHead{background:black;color:white;border:2px solid white}
+:root[data-contrast] .orbitProgress circle{stroke:currentColor}
+.gGrid .gObject:has(.system){animation:none}
+.gGrid .gDisplay{min-width:0}
+.gGrid.chat .gChat{align-self:center}
+.gallery:has(.planet) .gMain{overflow-x:clip}
+.gGrid.chat,.gGrid.education{align-content:center}
+.quizGlobe{width:128px;margin:auto;flex:none;position:relative}
+.mDialog.skillLab .mTop .quizGlobe{width:90px;display:block;padding:0;margin:0 8px 0 0}
+.mDialog.skillLab .mTop .quizGlobe+div{flex:1;min-width:0}
+.planet.system .globeCanvas{margin:0;padding:0}
+@media(min-width:700px) and (max-width:959px){
+ .gallery .gGrid:is(.chat,.education){
+  grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:18px;margin-block:12px;align-items:center
+ }
+ .gallery .gGrid:is(.chat,.education) .gArt{display:grid;width:100%;align-self:center}
+ .gGrid.chat .gChat h1{font-size:clamp(1.34rem,3vw,1.65rem)}
+}
+@media(max-width:699px){
+ .gallery .gGrid:is(.chat,.education) .gArt{
+  display:grid;align-self:start;width:min(60vw,27dvh,255px);margin-inline:auto
+ }
+ .gallery .gGrid:is(.chat,.education){gap:6px;margin-block:8px 16px}
+ .gallery .gGrid.chat .gChat h1{font-size:clamp(1.32rem,5.75vw,1.67rem);line-height:1.16}
+ .gallery .gGrid.chat:has(.gChoices button:nth-child(5)) .gArt{width:min(50vw,23dvh)}
+ .gGrid.chat .gChoices{gap:7px;margin:14px 0 10px}
+ .gGrid.chat .gChoices button{padding-block:9px;min-height:45px}
+ .gallery .gGrid.chat .gFoot{margin-top:8px}
+ .gGrid.chat .questionHead{margin-bottom:7px}
+ .gGrid.education .educationTop{margin-bottom:6px}
+ .gGrid.education .gFields{margin-block:14px 10px}
+ .gallery .gReview .heroArt{width:min(54vw,24dvh,228px)}
+ .gallery .learningPlanet .progressSky{width:min(58%,254px)}
+ .welcome .practicePreview .planet{--diameter:73%}
+ .gallery.welcome .practicePreview{min-height:clamp(190px,32dvh,360px)}
+ .gallery .learningPlanet .planetCaption p{font-size:.84rem}
+ .mDialog.skillLab .mTop .quizGlobe{width:72px;margin:0}
+ .mDialog.skillLab .mTop{gap:6px;padding:8px 10px}
+ .mDialog.skillLab .mTop strong{font-size:1rem}
+ .planet.system .satellite:nth-of-type(2){--moon-size:12cqw}
+ .planet.system .satellite:nth-of-type(3){--moon-size:10.5cqw}
+ .planet.system .satellite:nth-of-type(4){--moon-size:9cqw}
+}
+@media(max-width:699px) and (max-height:769px){
+ .gallery .gGrid:is(.chat,.education) .gArt{width:min(47vw,21dvh)}
+ .gallery.welcome .practicePreview{min-height:25dvh}
+ .gallery .gGrid:is(.chat,.education){gap:4px;margin-block:4px 10px}
+}
+@media(max-width:699px) and (max-height:679px){
+ .gallery .gGrid.chat .gArt{width:min(34vw,17dvh)}
+ .gallery .gGrid.chat:has(.gChoices button:nth-child(5)) .gArt{width:min(34vw,17dvh)}
+ .gallery .gGrid.education{position:relative}
+ .gallery .gGrid.education .gArt{position:absolute;width:60px;top:-2px;right:4px;z-index:1}
+ .gallery .gGrid.education .educationTop{padding-right:70px;margin-bottom:12px}
+ .gGrid.education .educationTop .gText{font-size:.78rem;text-align:left;max-width:128px}
+ .gGrid.education .gOver.sampleNotice{display:none}
+ .gGrid.education .gFields{margin-block:10px 6px}
+ .gallery .gGrid.education .gPanel .gPrimary{margin-top:10px}
+ .gallery.welcome .practicePreview{min-height:18dvh}
+ .mDialog.skillLab .mTop .quizGlobe{width:58px}
+}
+@media(max-width:699px) and (max-height:460px){
+ .gallery .gGrid.chat:focus-within .gArt{width:58px}
+}
+@media(prefers-reduced-motion:reduce){
+ .planet *{animation:none!important;transition:none!important}
+}

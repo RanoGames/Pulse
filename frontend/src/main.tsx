@@ -13,7 +13,12 @@ import './road.css'
 import './monument.css'
 import './clarity.css'
 import './onboarding-fixes.css'
+import './Welcome.css'
 import './Insight.css'
+import './Focus.css'
+import './Orbit.css'
+import './PhoneNav.css'
+import './ChatPanel.css'
 import {lazy,Suspense} from 'react'
 
 const MiniApp=lazy(()=>import('./MiniApp'))

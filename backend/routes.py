@@ -20,8 +20,11 @@ from starlette.concurrency import run_in_threadpool
 
 import events
 import economy
+import methodology
+import trajectory
+from catalogue import BY_ID
 from handout import make_pdf
-from interview import Interview, Strict, interview, prepare
+from interview import Interview, Result, Strict, Suggestion, interview, prepare
 from trajectory import build_plan, catalog_item
 
 router = APIRouter(prefix="/api/v1", tags=["career"])
@@ -34,6 +37,15 @@ class Export(Strict):
     program_id: str | None = Field(default=None, max_length=64)
     track_id: str = Field(max_length=30)
     done: list[str] = Field(default_factory=list, max_length=3)
+
+
+# Shared cap for explicit choices, saved progress, job matching and chat context.
+# The initial recommendation still contains only the two suggested roles.
+DIRECTION_LIMIT = 36
+
+
+class AddDirection(Export):
+    direction_id: str = Field(pattern=r"^[1-9][0-9]?$")
 
 
 def sign(plan):
@@ -89,6 +101,11 @@ def upcoming(track=None):
 
 
 def signed(snapshot):
+    # Recalculate from the signed evidence, including for previously saved
+    # plans without directionFit. Only the server can issue an updated score.
+    if portrait := snapshot.get("portrait"):
+        from calibration import direction_fit
+        snapshot = {**snapshot, "portrait": {**portrait, "directionFit": direction_fit(portrait)}}
     return {**snapshot, "signature":sign(snapshot)}
 
 
@@ -132,6 +149,55 @@ async def plan(payload: Interview,request:Request):
     result=signed(await build_snapshot(payload,request))
     economy.proposed(result["portrait"]["artSeed"],payload.answers)
     return result
+
+
+def _available_directions(policy):
+    for role in BY_ID.values():
+        key = str(role.id)
+        if (key in trajectory.ROLES and key in trajectory.MATCHES
+                and not policy["paths"].get(key, {}).get("archived")):
+            yield key, role
+
+
+@router.get("/plan/directions")
+def directions(school: bool = False):
+    """Only roles with real requirements and editorial practice tasks."""
+    catalog = []
+    for key, role in _available_directions(methodology.read_optional()):
+        skills = methodology.choices(key)
+        if school and key in trajectory.SCHOOL_SEQUENCE:
+            skills = [trajectory.PRACTICE[k]["name"] for k in trajectory.SCHOOL_SEQUENCE[key]]
+        catalog.append({"id": key, "title": role.title, "skills": skills})
+    return {"directions": catalog, "limit": DIRECTION_LIMIT}
+
+
+@router.post("/plan/add-direction")
+def add_direction(data: AddDirection, request: Request):
+    """Append one explicit choice. Never regenerate or reorder a student's existing work."""
+    snapshot, _, _ = resolve(request, data)
+    tracks = snapshot["tracks"]
+    key = data.direction_id
+    if any(t["id"] == key for t in tracks):
+        raise HTTPException(409, "Направление уже есть в твоей карте.")
+    if len(tracks) >= DIRECTION_LIMIT:
+        raise HTTPException(409, f"В карте уже {DIRECTION_LIMIT} направлений.")
+    policy = methodology.read_optional()
+    role = dict(_available_directions(policy)).get(key)
+    if not role:
+        raise HTTPException(422, "Выбери доступное направление из каталога.")
+    # The client cannot provide a new age, curriculum, skill claims or URLs.
+    portrait = snapshot.get("portrait", {})
+    req = Interview(education={"year": portrait.get("grade") or ""},
+                    minor=portrait.get("minor", False), tests=portrait.get("tests") or None, finish=True)
+    choice = Suggestion(id=key, title=role.title, why="Здесь ты будешь " + role.work + ".", next=role.step)
+    new = build_plan(req, Result(roles=[choice]))
+    decorate(new, portrait)
+    track = new["tracks"][0]
+    track.update(added=True, methodVersion=policy["version"], advice=track["next"])
+    methodology.apply(track, school=bool(portrait.get("grade")), policy=policy)
+    tracks.append(track)
+    snapshot["version"] = snapshot.get("version", 1) + 1
+    return {"plan": signed(snapshot)}
 
 
 @router.post("/exports/map.pdf",response_class=Response,responses={200:{"content":{"application/pdf":{}}}})

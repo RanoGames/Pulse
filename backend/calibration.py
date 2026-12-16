@@ -63,13 +63,60 @@ def collect(text):
     return seen
 
 
+def _signal(tag, school):
+    if school and tag == "experience":
+        return "Идея проекта", 24
+    return SIGNAL_TYPES.get(tag, ("Твой ответ", 22))
+
+
+def _role_signals(req, ranked, evidence):
+    # rank() already resolves negations, specialisations and ambiguous terms.
+    # Keep one categorical weight per matched role, never the answer itself.
+    school = is_school(req)
+    return {str(i): _signal(evidence[i].id, school)[1] for i in ranked}
+
+
+def direction_fit(portrait):
+    """Estimate interest overlap, independently of enrolment and plan completion.
+
+    The role's main activity and each of its catalogue skills contribute one
+    profile axis. A direct match in the interview closes a fraction of the
+    remaining gap using the same evidence weight as the profile. Identical
+    evidence can yield ties. Neither an untested skill nor a course click is
+    proof of professional ability.
+    """
+    from trajectory import MATCHES, SCHOOL_SEQUENCE
+
+    axes = {a["id"]: a["value"] for a in portrait.get("axes", [])}
+    signals = portrait.get("roleSignals", {})
+    excluded = set(portrait.get("excludedRoles", []))
+    dismissed = set(portrait.get("dismissed", []))
+    if not any(axes.values()) and not signals:
+        return {}
+    scores = {}
+    for i, role in BY_ID.items():
+        key = str(i)
+        if key not in MATCHES:
+            continue
+        primary = AXIS_FOR_GROUP[role.group]
+        if key in excluded or primary in dismissed:
+            scores[key] = 0
+            continue
+        skills = MATCHES[key]
+        if portrait.get("grade"):
+            skills = SCHOOL_SEQUENCE.get(key, skills)
+        topics = [primary, *(SKILL_AXIS.get(skill, "system") for skill in skills)]
+        base = sum(axes.get(topic, 0) for topic in topics) / len(topics)
+        scores[key] = round(base + (100 - base) * signals.get(key, 0) / 100)
+    return scores
+
+
 def make_profile(req):
     points={key:[] for key in LABELS}
-    ranked,blocked,_=rank(req)
+    ranked,blocked,evidence=rank(req)
+    role_signals = _role_signals(req, ranked, evidence)
     for tag,text in [("subject",req.education.area),*((a.id,a.text) for a in req.answers)]:
-        source,weight=SIGNAL_TYPES.get(tag,("Твой ответ",22))
-        if is_school(req) and tag=="experience":
-            source,weight="Идея проекта",24
+        source,weight=_signal(tag, is_school(req))
         for key in collect(text):
             points[key].append((source,weight))
     if req.tests:
@@ -93,7 +140,7 @@ def make_profile(req):
             evidence=[(source,18)]
         axes.append({"id":key,"label":label,"source":source or "Нет данных",
                      "evidence":note,"value":min(92,sum(n for _,n in evidence))})
-    return {"axes":axes,"minor":bool(req.minor),
+    return {"axes":axes,"minor":bool(req.minor),"roleSignals":role_signals,
             "excludedRoles":[str(i) for i in sorted(blocked)],"dismissed":[]}
 
 
@@ -161,6 +208,11 @@ def revise(portrait, current, previous, correction, dismiss, confirm=None):
             active[key].update(source="Твой выбор",evidence="Тебе интересны задачи, где нужно "+DESCRIPTIONS[key]+".")
     portrait["dismissed"]=sorted(ignored)
     portrait["excludedRoles"]=[str(i) for i in sorted(rejected)]
+    signals = portrait.setdefault("roleSignals", {})
+    signals.update(_role_signals(req, ranked, evidence))
+    for key in list(signals):
+        if int(key) in rejected or AXIS_FOR_GROUP[BY_ID[int(key)].group] in ignored:
+            del signals[key]
     refresh_signals(portrait)
     # A dismissal must survive further edits, without ruling out every profession.
     from methodology import archived

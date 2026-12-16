@@ -1,0 +1,135 @@
+/* Same fixed icon rail as the youth apps. Reserve its height even on phones
+   whose browser reports an inset for the home indicator. */
+.gallery.hasPhoneNav{
+  --tab-height:74px;
+  --head-height:62px;
+  --phone-content-height:calc(100dvh - var(--head-height) - var(--bottom-space) - 1px);
+  --bottom-space: calc(var(--tab-height) + env(safe-area-inset-bottom,0px));
+}
+.phoneSlot{height:var(--bottom-space);flex-shrink:0}
+html:has(.hasPhoneNav){scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+.gallery .phoneSlot .phoneTabs{
+  position:fixed;inset:auto 0 0;z-index:20;display:block;
+  padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+  border:0;border-top:1px solid var(--edge);
+  border-radius:0;background:var(--bg-surface-solid);box-shadow:0 -4px 20px #15352505
+}
+.phoneTrack{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));max-width:640px;margin:auto;position:relative;
+  height:var(--tab-height);padding:5px 0 10px
+}
+.gallery .phoneTrack button,.gallery .phoneTrack button:last-child{
+  min-width:0;min-height:44px;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  gap:4px;padding:3px 0;border-radius:10px;color:var(--muted);background:none;
+  font-size:clamp(10px,2.72vw,.69rem);line-height:1.16;font-weight:540;letter-spacing:.015em;
+  text-transform:uppercase;white-space:nowrap;touch-action:manipulation;outline-offset:-3px!important
+}
+.phoneTrack button span{display:block;width:auto;height:auto;background:none;border:0;border-radius:0;font:inherit}
+.gallery .phoneTrack button>svg{display:block;width:22px;height:22px;stroke-width:1.95;flex-shrink:0}
+.gallery .phoneTrack button:is(:hover,:active,[aria-current]){color:var(--green)}
+.gallery .phoneTrack button[aria-current]{font-weight:680}
+.gallery .phoneTrack button[aria-current] svg{stroke-width:2.3}
+.phoneTrack>i{
+  width:5px;height:5px;position:absolute;bottom:6px;border-radius:100%;
+  transform:translateX(-50%);background:var(--green);pointer-events:none;
+  transition:left .42s cubic-bezier(.22,1,.36,1)
+}
+@media(prefers-reduced-motion:reduce){.phoneTrack i{transition:none}}
+.gallery.hasPhoneNav .gHeader{
+  box-sizing:border-box;min-height:62px;padding:8px max(var(--gutter), (100% - 610px)/2);
+  width:100%;background:var(--bg-surface-solid);border-bottom:1px solid var(--edge)
+}
+.hasPhoneNav .mapHeader .mapWordmark{font-size:1.47rem}
+.hasPhoneNav .mapHeader .mapWordmark small{display:none}
+.gallery.hasPhoneNav .gMapTop{gap:10px}
+.gallery .gMapTop .phoneRole{
+  background:none;border:0;padding:0;min-height:44px;max-width:100%;
+  gap:9px;font:inherit;letter-spacing:inherit;text-align:left;color:inherit;
+  text-wrap:balance;border-radius:9px;justify-content:start
+}
+.phoneRole span{min-width:0}
+.phoneRole svg{color:var(--green);flex:none;width:24px;height:24px;border-radius:50%;padding:2px;background:var(--accent-soft)}
+.gallery .phoneRole:hover,.gallery .phoneRole:focus-visible{color:var(--green)}
+.gallery.hasPhoneNav .gMapTop .gExport{min-height:44px;min-width:44px}
+.gallery.hasPhoneNav .gMap{margin-bottom:20px}
+.hasPhoneNav .gMain button{scroll-margin-block:8px}
+.hasPhoneNav .gMain dialog button{scroll-margin-block:0}
+@media(max-height:730px){
+  .gallery.hasPhoneNav{--tab-height:64px;--head-height:54px}
+  .gallery.hasPhoneNav .gHeader{min-height:54px;padding-block:4px}
+}
+@media(max-width:359px){
+  .gallery .phoneTrack button,.gallery .phoneTrack button:last-child{
+    text-transform:none;letter-spacing:0;font-size:10.5px
+  }
+}
+:root[data-large] .gallery .phoneTrack button{
+  font-size:min(.72rem,3.38vw);letter-spacing:0;text-transform:none
+}
+:root[data-contrast] .gallery .phoneTrack button{border:0}
+:root[data-contrast] .gallery .phoneTrack button[aria-current]{text-decoration:underline}
+@media(max-height:460px){
+  .gallery.hasPhoneNav{--tab-height:52px}
+  .gallery .phoneTrack{padding:1px 0 6px}
+  .phoneTrack>i{bottom:3px;width:4px;height:4px}
+  .gallery .phoneTrack button{gap:2px}
+  .gallery .phoneTrack button>svg{width:20px;height:20px}
+}
+
+/* Hide only the decoration. Keep native panning, wheel and keyboard scrolling. */
+html:has(.gallery),html:has(.gallery) body,.gallery,.gallery *{scrollbar-width:none}
+html:has(.gallery)::-webkit-scrollbar,html:has(.gallery) body::-webkit-scrollbar,
+.gallery::-webkit-scrollbar,.gallery *::-webkit-scrollbar{display:none;width:0;height:0}
+.phoneProfileTarget:empty,.phoneProfileOpen .gMain>:is(.gDesk,.gGrid,.error){display:none}
+.gallery .gToolbar:not(:has(>button)){display:none}
+.gallery .gNav button:has(.navNotice){position:relative}
+.gallery .gNav .navNotice{position:absolute;width:9px;height:9px;top:3px;right:2px;background:var(--green);border-radius:50%;box-shadow:0 0 0 2px var(--bg-surface-solid)}
+.gallery .phoneTrack .navNotice{right:calc(50% - 15px);top:7px}
+.gallery.phoneProfileOpen .gMain,.gallery.hasPhoneNav:not([data-page=map]) .gMain{display:block}
+.gallery.hasPhoneNav .gMain .gMap.phoneSubpage{display:block;width:100%;margin:0;animation:none}
+.gallery .planView:not([hidden]){display:contents}
+.gallery .planView[hidden]{display:none}
+.gallery .phoneSection{width:100%;max-width:640px;margin:auto;padding:18px var(--gutter) 26px}
+.gallery .phoneSection>h1{font-size:clamp(1.55rem,7.3vw,1.9rem);line-height:1.12;letter-spacing:-.04em;margin:0 0 20px}
+.gallery .interestLead{display:flex;align-items:center;gap:12px}
+.interestLead .planet{width:64px;flex:none}
+.interestLead small,.interestMethod p,.interestsPage>p{color:var(--muted)}
+.gallery .interestLead h2{margin:4px 0 0;letter-spacing:-.025em;font-size:1.15rem;line-height:1.2}
+.interestsPage>p,.interestMethod p{line-height:1.45;font-size:.95rem;margin:14px 0}
+.interestsPage .gAxes{background:var(--bg-surface-solid);padding:2px 16px 14px;border:1px solid var(--edge);border-radius:20px}
+.interestsPage .gAxisHead{min-height:52px;padding-block:7px}
+.interestsPage .gAxis:first-child{border-top:0}
+.interestsPage .gEditActions{margin:14px 0 6px;display:grid;grid-template-columns:1fr;gap:8px}
+.interestsPage .gEditActions .gPrimary{width:100%}
+.interestMethod summary{cursor:pointer;display:flex;justify-content:space-between;font-size:.94rem;min-height:44px;align-items:center}
+.interestMethod[open] summary svg{transform:rotate(180deg)}
+.morePage .profileMenu{gap:20px;grid-template-columns:1fr}
+.morePage .profileMenu .gMenu,.morePage .profileMenu .mapMenuSlot:not(:empty)+.gMenu{
+  background:var(--bg-surface-solid);border:1px solid var(--edge);border-radius:20px;
+  padding:15px 8px 6px;gap:0
+}
+.morePage .gMenu h3{margin:0 8px 8px;color:var(--muted);font-size:.87rem}
+.morePage .gMenu :is(a,button){min-height:48px;color:var(--fg);font-size:.96rem}
+.morePage .gMenu :is(a,button)::after{
+  content:'';margin-left:auto;width:7px;height:7px;border:solid var(--muted);border-width:1.5px 1.5px 0 0;
+  transform:rotate(45deg);flex:none;margin-right:5px
+}
+.morePage .gMenu svg,.morePage .gMenu img{flex:none}
+.morePage .profileMenu .menuRestart{padding:0;border:0}
+.morePage .menuRestart button{margin:auto}
+.phoneTrackPicker{display:grid;gap:10px;margin-bottom:12px}
+.gallery .phoneTrackPicker button{
+  display:flex;gap:12px;text-align:left;justify-content:flex-start;align-items:center;
+  border:1px solid var(--edge);padding:12px;font-size:1rem;font-weight:600;border-radius:16px;color:var(--fg)
+}
+.gallery .phoneTrackPicker button[aria-pressed=true]{border-color:var(--green);background:var(--accent-soft)}
+.phoneTrackPicker .planet{width:46px;flex:none}
+.phoneTrackPicker small{display:block;margin-top:3px;font-size:.84rem;font-weight:450;color:var(--muted)}
+.phoneTrackPicker svg{margin-left:auto;color:var(--green);flex:none}
+@media(min-height:636px) and (max-width:710px){
+  .welcome .practicePreview .previewArt{inset:0 0 42px}
+}
+@media(max-height:460px){
+  .gallery.hasPhoneNav[data-page=chat]{--head-height:0px}
+  .gallery.hasPhoneNav[data-page=chat] .gHeader{display:none}
+}

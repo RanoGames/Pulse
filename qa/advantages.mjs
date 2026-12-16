@@ -66,7 +66,7 @@ try{
    await by('chat-clarify').click();await by('clarify-preview').waitFor();await shot('confirm')
    await by('level-example').click();await by('confirm-clarify').click()
    await p.locator('dialog[open]').waitFor({state:'hidden'})
-   if(!await by('jobs').count())await by('more').click()
+   if(!await by('jobs').count())await by('menu').click()
    await by('jobs').click();await by('vacancy-paste').click()
    await p.getByLabel('Требования вакансии').fill('SQL обязателен, Python будет плюсом. Желательно знать Git.')
    await btn('Сравнить с картой').click();await by('vacancy-review').waitFor()

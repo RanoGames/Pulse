@@ -25,6 +25,7 @@ try{
    }
    try {
      await page.goto(url.href)
+     await hit('cabinet-open')
      await hit('access')
      await hit('access-all')
      await hit('access-simple','Space')
@@ -38,6 +39,8 @@ try{
      await capture('settings')
      await key('Escape')
      await page.waitForFunction(()=>document.activeElement?.dataset.testid==='access')
+     await key('Escape')
+     await page.waitForFunction(()=>document.activeElement?.dataset.testid==='cabinet-open')
      await page.reload()
      await page.locator('html[data-large][data-contrast][data-still][data-simple]').waitFor()
      await hit('stage-student')

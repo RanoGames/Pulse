@@ -1,0 +1,126 @@
+/* Map tools join the regular menu only when a track is open. */
+.profileMenu {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 16px;
+}
+.profileMenu .mapMenuSlot:empty,
+.profileMenu .mapMenuSlot:empty + .gMenu h3 { display: none }
+.profileMenu .gMenu { align-content: start; gap: 2px }
+.profileMenu .gMenu h3 {
+  font-size: .92rem;
+  font-weight: 580;
+  letter-spacing: -.01em;
+  color: var(--muted);
+  margin: 0 8px 6px;
+}
+.profileMenu .gMenu :is(a,button), .profileMenu .menuRestart button {
+  padding: 8px;
+  min-height: 44px;
+  gap: 12px;
+  font-size: .96rem;
+  line-height: 1.35;
+  border-radius: 12px;
+  text-decoration: none;
+}
+.profileMenu .gMenu :is(a,button):hover, .profileMenu .menuRestart button:hover {
+  background: var(--tint);
+  text-decoration: none;
+}
+.profileMenu .menuRestart, .profileMenu .mapMenuSlot:not(:empty) + .gMenu {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+}
+.profileMenu .menuRestart { grid-column: 1/-1 }
+.profileMenu .menuRestart button { color: var(--muted) }
+.profileMenu .menuRestart svg { width: 20px }
+@media (min-width: 720px) {
+  .gSheet[open]:has(.mapMenuSlot:not(:empty)) { width: min(702px,94%) }
+  .profileMenu:has(.mapMenuSlot:not(:empty)) { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .profileMenu .mapMenuSlot:not(:empty) + .gMenu {
+    border-top: 0;
+    border-left: 1px solid var(--edge);
+    padding: 0 0 0 16px;
+  }
+}
+
+/* Keep the identity, navigation and profile in a single bar aligned with the map. */
+.gallery .gHeader.mapHeader:has(.mapNav) {
+  --map-width: 1160px;
+  width: 100%;
+  min-height: 76px;
+  padding: 8px max(var(--gutter), (100% - var(--map-width)) / 2);
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap: 12px;
+  background: var(--bg-surface-solid);
+  border-bottom: 1px solid var(--edge);
+}
+.mapHeader .mapWordmark { display: flex; align-items: center; gap: 17px }
+.mapHeader .mapWordmark small {
+  border-left: 1px solid var(--border-strong);
+  padding-left: 17px;
+  color: var(--muted);
+  font-size: .95rem;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+.mapHeader .gNavSlot .mapNav { background: none; border: 0; padding: 0 }
+.mapHeader .gNavSlot .mapNav button { min-height: 44px; padding-inline: 11px; border-radius: 12px }
+:root[data-large] .mapHeader .gNavSlot .mapNav button { padding-inline: 7px }
+.mapHeader .gToolbar { gap: 6px }
+.mapHeader .gToolbar .gRound { width: 44px; min-height: 44px }
+.gHeader .gNavSlot .mapNav button[data-testid=ask] { color: var(--muted); font-weight: 500 }
+.gHeader .gNavSlot .mapNav button[data-testid=ask]:hover { color: var(--green) }
+.gallery .mapHeader + .gMain .gMap { margin-top: clamp(20px,3.8dvh,38px) }
+.gallery .mapHeader + .gMain .gMapTop h1 { font-size: clamp(1.95rem,3vw,2.65rem) }
+@media (max-width: 1179px) {
+  .mapHeader .mapWordmark {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    line-height: 1;
+    font-size: 1.48rem;
+  }
+  .mapHeader .mapWordmark small {
+    border: 0;
+    padding: 0;
+    font-size: .8rem;
+    white-space: normal;
+    line-height: 1.15;
+  }
+}
+@media (max-width: 919px) {
+  .gallery .gHeader.mapHeader:has(.mapNav) {
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 4px;
+    padding-block: 10px 3px;
+  }
+  .mapHeader .gNavSlot { width: 100% }
+  .gallery .mapHeader + .gMain .gMap { margin-top: 16px }
+}
+@media (max-width: 820px) {
+  .gallery .gHeader.mapHeader:has(.mapNav) { --map-width: 610px }
+  .gallery .mapHeader + .gMain .gMapTop h1 { font-size: clamp(1.52rem,7.3vw,1.9rem) }
+}
+@media (max-width: 720px) {
+  .gallery .mapHeader .gNavSlot .mapNav { justify-content: space-between }
+  .mapHeader .gLogo { gap: 8px }
+  .mapHeader .gLogo svg { width: 35px }
+  .mapHeader .mapWordmark { font-size: 1.38rem }
+  .gHeader .mapNav button > svg { display: none }
+  .mapHeader .gNavSlot .mapNav button { padding-inline: 7px }
+}
+@media (min-width: 385px) and (max-width: 720px) {
+  .mapHeader .gNavSlot .mapNav button[data-testid=all-roles] > svg { display: block }
+}
+@media (min-width: 920px) and (max-width: 1099px) {
+  .mapHeader .gNavSlot .mapNav button { padding-inline: 7px }
+  :root[data-large] .gHeader .mapNav button:not([data-testid=all-roles]) > svg { display: none }
+}
+@media (max-width: 435px) {
+  .gHeader.mapHeader .gNavSlot .mapNav button, :root[data-large] .mapHeader .gNavSlot .mapNav button { padding-inline: 5px }
+  :root[data-large] .gHeader .mapNav button[data-testid=all-roles] { min-width: 44px }
+  :root[data-large] .gHeader .mapNav button[data-testid=all-roles] > svg { display: block }
+  :root[data-large] .gHeader .mapNav button[data-testid=all-roles] span { display: none }
+}

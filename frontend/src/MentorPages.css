@@ -1,0 +1,83 @@
+/* Share chat content with the desktop tool. The phone sections live in the
+   normal document, leaving the app header and tab bar usable throughout. */
+.gMap .mentorPage.mDialog[data-tab]{
+  --chat-inset:var(--gutter);
+  width:100%;max-width:640px;margin-inline:auto;max-height:none
+}
+.gMap .mentorPage.mDialog[data-tab] .mTop{
+  padding:18px var(--chat-inset) 10px;border:0;gap:12px
+}
+.gMap .mentorPage .mTop h1{
+  margin:0;font-size:clamp(1.55rem,7.3vw,1.9rem);line-height:1.12;letter-spacing:-.04em
+}
+.gMap .mentorPage.mDialog[data-tab] .mTop span{
+  color:var(--muted);font-size:.9rem;line-height:1.35;margin:5px 0 0
+}
+.gMap .mentorPage.mDialog .mScroll{padding:10px var(--chat-inset) 16px}
+
+/* The composer stays visible while previous messages scroll independently. */
+.gMap .mentorPage.mentorFocus{
+  display:flex;flex-direction:column;height:var(--phone-content-height);min-height:0
+}
+.gMap .mentorPage.mentorFocus .mScroll{min-height:96px}
+.gMap .mentorPage.mentorFocus .mCompose{margin:4px var(--chat-inset) 12px}
+.gMap .mentorPage.mentorFocus .chatPrompts .nextStepPrompt{
+  background:var(--accent-soft);padding-block:16px;margin-bottom:6px
+}
+.gMap .mentorPage.mentorFocus .mMessage.user{background:var(--accent-soft)}
+.gMap .mentorPage.mentorFocus .mentorShare[role=status]:not(.mentorConsent){
+  min-height:40px;font-size:.84rem
+}
+.gMap .mentorPage.mentorFocus .mMessage.assistant{padding-inline:0}
+
+/* The library lives inside the active course and shares the plan's scroll. */
+.gMap .courseMaterials .mPills{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px;
+  background:var(--bg-muted);border:1px solid var(--edge);border-radius:16px;margin:0 0 6px
+}
+.gMap .courseMaterials .mPills button{
+  padding:5px 0;border-radius:12px;border:0;font-size:min(3.9vw,.9rem);
+  font-weight:520;color:var(--muted);min-height:44px
+}
+.gMap .courseMaterials .mPills button[aria-pressed=true]{
+  color:var(--green);background:var(--bg-surface-solid);font-weight:620;box-shadow:0 2px 6px #1637270d
+}
+.gMap .courseMaterials .discussLink+.discussLink{border-top:1px solid var(--edge)}
+.gMap .courseMaterials .discussLink .mLink{
+  margin:0;padding:14px 4px 14px 0;border:0;font-size:.96rem;gap:8px;
+  text-decoration:none;color:var(--fg);overflow-wrap:anywhere
+}
+.gMap .courseMaterials .discussLink .mLink:hover{color:var(--green)}
+.gMap .courseMaterials .discussLink .mLink svg{flex:none;color:var(--green)}
+.gMap .courseMaterials .discussLink .mLink small{line-height:1.35;margin-bottom:5px;font-weight:420}
+.gMap .courseMaterials .discussLink .softAction{
+  background:var(--tint);border-color:transparent;color:var(--green)
+}
+.gMap .courseMaterials .discussLink .softAction:hover{border-color:var(--green)}
+.gMap .courseMaterials .moreMaterials{width:100%;margin-block:4px}
+.gMap .courseMaterials summary{
+  display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:44px;
+  font-weight:560;list-style:none;color:var(--fg);margin-top:8px
+}
+.gMap .courseMaterials summary::-webkit-details-marker{display:none}
+.gMap .courseMaterials details[open] summary svg{transform:rotate(180deg)}
+
+@media(max-height:640px){
+  .gMap .mentorPage.mDialog.mentorFocus .mTop{padding:4px var(--chat-inset) 0}
+  .gMap .mentorPage.mDialog.mentorFocus .mTop:has(.newTopic) span{display:none}
+  .gMap .mentorPage.mentorFocus .mMessage.assistant{padding-block:0;margin-block:8px}
+  .gMap .mentorPage.mentorFocus .mScroll .chatNext{margin-block:6px}
+}
+@media(max-height:500px){
+  .gMap .mentorPage.mDialog.mentorFocus .mTop{padding:4px var(--chat-inset)}
+  .gMap .mentorPage.mentorFocus .mTop h1{font-size:1.18rem}
+  .gMap .mentorPage.mDialog.mentorFocus .mTop span{display:none}
+  .gMap .mentorPage.mentorFocus .mTop .newTopic{min-height:36px;padding:2px 4px}
+  .gMap .mentorPage.mDialog.mentorFocus .mScroll{padding-block:6px}
+  .gMap .mentorPage.mentorFocus .mCompose{padding-block:3px;margin:2px var(--chat-inset) 6px}
+  .gMap .mentorPage.mentorFocus .attachedTopic span{-webkit-line-clamp:2}
+  .gMap .mentorPage.mentorFocus .chatPrompts .nextStepPrompt{padding-block:6px}
+}
+@media(max-height:360px){
+  .gMap .mentorPage.mentorFocus:has(textarea:focus) .mTop{display:none}
+}

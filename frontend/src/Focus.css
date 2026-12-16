@@ -1,0 +1,262 @@
+/* The student journey uses a single accent and flat surfaces. */
+:root:not([data-contrast]):not([data-simulation]){
+ --bg-canvas:#f6f8f5;--bg-surface:#fff;--bg-muted:#eef3ef;--border-subtle:#dfe7e1;
+ --text-primary:#132e27;--text-secondary:#4f665f;--accent-primary:#08794f;--accent-hover:#005d3e;--accent-soft:#e2f5e9;
+ --rim:0 2px 6px #163c2404
+}
+.gallery .gHeader{width:min(1220px,calc(100% - 2*var(--gutter)))}
+.gToolbar .gRound{border-color:transparent;background:none;box-shadow:none}
+.gToolbar .gRound:hover{background:var(--bg-muted);border-color:transparent}
+.gToolbar button.cbOpen{background:var(--bg-surface-solid)}
+:root:not([data-contrast]) .gallery.welcome{
+ background:radial-gradient(ellipse at 74% 48%,#ddf5e7,transparent 46%),var(--bg-canvas)
+}
+.gallery.welcome{--home-width:min(1220px,calc(100% - 2*var(--gutter)))}
+.welcome .gGrid.start{gap:clamp(28px,5vw,86px);grid-template-columns:minmax(0,.91fr) minmax(0,1.09fr)}
+.welcome .gWelcome .gIntro{max-width:38ch;text-wrap:balance}
+.welcome .gStages{
+ gap:0;border:1px solid var(--edge);background:var(--bg-surface-solid);border-radius:24px;
+ padding:2px 14px;box-shadow:0 8px 26px #13492906
+}
+.welcome .gStages .gStage{
+ border:none;box-shadow:none;background:none;border-radius:0;padding-inline:0;color:var(--fg)
+}
+.welcome .gStages .gStage+.gStage{border-top:1px solid var(--edge)}
+.welcome .gStages .gStage:hover{color:var(--green)}
+.welcome .gStages .gStage>svg{margin-left:auto;color:var(--muted);width:19px;margin-right:5px}
+.welcome .gStages .gStage:hover>svg{color:var(--green)}
+.welcome .gStage .gIcon{border-radius:50%;width:44px;height:44px}
+.welcome .gStage .gIcon svg{width:22px;stroke-width:1.75}
+.welcome .gDemo{color:var(--muted)}
+.welcome .gDemo:hover{color:var(--green)}
+/* Orbit artwork. The maps are small locally rendered relief textures. */
+.planet{position:relative;width:100%;aspect-ratio:1;pointer-events:none;isolation:isolate}
+.planetSurface{
+ position:absolute;display:block;width:100%;height:100%;inset:0;border-radius:50%;
+ box-shadow:0 9px 16px -6px #13564338;
+}
+.planet.system .planetSurface{width:68%;height:68%;inset:16%;position:absolute}
+.system .planetSurface{box-shadow:0 38px 55px -22px #0e585c66,0 6px 22px -6px #0e766524}
+.planet.system:after{
+ content:'';position:absolute;inset:90% 19% 1%;z-index:-1;
+ background:radial-gradient(closest-side,#0b553323,transparent);filter:blur(7px)
+}
+.system .orbit{position:absolute;border:1px solid #6aa68d59;border-radius:50%;inset:7%}
+.system .orbitalB{transform:rotate(-26deg);inset:28% -2%;border-color:#5b9c8380}
+.system .starlight{position:absolute;inset:0;width:100%;height:100%;color:#5dbd90}
+
+.previewArt{bottom:8%}
+.previewArt .planet{width:auto;height:100%;margin:auto}
+.gGrid .gDisplay .gSignature{display:none}
+.gGrid:not(.start) .gChoices button{border-color:var(--edge);box-shadow:none}
+.gGrid:not(.start) .gChoices button:hover{border-color:var(--green)}
+.gPanel .gPrimary,.gallery .gComposer,.gFields input,.gFields .courseSelect{border-radius:16px}
+.gallery .gPanel .gPrimary{box-shadow:none}
+@media(min-width:711px) and (max-width:900px){
+ .welcome .gGrid.start{grid-template-columns:minmax(0,1fr) minmax(0,.95fr)}
+ .previewRoles button{font-size:.84rem;min-height:44px;padding:8px 12px}
+ .previewRoles button>svg:last-child{display:none}
+ .previewRoles button:nth-child(1){top:9%;right:0}
+ .previewRoles button:nth-child(2){left:-3%}
+ .previewRoles button:nth-child(3){bottom:16%;right:0}
+ .previewTitle p{display:none}
+}
+@media(max-width:710px){
+ :root:not([data-contrast]) .gallery.welcome{background:radial-gradient(ellipse at 50% 35%,#e0f6e8,transparent 46%),var(--bg-canvas)}
+ .gallery .gHeader{min-height:62px}
+ .gToolbar{gap:3px}
+ .welcome .gGrid.start{grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:0;margin-block:6px 12px}
+ .welcome .gWelcome{display:contents}
+ .welcome .gWelcome h1{grid-row:1;text-align:center;line-height:1.01}
+ .welcome .gWelcome .gIntro{grid-row:2;text-align:center;justify-self:center;max-width:33ch;margin:10px 0 0}
+ .welcome .practicePreview{grid-row:3;min-height:clamp(165px,30dvh,310px);margin:0 auto 10px;justify-content:center;align-items:end}
+ .previewArt{inset:0 0 6%}
+ .welcome .previewCompact{padding:9px 14px;background:var(--bg-surface-solid);font-weight:550;min-height:44px;color:var(--green)}
+ .welcome .gWelcome h2{margin:5px 0 10px}
+ .welcome .gStage .gIcon{width:36px;height:36px}
+ .welcome .gStages{padding:0 10px;border-radius:19px}
+ .welcome .gStages .gStage{min-height:58px;padding-block:9px}
+ .welcome .gDemo{justify-self:center;margin-top:6px;min-height:44px}
+}
+@media(max-width:710px) and (max-height:730px){
+ .welcome .practicePreview{min-height:25dvh}
+ .welcome .gWelcome h1 span{display:inline}
+ .welcome .gWelcome h1{font-size:clamp(1.38rem,6.6vw,1.95rem)}
+ .welcome .gWelcome .gIntro{margin-top:7px}
+ .welcome .gStage .gIcon{width:31px;height:31px}
+ .welcome .gStages .gStage{min-height:49px;padding-block:7px}
+}
+@media(max-width:710px) and (max-height:635px){
+ .welcome .practicePreview{min-height:18dvh;justify-content:space-between;margin:3px 0}
+ .previewArt{inset:0 0 0 auto;aspect-ratio:1}
+ .welcome .previewCompact{padding:8px 10px;align-self:center;max-width:60%;text-align:left;gap:3px;font-size:.81rem}
+ .welcome .gWelcome .gIntro,.welcome .gWelcome h1{text-align:left;justify-self:start}
+}
+@media(max-width:599px){
+ .gallery .gGrid.review .gReview{gap:10px}
+ .gallery .gReview .heroArt{grid-area:1/1;width:min(39vw,18dvh)}
+ .gReview .heroIntro{display:contents}
+ .gReview .heroIntro .gOver{display:none}
+ .gReview .heroIntro h1{grid-area:2/1;text-align:center}
+ .gReview .heroIntro .gIntro{grid-area:3/1;text-align:center;margin:0;font-size:.91rem}
+ .gReview .heroTraits{grid-area:4/1}
+ .gReview .reviewDecisions{grid-area:5/1}
+ .gReview .heroTraits .gAxisHead{padding-block:3px;min-height:44px}
+ .gReview .heroTraits .gAxes>small{font-size:.81rem}
+ .gReview .heroIntro .gReviewActions{justify-content:center}
+}
+
+/* Two equally weighted choices. The profile remains available beneath them. */
+.gallery .gDesk{
+ width:min(1040px,calc(100% - 2*var(--gutter)));
+ grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:24px
+}
+.gallery .gDesk .gRoutes{grid-area:1/1/2/-1;display:flex;justify-content:space-between;align-items:center;text-align:left;gap:12px;flex-wrap:wrap}
+.gallery .gDesk .gRoutes .compareBtn{margin:0;border:0;background:transparent;color:var(--green);padding-inline:0}
+.gallery .gDesk .gCard{grid-area:2/1;display:flex;flex-direction:column;background:var(--bg-surface-solid);padding:clamp(20px,2.4vw,36px);border-radius:26px}
+.gallery .gDesk .gCard:last-of-type{grid-area:2/2}
+.gallery .gDesk .gPortrait{grid-area:3/1/4/-1;display:block}
+.gallery .gDesk .gPortrait .gFoot{flex-direction:row;gap:16px;justify-content:center}
+.roleTop{display:flex;align-items:center;gap:19px;margin-bottom:12px}
+.roleTop .planet{width:clamp(66px,6vw,92px);flex-shrink:0}
+.roleTop .gCardLabel{margin-bottom:5px;font-weight:500;letter-spacing:0;font-size:.88rem;color:var(--muted)}
+.roleTop .gCardLabel b{color:var(--green)}
+.gDesk .gCard .clarifyBtn{background:transparent;justify-content:start;padding:5px 0;font-size:.91rem;margin:10px 0 15px;line-height:1.35}
+.gDesk .gCard .clarifyBtn>svg{flex-shrink:0}
+.gDesk .gCard .clarifyBtn:hover{box-shadow:none;text-decoration:underline}
+.gallery .gDesk .gCard .gReviewActions{
+ margin-top:auto;padding-top:16px;border-top:1px solid var(--edge);
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px
+}
+.gallery .gDesk .gReviewActions .gPlay,.gallery .gDesk .gReviewActions .gText{
+ min-height:48px;line-height:1.2;font-size:.94rem;padding:10px 15px;margin:0;gap:7px;flex:1 1 auto;width:auto
+}
+.gallery .gDesk .gReviewActions .gPlay{background:var(--bg-muted);color:var(--fg)}
+.gallery .gDesk .gReviewActions .gPlay:hover{background:var(--tint)}
+.gallery .gDesk .gReviewActions .gText{background:var(--green);color:var(--text-inverse);border-radius:14px}
+.gallery .gDesk .gReviewActions .gText:hover{background:var(--accent-hover);text-decoration:none}
+@media(min-width:650px) and (max-width:1020px){
+ .gallery .gDesk{gap:16px}
+ .gallery .gDesk .gCard{padding:18px}
+ .gallery .gDesk .gReviewActions :is(.gText,.gPlay){font-size:.875rem;padding-inline:9px}
+ .gallery .gDesk .gReviewActions .gText svg{display:none}
+}
+@media(max-width:649px){
+ .gallery .gDesk{grid-template-columns:minmax(0,1fr);gap:12px}
+ .gallery .gDesk .gRoutes{display:block;text-align:center}
+ .gallery .gDesk .gRoutes .compareBtn{margin:auto;min-height:40px}
+ .gallery .gDesk .gCard{padding:16px 18px;border-radius:22px}
+ .gallery .gDesk .gCard:last-of-type{grid-area:3/1}
+ .gallery .gDesk .gPortrait{grid-area:4/1}
+ .roleTop{gap:14px;margin-bottom:5px}
+ .roleTop .planet{width:54px}
+ .roleTop .gCardLabel{font-size:.81rem;margin-bottom:3px}
+ .gDesk .gCard .clarifyBtn,.gDesk .gCard .gReasons summary{font-size:.88rem;margin:0;min-height:41px}
+ .gDesk .gCard .clarifyBtn>svg:first-child{display:none}
+ .gDesk .gCard .clarifyBtn,.gDesk .gCard .gReasons summary{justify-content:space-between;width:100%}
+ .gallery .gDesk .gCard .gReviewActions{padding-top:10px;margin-top:3px;display:grid;grid-template-columns:.94fr 1.06fr;gap:8px}
+ .gallery .gDesk .gReviewActions .gPlay,.gallery .gDesk .gReviewActions .gText{font-size:.87rem;padding:8px;gap:5px}
+ .gallery .gDesk .gCard p{font-size:.92rem;margin:6px 0}
+ .gallery .gDesk .gCard h2{font-size:1.16rem}
+ .gallery .gDesk .gReviewActions .gText svg{display:none}
+}
+/* One open section at a time. */
+.gallery .gHeader:has(.gNav){width:min(1260px,calc(100% - 2*var(--gutter)))}
+.gNavSlot .gNav{background:none;border:0;box-shadow:none;padding-block:0}
+.gNavSlot .gNav button{font-weight:500;color:var(--muted)}
+.gNavSlot .gNav button[data-testid=ask]{color:var(--green);font-weight:620}
+.gNavSlot .gNav button:hover{color:var(--green)}
+.gallery:has(.gMap) .gMain{align-content:start}
+.gallery .gMap{width:min(1160px,calc(100% - 2*var(--gutter)));margin-top:clamp(22px,6dvh,72px)}
+.gMap .gColumns{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(24px,6vw,95px)}
+.planPane{min-width:0}
+.gMap .gMapTop{margin-bottom:22px}
+.gMap .gMapTop .gOver{text-transform:none;font-size:.96rem;letter-spacing:0;font-weight:510}
+.gMap .gMapTop .gOver span{display:none}
+.gMap .gMapTop .gExport{border-color:var(--edge);background:var(--bg-surface-solid)}
+.gMap .gTabs{margin-bottom:14px;padding:4px;background:var(--bg-muted);border:1px solid var(--edge)}
+.gMap .gTabs button{flex:1 0 auto;padding-inline:10px;min-height:44px}
+.gMap .gTabs button[aria-pressed=true]{font-weight:620;box-shadow:0 2px 6px #1637270d}
+.gMap .gRoad,.gMap .gAside{padding:22px 24px;box-shadow:var(--rim)}
+.gMap .gAsideBody{margin:0}
+.gMap .gMoreSteps summary{background:none;justify-content:space-between;padding-inline:0;color:var(--muted);font-weight:500;border-radius:8px}
+.gMap .gStep.active{background:none;border:0;border-radius:0;margin:0;padding:16px 0;align-items:flex-start}
+.gMap .gStep.active+.gStep,.gMap .gStep+.gStep,.gMap .gStep+.gMoreSteps{border-top:1px solid var(--edge)}
+.gMap .gStep .gStepHead svg{background:none;color:var(--muted);width:22px;padding:2px}
+.gMap .gStep .gStepHead:hover svg{color:var(--green)}
+.gMap .gStep.active .gStepHead small{margin-bottom:6px}
+.gMap .gStep.done .gCheck{background:var(--accent-soft);border-color:transparent;color:var(--green)}
+.gMap .gStepHead strong{overflow-wrap:anywhere}
+.gMap .gStep .gCheck{flex-shrink:0}
+.gMap .gNow .softAction{border-color:var(--edge)}
+.learningPlanet{display:flex;align-items:center;flex-direction:column;min-width:0;position:relative}
+.progressSky{position:relative;width:min(100%,max(330px,52dvh));aspect-ratio:1;isolation:isolate}
+.gMap .tryActions.materialActions{align-items:stretch}
+.materialActions small{width:100%;margin-bottom:5px}
+.gMap .materialActions .gPrimary{background:none;color:var(--green);font-weight:540;border:1px solid var(--edge)}
+.gMap .materialActions .gPrimary:hover{background:var(--tint)}
+.gMap .materialActions .softAction{border-color:var(--edge)}
+.gMap .gSheet:has(.materialActions){width:min(94%,600px)}
+.planetCaption{text-align:center;max-width:26ch}
+.planetLabel{display:flex;align-items:center;justify-content:center;gap:5px;font-size:.95rem;font-weight:540;color:var(--green)}
+.planetCaption strong{display:block;font-size:1.7rem;letter-spacing:-.04em;font-weight:620;margin-block:3px}
+.planetCaption p{color:var(--muted);font-size:.93rem;line-height:1.45;margin:5px 0 0;text-wrap:pretty}
+@media(max-width:1000px){
+ .gMap .gColumns{grid-template-columns:minmax(0,1.15fr) minmax(0,.92fr);gap:18px}
+ .gMap .gRoad,.gMap .gAside{padding:18px}
+ .gMap .gTabs button{padding-inline:7px;font-size:.89rem}
+}
+@media(max-width:820px){
+ .gallery .gMap{max-width:610px;margin-top:16px}
+ .gMap .gColumns{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+ .gMap .gMapTop{margin:0}
+ .learningPlanet{order:-1;flex-direction:row-reverse;justify-content:space-between}
+ .planetCaption{text-align:left;max-width:26ch}
+ .planetCaption p{font-size:.875rem;line-height:1.34}
+ .planetCaption strong{font-size:1.4rem}
+ .planetLabel{justify-content:flex-start;font-size:.88rem}
+ .progressSky{width:min(53%,210px);flex-shrink:0}
+ .gMap .materialActions .gOpen{width:100%}
+ .gMap .materialActions :is(.gPrimary,.softAction){padding-inline:10px;flex:auto;font-size:.875rem}
+ .gMap .gTabs{margin-bottom:10px}
+ .gMap .gTabs button{padding-inline:6px;font-size:.855rem}
+ .gMap .gStep.active{gap:10px;padding-block:12px}
+ .gMap .gRoad,.gMap .gAside{padding:15px 16px;border-radius:20px}
+ .gMap .gRoad h2{font-size:1.13rem}
+ .gMap .gStepHead strong{font-size:.98rem}
+ .gMap .gStep .gCheck{width:30px;height:30px}
+ .gMap .gNow{margin-left:-40px}
+ .gNavSlot .gNav{background:var(--bg-surface-solid);border:1px solid var(--edge);padding-block:3px}
+}
+@media(max-width:380px){
+ .gMap .gTabs{gap:0}
+ .gMap .gTabs button{font-size:.79rem;padding-inline:3px}
+ .gMap .gNow a.gPrimary,.gMap .gNow .softAction{padding-inline:8px;font-size:.845rem;gap:4px}
+ .gMap .gRoad,.gMap .gAside{padding:13px}
+ .gMap .gMapTop h1{font-size:1.52rem}
+ .planetCaption p{font-size:.8rem}
+ .planetCaption strong{font-size:1.2rem}
+}
+:root[data-contrast] .gMap .gTabs,:root[data-contrast] .pinText{border-color:currentColor}
+:root[data-large] .planPane .gTabs button{font-size:.91rem}
+:root[data-large] .planPane .gTabs{gap:3px}
+:root[data-large] .gMap .gNow{margin-left:0}
+@media(max-width:470px){
+ :root[data-large] .planPane .gTabs{display:grid;grid-template-columns:1fr 1fr}
+}
+@media(prefers-reduced-motion:reduce){.orbitProgress circle{transition:none}}
+@media(max-width:380px){
+ .gNavSlot .gNav button:not(:last-child){padding-inline:5px}
+}
+@media(max-width:359px){
+ .gNavSlot .gNav button[data-testid=all-roles]{min-width:44px}
+ .gNavSlot .gNav button[data-testid=all-roles] span{display:none}
+ .gNavSlot .gNav button[data-testid=all-roles]>svg{display:block}
+}
+@media(max-width:710px) and (max-height:730px){
+ .welcome .gGrid.start .gStages .gStage{min-height:49px}
+}
+@media(max-width:710px) and (max-height:610px){
+ .welcome .gWelcome h2{margin-block:3px 7px}
+ .welcome .gWelcome .gIntro{margin-bottom:0}
+}

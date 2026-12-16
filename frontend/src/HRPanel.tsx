@@ -2,17 +2,19 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,ArrowUpRight,Bookmark,Check,ChevronDown,ChevronRight,ClipboardList,Copy,LogOut,Mail,PenLine,Plus,QrCode,RefreshCw,Search,Type,UsersRound,X} from 'lucide-react'
 import {useAccess,Access,Logo,Sheet as Settings} from './GalleryUI'
 import {request,useAction,type Candidate} from './Cabinet'
+import {duration,searchLabels} from './StudyProfile'
 import {openDemoStudent} from './demoStudent'
 import {RoomDisplay} from './RoomCheckin'
 import Voice from './Voice'
 import Sculpture from './Sculpture'
 import Economy from './Economy'
 import {Work} from './Portfolio'
+import {CandidateReview,DraftAssistant} from './HRAssistant'
 import {ChartColumn} from 'lucide-react'
 
 const types={vacancy:'Вакансия',internship:'Стажировка',course:'Курс',event:'Событие',article:'Статья',video:'Видео',audio:'Аудио'}
 type Category=keyof typeof types
-type Post={id?:string,version:number,active:boolean,kind:Category,title:string,url:string,description:string,city?:string,deadline?:string,start?:string,end?:string,roles:string[],skills:string[]}
+type Post={id?:string,version:number,active:boolean,kind:Category,title:string,url:string,description:string,city?:string,deadline?:string,start?:string,end?:string,roles:string[],skills:string[],accept_partial?:boolean}
 type Catalog={roles:{id:string,title:string}[],skills:string[],items:Post[],demo?:boolean}
 type Results={skills:string[],candidates:Candidate[]}
 type Topic='Каталог'|'Кандидаты'|'Приглашения'|'Аналитика'
@@ -45,8 +47,24 @@ function Editor({post,token,catalog,close,save}:{post:Post,token:string,catalog:
  const [suggested,suggest]=useState(!post.id)
  const [pending,wait]=useState(false)
  const [tagged,showTags]=useState(false)
+ const [drafting,setDrafting]=useState(false)
+ const [closing,setClosing]=useState(false)
+ const description=useRef<HTMLTextAreaElement>(null)
  const {busy,run,warn,feedback}=useAction()
- const modify=(patch:Partial<Post>)=>{put(p=>({...p,...patch}));warn('')}
+ const modify=(patch:Partial<Post>)=>{put(p=>({...p,...patch}));warn('');setClosing(false)}
+ const dirty=drafting||JSON.stringify(item)!==JSON.stringify(post)
+ useEffect(()=>{if(closing)document.querySelector('.hrDiscard')?.scrollIntoView({block:'start'})},[closing])
+ function cancel(){
+   if(busy)return
+   if(!dirty)close()
+   else setClosing(true)
+ }
+ useEffect(()=>{
+   if(!dirty)return
+   const leave=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true}
+   window.addEventListener('beforeunload',leave)
+   return ()=>window.removeEventListener('beforeunload',leave)
+ },[dirty])
  useEffect(()=>{
    if(!suggested||!item.title&&!item.description){wait(false);return}
    let live=true
@@ -65,23 +83,33 @@ function Editor({post,token,catalog,close,save}:{post:Post,token:string,catalog:
  }
  const dated=item.kind==='event'
  const job=recruiting(item)
- return <Sheet title={!post.id?'Новая публикация':'Редактировать'} close={()=>{if(!busy)close()}}>
-  <form className="cbGroup hrEditor" onSubmit={e=>{e.preventDefault();if(!pending)void run(async()=>{
+ const vacancy=item.kind==='vacancy'||item.kind==='internship'
+ return <Sheet title={!post.id?'Новая публикация':'Редактировать'} close={cancel}>
+  {closing&&<div className="hrDiscard cbKey" role="alert">
+    <strong>Закрыть без сохранения?</strong><small>Изменения и переписка останутся только до закрытия формы.</small>
+    <div className="cbLine"><button className="cbLink" type="button" onClick={()=>setClosing(false)}>Продолжить работу</button>
+     <button className="cbDanger" type="button" onClick={close}>Закрыть без сохранения</button></div>
+  </div>}
+  <form className="cbGroup hrEditor" onSubmit={e=>{e.preventDefault();if(!pending&&!drafting&&!closing)void run(async()=>{
     const {id,version,kind,title,url,description,skills,roles,start,end,deadline,city}=item
     const saved=await request<Post>('/hr/catalog',token,{id,version,kind,title,url,description,roles,skills,active:true,
+      ...(['vacancy','internship'].includes(kind)?{accept_partial:!!item.accept_partial}:{}),
       ...(job||dated?{city}:{}),
       ...(job?{deadline}:dated?{start,end}:{})})
     save(saved)
   })}}>
    <div className="cbNumbers">
-    <label>Тип<select value={item.kind} onChange={e=>modify({kind:e.target.value as Category})} disabled={!!post.id||busy}>
+    <label>Тип<select value={item.kind} onChange={e=>modify({kind:e.target.value as Category})} disabled={!!post.id||busy||drafting}>
       {Object.entries(types).map(([v,text])=><option key={v} value={v}>{text}</option>)}</select></label>
     <label>Роль<select value={item.roles[0]??''} onChange={e=>modify({roles:e.target.value?[e.target.value]:[]})}>
       <option value="">По навыкам</option>{catalog.roles.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
    </div>
    <label>Название<input required maxLength={180} minLength={3} value={item.title} onChange={e=>modify({title:e.target.value})} placeholder="Например, младший аналитик"/></label>
-   <label>Описание<textarea required minLength={8} maxLength={1000} value={item.description} onChange={e=>modify({description:e.target.value})} placeholder="Что предстоит делать, какие навыки пригодятся"/></label>
-   <label>Ссылка на источник<input type="url" required maxLength={1024} value={item.url} onChange={e=>modify({url:e.target.value})} placeholder="https://"/></label>
+   <label>Описание<textarea ref={description} required minLength={8} maxLength={1000} value={item.description} onChange={e=>modify({description:e.target.value})} placeholder="Что предстоит делать, какие навыки пригодятся"/></label>
+   {vacancy&&<DraftAssistant key={item.kind} token={token} item={item} manual={!suggested} locked={busy||closing}
+     dirty={setDrafting} apply={copy=>{suggest(false);modify(copy);description.current?.focus()}}/>}
+   <label>Ссылка на источник{vacancy&&' · необязательно'}<input type="url" required={!vacancy} maxLength={1024} value={item.url} onChange={e=>modify({url:e.target.value})} placeholder="https://"/></label>
+   {vacancy&&!item.url&&<small>Отклики можно принимать прямо в Пульсе без внешней ссылки.</small>}
    {(job||dated)&&<div className={job?'cbNumbers':'cbLine'}>
     <label>Город или формат<input maxLength={64} value={item.city??''} onChange={e=>modify({city:e.target.value})} placeholder="Москва или Онлайн"/></label>
     {job&&<label>Заявки до<input type="date" required min={now()} value={item.deadline??''} onChange={e=>modify({deadline:e.target.value})}/></label>}
@@ -100,9 +128,14 @@ function Editor({post,token,catalog,close,save}:{post:Post,token:string,catalog:
     <option value="">Выберите навык</option>{catalog.skills.filter(s=>!item.skills.includes(s)).map(s=><option key={s}>{s}</option>)}
    </select></label>}
    {!item.roles.length&&!item.skills.length&&<small>Без роли и навыков запись доступна всем направлениям.</small>}
+   {vacancy&&<label className="cbConsent">
+    <input type="checkbox" data-testid="hr-partial" checked={!!item.accept_partial} onChange={e=>modify({accept_partial:e.target.checked})}/>
+    Рассматривать отклики и при неполном совпадении с требованиями
+   </label>}
+   {vacancy&&<small>В разделе «Работа» {item.accept_partial||!item.skills.length&&!item.roles.length?'отклик открыт для всех направлений.':'для отклика должны совпасть выбранная роль и все отмеченные навыки, если они указаны.'}</small>}
    {feedback}
-   <div className="cbLine hrCommit"><button type="submit" className="cbAction" disabled={busy||pending}>{busy?'Сохраняем…':'Опубликовать'}<ArrowRight size={17}/></button>
-    <button type="button" className="cbLink" disabled={busy} onClick={close}>Отмена</button></div>
+   <div className="cbLine hrCommit"><button type="button" data-testid="hr-publish" className="cbAction" disabled={busy||pending||drafting||closing} onClick={e=>e.currentTarget.form?.requestSubmit()}>{busy?'Сохраняем…':'Опубликовать'}<ArrowRight size={17}/></button>
+    <button type="button" className="cbLink" disabled={busy} onClick={cancel}>Отмена</button></div>
   </form>
  </Sheet>
 }
@@ -224,6 +257,7 @@ export function HRPanel(){
  function decision(p:Candidate){
    return p.applications.map(a=><div key={a.submission} className="hrDecision">
      <strong>{a.title}</strong>
+     {a.letter&&<details className="cbFold"><summary>Сопроводительное письмо<ChevronDown size={16}/></summary><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{a.letter}</p></details>}
      {a.status==='pending'?<div className="cbLine">{(['accepted','declined'] as const).map(answer=>
       <button key={answer} disabled={busy} className="cbLink" onClick={()=>update(p,'decision',{id:a.id,submission:a.submission,answer},'Решение сохранено.')}>
         {answer==='accepted'?'Одобрить заявку':'Отклонить заявку'}</button>
@@ -291,7 +325,7 @@ export function HRPanel(){
       {!items.length&&<div className="hrEmpty"><ClipboardList size={28}/><h3>Здесь появятся публикации</h3><p>Добавьте запись. Пульс выделит навыки по описанию, и вы сможете их проверить.</p></div>}
       <div className="hrPosts">{items.slice(0,page).map(p=><article className="hrPost" key={p.id}>
        <small>{types[p.kind]} · {active(p)?'Опубликовано':p.active?'Завершено':'Снято'}{label(p)&&' · '+label(p)}</small>
-       <a href={p.url} rel="noreferrer noopener" target="_blank">{p.title} <ArrowUpRight size={15}/></a>
+       {p.url?<a href={p.url} rel="noreferrer noopener" target="_blank">{p.title} <ArrowUpRight size={15}/></a>:<h3>{p.title}</h3>}
        {p.description.length<=120?<p>{p.description}</p>:<details className="cbFold"><summary>Описание<ChevronDown size={16}/></summary><p>{p.description}</p></details>}
        <div className="hrTags">{p.skills.slice(0,3).map(s=><span key={s}>{s}</span>)}
         {p.skills.length>3&&<details className="cbFold"><summary>Ещё {p.skills.length-3}<ChevronDown size={14}/></summary>
@@ -308,7 +342,7 @@ export function HRPanel(){
       </article>)}</div></>:<>
       <h2>{current?.title|| (favorites?'Избранные':section==='Приглашения'?'По приглашениям':'Открытые профили')} <span aria-live="polite">{searching?'…':searchError?'':visible.length}</span></h2>
       {catalog.demo&&section==='Кандидаты'&&<div className="hrDemo">
-        <p>Студенты основной площадки видны по основному ключу. Для проверки выберите направление в новой вкладке и разрешите просмотр в «Мой кабинет» → «Доступ».</p>
+        <p>Студенты основной площадки видны по основному ключу. Для проверки выберите направление в новой вкладке и разрешите просмотр в «Профиль» → «Доступ».</p>
         <button type="button" className="cbAction" disabled={busy} onClick={()=>run(async()=>{
           await openDemoStudent(token)
           if(filtered)enter('Кандидаты')
@@ -319,7 +353,7 @@ export function HRPanel(){
       {searchError&&<p role="alert" className="cbError">{searchError}</p>}
       {!!results.skills.length&&<div className="hrTags">{results.skills.map(s=><span key={s}>{s}</span>)}</div>}
       {!searching&&!searchError&&!visible.length&&<div className="hrEmpty"><UsersRound size={30}/><h3>{filtered?'Совпадений пока нет':section==='Приглашения'?'Пока нет приглашений':'Нет открытых профилей'}</h3>
-       <p>{filtered?'Попробуйте убрать фильтр.':section==='Приглашения'?'Пригласите студента из раздела «Кандидаты».':'Студенту нужно сохранить карту с выбранным направлением и разрешить просмотр в разделе «Мой кабинет» → «Доступ».'}</p>
+       <p>{filtered?'Попробуйте убрать фильтр.':section==='Приглашения'?'Пригласите студента из раздела «Кандидаты».':'Студенту нужно сохранить карту с выбранным направлением и разрешить просмотр в разделе «Профиль» → «Доступ».'}</p>
        {filtered&&<button className="cbLink" onClick={()=>enter(section)}>Сбросить фильтры</button>}</div>}
       {!searching&&<div className="hrCards">
        {visible.slice(0,page).map(p=><article key={p.id} className="hrPerson">
@@ -345,19 +379,29 @@ export function HRPanel(){
    {candidate&&<Sheet title={id(candidate)} close={()=>{expand('');info('');warn('')}}>
      <div className="cbLine">{avatar(candidate)}<h3>{candidate.role}</h3>{starred(candidate)}</div>
      {candidate.work_format&&<p>Предпочтение · {candidate.work_format}</p>}
+     {candidate.job_status&&<p>{searchLabels[candidate.job_status]}{candidate.job_status==='looking'&&candidate.job_since?' с '+candidate.job_since.split('-').reverse().join('.'):''}</p>}
+     {candidate.experience_months!==undefined&&<p>Опыт · {duration(candidate.experience_months)}</p>}
+     <CandidateReview token={token} candidate={candidate} offers={offers} current={current}
+       key={JSON.stringify([candidate.id,candidate.skills,candidate.studying,candidate.completed_skills,candidate.example_skills,
+         candidate.portfolio,candidate.applications.map(a=>a.submission),current?.id])}/>
+     {!!candidate.roles?.length&&<div className="cbBlock"><h3>Направления</h3>
+       {candidate.roles.map(r=><div key={r.id} className="cbLine">{r.title}<small>{r.done} из {r.total}</small></div>)}
+       {!!candidate.completed_skills?.length&&<p>Пройдены материалы · {candidate.completed_skills.join(' · ')}</p>}
+       {!!candidate.example_skills?.length&&<p>Указан пример · {candidate.example_skills.join(' · ')}</p>}
+     </div>}
      {!!candidate.portfolio?.length&&<details className="cbFold" data-testid="hr-portfolio">
        <summary>Портфолио · {candidate.portfolio.length}<ChevronDown size={16}/></summary>
-       {candidate.portfolio.map((item,index)=><div className="cbBlock" key={index}><Work item={item}/></div>)}
+       {candidate.portfolio.map((item,index)=><div className="cbBlock" key={index}><small>Работа №{index+1}</small><Work item={item}/></div>)}
      </details>}
      {current&&<p>{current.title}</p>}
      {results.skills.length>0&&<div className="cbKey">
        <strong>Решено в примерке · {count(candidate)} из {results.skills.length}</strong>
        <small>Процент показывает долю навыков из запроса с верным решением.</small>
-       {results.skills.map(s=><div className="cbLine" key={s}>{s}<small>{candidate.skills.includes(s)?'Есть решение':candidate.studying.includes(s)?'В плане':'Нет данных'}</small></div>)}
+       {results.skills.map(s=><div className="cbLine" key={s}>{s}<small>{candidate.skills.includes(s)?'Есть решение':candidate.completed_skills?.includes(s)?'Материал пройден':candidate.example_skills?.includes(s)?'Есть пример':candidate.studying.includes(s)?'В плане':'Нет данных'}</small></div>)}
      </div>}
      <div className="cbNumbers">
       <div className="hrSummary"><h3>Практика</h3><p>{candidate.skills.join(' · ')||'Нет решённых заданий'}</p></div>
-      <div className="hrSummary"><h3>В плане</h3><p>{candidate.studying.join(' · ')||'По каждому навыку есть решение'}</p></div>
+      <div className="hrSummary"><h3>В плане</h3><p>{candidate.studying.join(' · ')||'Нет других навыков в плане'}</p></div>
      </div>
      <details className="cbFold"><summary>История развития<ChevronDown size={16}/></summary>
       <div className="cbGroup">{progress(candidate)}

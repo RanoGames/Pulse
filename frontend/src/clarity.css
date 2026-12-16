@@ -195,15 +195,19 @@
  .gMap .chatPrompts .actionTile{padding:6px 12px;min-height:44px}
  .gMap .chatPrompts .actionTile>svg:first-child{width:30px;height:30px;padding:6px}
 }
+/* On small phones the margins consume the space for the quick replies. */
+@media(max-height:680px) and (max-width:600px){
+ .gMap .mDialog[data-tab=mentor][open]{margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+ .gMap .mDialog[data-tab=mentor] .mTop{padding-block:8px}
+ .gMap .mDialog[data-tab=mentor] .mCompose{margin:4px 10px max(6px,env(safe-area-inset-bottom))}
+}
 /* Keep the conversation visible when a phone keyboard shrinks the viewport. */
 @media(max-height:420px) and (max-width:600px){
- .gMap .mDialog[data-tab=mentor][open]{margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0}
  .gMap .mDialog[data-tab=mentor] .mTop{padding:3px 8px 3px 12px}
  .gMap .mDialog[data-tab=mentor] .mTop h2{font-size:1rem}
  .gMap .mDialog[data-tab=mentor] .mTop span{display:none}
  .gMap .mDialog[data-tab=mentor] .mentorShare{padding:6px 12px}
  .gMap .mDialog[data-tab=mentor] .mScroll{min-height:96px}
- .gMap .mDialog[data-tab=mentor] .mCompose{margin:4px 10px max(6px,env(safe-area-inset-bottom))}
 }
 :root[data-contrast] .gMap .gStep.active{background:white;border-color:black}
 :root[data-contrast] .gMap .mapTools .gExport{border:1px solid currentColor}
@@ -219,7 +223,8 @@
 .miniPulse form{display:grid;gap:16px}
 .miniPulse form a{color:var(--green);text-align:center;text-decoration:underline;text-underline-offset:4px;padding-block:6px}
 .miniPulse small{color:var(--muted);line-height:1.5}
-.gNavSlot .gNav button[data-testid=more] span{width:auto;height:auto;background:none;border:0;border-radius:0;font:inherit}
+.gNavSlot .gNav button[data-testid=more] span,
+.gNavSlot .gNav button[data-testid=all-roles] span{width:auto;height:auto;background:none;border:0;border-radius:0;font:inherit}
 .cbHR:has(.economy){gap:clamp(16px,3vh,32px);padding-block:clamp(15px,2.4vh,24px)}
 .cbHR .economy{margin:0 auto}
 .economy>header{border:0;min-height:0}

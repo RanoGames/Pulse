@@ -4,6 +4,8 @@ import {createPortal} from 'react-dom'
 import {ClipboardCheck,X} from 'lucide-react'
 import type {Journey,Track} from './api'
 import './SkillLab.css'
+import {Planet,planetTone} from './Planet'
+import {useRecordStudy} from './StudyStreak'
 
 type Question={level:number,prompt:string,options:string[]}
 type Review=Question&{choice:number,right:number,why:string}
@@ -13,6 +15,7 @@ type Props={journey:Journey,track:Track,save:(j:Journey)=>void}
 type Action='show'|'answer'|'apply'
 
 export default function SkillLab({journey,track,save}:Props){
+  const recordStudy=useRecordStudy()
   const current=track as Track&{lab?:Result,labReview?:Review[]}
   const key='pulse.lab.'+journey.plan.signature+'.'+track.id
   const modal=useRef<HTMLDialogElement>(null)
@@ -60,6 +63,8 @@ export default function SkillLab({journey,track,save}:Props){
         save({...journey,plan:data.plan})
         modal.current?.close()
       }else{
+        const review:Review|undefined=data.review?.at(-1)
+        if(action==='answer'&&review&&review.choice===answer&&review.right===answer)recordStudy()
         setAttempt(data)
         showFeedback(data.selected.length>0 && (action==='answer'||!data.result))
         try{sessionStorage.setItem(key,JSON.stringify({selected:data.selected,proof:data.proof}))}catch{/* optional */}
@@ -79,7 +84,8 @@ export default function SkillLab({journey,track,save}:Props){
     {current.lab&&<p>{current.lab.advice}</p>}
     {createPortal(<dialog className="mDialog skillLab" aria-label="Практическая проверка" ref={modal}
       onCancel={e=>{if(busy)e.preventDefault()}}>
-      <div className="mTop"><div><span>Практическая проверка</span><strong>{track.title}</strong></div>
+      <div className="mTop"><div className="quizGlobe"><Planet orbit tone={planetTone(track)} formation={result?1:.13+(attempt?.selected.length??0)*.14}/></div>
+        <div><span>Практическая проверка</span><strong>{track.title}</strong></div>
         <button type="button" disabled={busy} aria-label="Закрыть проверку" onClick={()=>modal.current?.close()}><X size={21}/></button>
       </div>
       <div className="mScroll" aria-live="polite" ref={body}>

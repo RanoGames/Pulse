@@ -1,19 +1,29 @@
-import {lazy, Suspense, useEffect, useId, useRef, useState} from 'react'
-import {ArrowRight, Bell, BriefcaseBusiness, CalendarDays, ChevronDown, ChevronLeft, Copy, FolderClock, LogOut, QrCode, RefreshCw, Save, UserRound, X} from 'lucide-react'
-import type {Journey,ScheduleEvent} from './api'
+import {lazy, Suspense, useEffect, useId, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref} from 'react'
+import {createPortal} from 'react-dom'
+import {ArrowRight, Bell, BriefcaseBusiness, CalendarDays, Camera, ChevronDown, ChevronLeft, Copy, Eye, EyeOff, FolderClock, KeyRound, LogOut, PenLine, QrCode, RefreshCw, Save, Type, X} from 'lucide-react'
+import type {Axis, Journey, Profile, ScheduleEvent, Step} from './api'
+import {roleTitle} from './Insight'
+import {Planet, planetScore, planetTone} from './Planet'
+import {guestPlanet,switchPlanet,usePlanetSeed,validSeed} from './PlanetIdentity'
+import {previewStudy} from './previewStudy'
+import {startedIds} from './Pathways'
+import StudyProfile from './StudyProfile'
+import type {PlanetFlight,PlanetReturn} from './PlanetArrival'
 import './Cabinet.css'
 import './CabinetVisibility.css'
 import {demoStudent,demoHeaders} from './demoStudent'
 import {RoomEntry} from './RoomCheckin'
 import {Portfolio,SavedChats,type Evidence} from './Portfolio'
+import './StudentCabinet.css'
 
 type EventInfo = Pick<ScheduleEvent,'id'|'label'|'title'|'url'|'document_required'|'document_label'>
 type Booking = EventInfo & {status:'joined'|'visited'|'cancelled'}
 type Card = {id:string, title:string, url:string, deadline:string, kind:'course'|'internship'|'vacancy'}
-type Application = Card & {status:'pending'|'accepted'|'declined'|'cancelled', submission:string, when:string}
+type Application = Card & {letter?:string,status:'pending'|'accepted'|'declined'|'cancelled', submission:string, when:string}
 type Invite = {id:string,topic:string,title?:string,url?:string,offer?:string,demo_contact?:string,status:'pending'|'accepted'|'declined'}
 type Version = {version:number, when:string, role:string, done:number, total:number}
 type Account = {
+ planet_seed?:string|null,
  selected?:string|null,demo?:boolean,
  pilot?:boolean,pilot_available?:boolean,
  has_watches?:boolean,
@@ -24,8 +34,12 @@ type Account = {
  notes:{id:string, text:string, url:string|null, when:string}[],news?:{id:string,text:string,url:string,when:string,unread:boolean}[]
 }
 type Ticket = {code:string, matrix:string[]}
-export type Candidate = Omit<Version,"when"|"version"> & {id:string,shared_at?:string,work_format:string,skills:string[],studying:string[],shortlisted:boolean,artSeed?:string,axes:{id:string,value:number}[], visits:number, progress:Version[], invites:Invite[], applications:Application[],portfolio?:Evidence[]}
-type Props = {minor?:boolean,guardian?:boolean,sber?:boolean,onGuardian?:(v:boolean)=>void,onSber?:(v:boolean)=>void,journey?:Journey, onRestore:(j:Journey)=>void}
+export type Candidate = Omit<Version,"when"|"version"> & {
+ roles?:{id:string,title:string,done:number,total:number}[],completed_skills?:string[],example_skills?:string[],
+ job_status?:Journey['job_status'],job_since?:string,experience_months?:number,id:string,shared_at?:string,work_format:string,skills:string[],studying:string[],shortlisted:boolean,artSeed?:string,axes:{id:string,value:number}[], visits:number, progress:Version[], invites:Invite[], applications:Application[],portfolio?:Evidence[]}
+type OverviewProps = {stage?:Profile['stage'], year?:string, step?:Step, sampleMode?:boolean, journey?:Journey}
+type PhoneProfile={map:()=>void,target:HTMLDivElement|null,active:boolean,open:()=>void,back:()=>void,direction?:string,openDirection:(id:string)=>void}
+type Props = OverviewProps & {onPlanet:(seed:string)=>void,saveJourney:(j:Journey)=>void,openJobs:()=>void,still:boolean,phoneProfile?:PhoneProfile,minor?:boolean,guardian?:boolean,sber?:boolean,onGuardian?:(v:boolean)=>void,onSber?:(v:boolean)=>void, onRestore:(j:Journey)=>void,onAccess:()=>void}
 const path='/api/v1/cabinet'
 const keyName=demoStudent?'pulse.demo.cabinet.session':'pulse.cabinet.session'
 const clearEvent='pulse:cabinet-clear'
@@ -41,7 +55,8 @@ export {HRPanel} from './HRPanel'
 const date=(s:string)=>new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
 
 export async function request<T>(route:string,key:string,data?:unknown,method=data?'POST':'GET'):Promise<T>{
- const res=await fetch(path+route,{method,signal:AbortSignal.timeout(15000),cache:'no-store',redirect:'error',
+ const writing=['/repositories/review','/hr/review','/hr/catalog/draft'].includes(route)
+ const res=await fetch(path+route,{method,signal:AbortSignal.timeout(writing?78000:15000),cache:'no-store',redirect:'error',
    headers:{...demoHeaders(),...(data?{'Content-Type':'application/json'}:{}),...(key?{Authorization:'Bearer '+key}:{})},
    body:data?JSON.stringify(data):undefined})
  const obj=await res.json().catch(()=>null)
@@ -80,10 +95,11 @@ export function clearCabinetSession(){
  remember('')
  window.dispatchEvent(new Event(clearEvent))
 }
-function payload(j:Journey){
+export function payload(j:Journey){
  const admission=j.admission&&Object.fromEntries(Object.entries(j.admission)
     .filter(([id])=>j.plan.tracks.some(t=>t.id===id&&t.school_area)))
- return {plan:j.plan,selected:j.selected,done:j.done,played:j.played,admission}
+ return {plan:j.plan,selected:j.selected,done:j.done,played:j.played,admission,started:startedIds(j),
+   job_status:j.job_status,job_since:j.job_since,experience_months:j.experience_months}
 }
 
 type Draft={goal:string,metric:string,notes:string[],step:number,revision?:string,when?:string}
@@ -176,7 +192,97 @@ function EventJoin({event,busy,join}:{event:EventInfo,busy:boolean,join:(confirm
  </section>
 }
 
-export default function Cabinet({journey,onRestore,minor=false,guardian=false,sber=false,onGuardian,onSber}:Props){
+function ProfileAvatar(){
+ return <svg className="cbAvatar" viewBox="0 0 80 80" aria-hidden="true">
+   <circle cx="40" cy="40" r="40" fill="#c6efdc"/>
+   <path fill="#392f3d" d="M12 63c11-10-2-29 10-45C29 8 44 6 55 15c15 12 3 35 14 48z"/>
+   <path fill="#f3a978" d="M34 41v13l-9 4 14 14 16-14-9-4V41z"/>
+   <path fill="#df8362" d="m34 47 12-1v6c-4 4-9 4-12 1z"/>
+   <path fill="#ffc297" d="M26 27q1-10 14-10t14 10v10c-1 8-7 14-14 14s-13-6-14-14z"/>
+   <path fill="#392f3d" d="M22 33c0-15 8-20 18-20 15 0 18 10 18 18-9 0-17-5-21-10-4 8-9 10-15 12"/>
+   <path fill="none" stroke="#382f39" strokeLinecap="round" strokeWidth="1.7" d="M33 35v1m13-1v1m-16-5 5-.5m9 0 5 .5"/>
+   <path d="M37 43q3 3 6 0" stroke="#a04541" fill="none" strokeLinecap="round"/>
+   <g fill="#fff5b4"><circle cx="26" cy="40" r="1.9"/><circle cx="54" cy="40" r="1.9"/></g>
+   <path fill="#087a51" d="M12 68c1-8 9-12 20-14 2 7 14 7 16 0 11 2 19 6 20 14a40 40 0 01-56 0z"/>
+   <path fill="#f6fffb" d="m32 53 8 7-7 5-6-10zm16 0-8 7 7 5 6-10z"/>
+ </svg>
+}
+
+// Display-only examples. No field in this section is sent to the cabinet or the interview.
+const demoDetails=[
+ ['ФИО','Смирнова Анна Игоревна'],
+ ['Телефон','+7 (•••) •••-••-42'],
+ ['Адрес проживания','Екатеринбург, ул. •••, д. ••'],
+ ['Паспорт','•• ••  ••••••']
+] as const
+function DemoIdentity({expanded}:{expanded:boolean}){
+ const [hint,showHint]=useState('')
+ const inform=(field:string)=>showHint(previous=>previous===field?'':field)
+ const feedback=<small className="cbDemoHint" role="status">Это пример. Редактирование отключено.</small>
+ return <section className="cbIdentity" aria-label="Демонстрационные данные" data-testid="profile-demo">
+   <div className="cbIdentityTop">
+     <button type="button" className="cbAvatarEdit" aria-label="Изменить аватар" onClick={()=>inform('avatar')}>
+       <ProfileAvatar/><span><Camera size={15}/></span>
+     </button>
+     <div><h3>Анна Смирнова</h3><small>Демо-профиль</small></div>
+   </div>
+   {hint==='avatar'&&feedback}
+   <details className="cbFold" open={expanded} onToggle={e=>{if(!e.currentTarget.open)showHint('')}}>
+     <summary>Личные данные<ChevronDown size={17}/></summary>
+     <dl>{demoDetails.map(([field,value])=><div key={field}>
+       <dt>{field}</dt><dd>{value}</dd>
+       <dd className="cbDemoAction"><button type="button" aria-label={'Изменить '+field.toLowerCase()} onClick={()=>inform(field)}>
+         <PenLine size={16}/><span>Изменить</span>
+       </button></dd>
+       {hint===field&&<dd className="cbDemoInfo">{feedback}</dd>}
+     </div>)}</dl>
+   </details>
+ </section>
+}
+
+function StepProgress({done,total,saved=false}:{done:number,total:number,saved?:boolean}){
+ if(!total)return null
+ return <div className="cbSavedProgress">
+   <progress aria-label={saved?'Выполнено шагов в сохранённой карте':'Выполнено шагов в текущем плане'} value={done} max={total}/>
+   <small>{done} из {total} шагов</small>
+ </div>
+}
+
+function ProfileOverview({stage,year,step,sampleMode,journey}:OverviewProps){
+ const tracks=journey?.plan.tracks??[]
+ const track=tracks.find(t=>t.id===journey?.selected)
+ const study=track&&journey?previewStudy(journey,track):undefined
+ const progress=study?planetScore(study.track,study.done):undefined
+ const portrait: (NonNullable<Journey['plan']['portrait']> & {axisBase?:Axis[]})|undefined=journey?.plan.portrait
+ // Practice can raise a score. Use the original answers for interests, never infer them from test scores.
+ const topics=(portrait?.axisBase??portrait?.axes??[])
+   .filter(a=>a.value>0&&a.label&&/(Твой ответ|Твой выбор|Твоя правка|Цель|Пример|Идея проекта|Ценности|Уточнение)/.test(a.source))
+   .sort((a,b)=>b.value-a.value).slice(0,3).map(a=>a.label.toLowerCase())
+ const grade=portrait?.grade||year||''
+ const education=/^([5-9]|1[01]) класс$/.test(grade)?grade:
+   stage==='graduate'||year==='Выпускник'?'Учёба завершена':
+   /^[1-6]$/.test(grade)?grade+' курс':stage==='student'?'Вуз или колледж':stage==='school'?'Школа':''
+ const label=[sampleMode?'Пример анкеты':'',education].filter(Boolean).join(' · ')
+ const heading=track?roleTitle(track,tracks):step==='review'?'Проверка интересов':
+   journey?'Направление ещё не выбрано':step==='chat'?'Беседа об интересах':'Знакомство'
+ return <section className="cbGroup cbLatest cbProfileSummary" aria-label="Обзор профиля" data-testid="profile-overview">
+   <div className="cbProfileHeading">
+     {track&&<Planet tone={planetTone(track)}/>}
+     <div>
+       {label&&<small>{label}</small>}
+       <h3>{heading}</h3>
+       {track&&heading!==track.title&&<small>{track.title}</small>}
+     </div>
+   </div>
+   {topics.length>0?<p>Интересы по ответам — {topics.join(', ')}.</p>:
+     journey?<p>Пока мало данных об интересах.</p>:<p>После беседы здесь появятся твои интересы и план.</p>}
+   {progress&&<StepProgress done={progress.completed} total={progress.total}/>}
+ </section>
+}
+
+type CabinetNav={ref:Ref<{open:()=>void}>,inNav:boolean,onPending:(count:number)=>void,openPlan:(j:Journey)=>void}
+export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourney,openJobs,still,journey,stage,year,step,sampleMode,onRestore,onAccess,minor=false,guardian=false,sber=false,onGuardian,onSber,phoneProfile}:Props&CabinetNav){
+ const currentPlanet=usePlanetSeed()
  const [locked,lock]=useState(false)
  const [confirmGuardian,allowGuardian]=useState(false)
  const [removeGuardian,revoke]=useState(false)
@@ -184,15 +290,22 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
  const child=minor||Boolean((journey?.plan.portrait as {minor?:boolean}|undefined)?.minor)
  const linked=onSber?sber:(demo||sber)
  const modal=useRef<HTMLDialogElement>(null)
+ const avatar=useRef<HTMLButtonElement>(null)
+ const page=useRef<HTMLElement>(null)
+ const target=phoneProfile?.active?phoneProfile.target:null
+ const [profileOpen,setProfileOpen]=useState(false)
+ const [view,setView]=useState<{id:string,flight?:PlanetFlight}>()
+ const returnTrip=useRef<PlanetReturn|undefined>(undefined)
  const content=useRef<HTMLDivElement>(null)
  const [account,setAccount]=useState<Account>()
  const [key,store]=useState(session)
  const restoredKey=useRef(key)
  const [pending,setPending]=useState(0)
+ useImperativeHandle(ref,()=>({open}))
+ useEffect(()=>onPending(pending),[onPending,pending])
  const [checkInbox,watch]=useState(false)
  const [offset,setOffset]=useState(0)
  const [newsExpanded,expandNews]=useState(false)
- const [older,showOlder]=useState(false)
  const noticeId=useId()
  const [entry,type]=useState('')
  const [tab,go]=useState<typeof tabs[number]>('Карта')
@@ -206,26 +319,55 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
      if(!match||busy)return
      history.replaceState(history.state,'',location.pathname+location.search)
      joinRoom(match[1].toUpperCase())
-     if(!modal.current?.open)open()
+     if(!modal.current?.open&&!page.current)open()
      go('События')
    }
    route()
    window.addEventListener('hashchange',route)
    return ()=>window.removeEventListener('hashchange',route)
- },[key,busy])
+ },[key,busy,phoneProfile?.open])
  const [agree,approve]=useState(false)
  const [ticket,show]=useState<Ticket>()
  const [reveal,visible]=useState(false)
  const [created,firstSave]=useState(false)
  const [confirm,confirmDelete]=useState(false)
  const current=account?.versions[0]
+ const archive=journey?account?.versions:account?.versions.slice(1)
+ const studying=!!journey?.selected&&step==='results'
+ const detailId=phoneProfile?phoneProfile.direction:view?.id
+ const detail=profileOpen&&studying&&!locked&&!attendance?journey?.plan.tracks.find(t=>t.id===detailId):undefined
+ function inspect(id:string,flight?:PlanetFlight){
+   setView({id,flight})
+   phoneProfile?.openDirection(id)
+ }
+ function backToProfile(){
+   if(phoneProfile)phoneProfile.back()
+   else setView(undefined)
+ }
+ useLayoutEffect(()=>{
+   if(!detail&&view)setView(undefined)
+   if(!profileOpen||detail)returnTrip.current=undefined
+   if(detail||!profileOpen)return
+   if(content.current)content.current.scrollTop=0
+   if(phoneProfile)window.scrollTo({top:0,behavior:'instant'})
+ },[detail?.id,profileOpen])
+ const overview=studying&&journey?profileOpen&&<StudyProfile journey={journey} still={still} save={saveJourney} openJobs={openJobs}
+   direction={detail?.id} flight={view?.id===detail?.id?view?.flight:undefined} inspect={inspect} returnTrip={returnTrip}
+   identity={<DemoIdentity expanded={false}/>}
+   openMap={id=>{
+     openPlan({...journey,started:[...new Set([...startedIds(journey),id])],selected:id})
+     if(phoneProfile)phoneProfile.map()
+     else modal.current?.close()
+   }}/>: (journey||step==='chat'||step==='education')&&
+   <ProfileOverview journey={journey} stage={stage} year={year} step={step} sampleMode={sampleMode}/>
  const chosen=journey?.plan.tracks.find(track=>track.id===journey.selected)
  const shareRole=chosen?.title||(account?.selected?current?.role:undefined)
  const test=demoStudent||!!account?.demo
  const visibility=account?.share?(test?'Профиль виден тестовому HR':'Профиль виден работодателю'):(test?'Профиль скрыт от тестового HR':'Профиль скрыт от работодателя')
  function set(a?:Account){
+   if(validSeed(a?.planet_seed))onPlanet(switchPlanet(a.planet_seed))
    // A closed cabinet needs only the pending count, never the invitation contents.
-   setAccount(modal.current?.open?a:undefined)
+   setAccount((modal.current?.open||page.current)?a:undefined)
    setPending(waiting(a))
    watch(!!(a?.has_watches||a?.share))
  }
@@ -233,9 +375,26 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
    lock(false);allowGuardian(false);set(a);store(token);remember(token);type('');approve(false)
  }
  function exit(){
+   onPlanet(switchPlanet())
    remind(undefined);joinRoom(undefined)
    lock(false);connect(false);allowGuardian(false);revoke(false);set(undefined);store('');remember('');visible(false);show(undefined);go('Карта')
    approve(false);confirmDelete(false);warn('');info('');type('');firstSave(false);setOffset(0)
+ }
+ // Older cabinets have no planet yet. The server accepts the first proposed
+ // seed and returns that same value if two devices initialize concurrently.
+ async function withPlanet(token:string,a:Account){
+   if(a.planet_seed!==null)return a
+   try{
+     const {planet_seed}=await request<{planet_seed:string}>('/planet',token,{planet_seed:guestPlanet(currentPlanet)})
+     return {...a,planet_seed}
+   }catch{
+     // Keep the cabinet usable offline. The next refresh retries initialization.
+     return a
+   }
+ }
+ async function readAccount(token:string){
+   const state=await request<Account|{locked:true}>('/me',token)
+   return 'locked' in state?state:withPlanet(token,state)
  }
  useEffect(()=>{
    window.addEventListener(clearEvent,exit)
@@ -248,10 +407,10 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
      if(document.hidden||loading)return
      loading=true
      try{
-       const state=await request<Account|{locked:true}>('/me',key)
+       const state=await readAccount(key)
        if(!live)return
        if('locked' in state){
-         lock(true);set();show(undefined);visible(false);allowGuardian(false)
+         lock(true);set();onPlanet(switchPlanet());show(undefined);visible(false);allowGuardian(false)
        }else{lock(false);set(state)}
      }catch(error){
        if(!live)return
@@ -259,9 +418,10 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
        else setPending(0)
      }finally{loading=false}
    }
-   if(restoredKey.current===key){restoredKey.current='';void refresh()}
+   if(restoredKey.current===key){restoredKey.current='';if(!page.current)void refresh()}
    document.addEventListener('visibilitychange',refresh)
    window.addEventListener('focus',refresh)
+   window.addEventListener('online',refresh)
    window.addEventListener('pulse:career-refresh',refresh)
    const timer=checkInbox?window.setInterval(refresh,30000):undefined
    return ()=>{
@@ -270,13 +430,14 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
      window.removeEventListener('pulse:career-refresh',refresh)
      document.removeEventListener('visibilitychange',refresh)
      window.removeEventListener('focus',refresh)
+     window.removeEventListener('online',refresh)
    }
  },[key,busy,checkInbox])
  function login(token:string){
    run(async()=>{
      try{
-       const state=await request<Account|{locked:true}>('/me',token)
-       if('locked' in state){set(undefined);lock(true);store(token);remember(token);type('');return}
+       const state=await readAccount(token)
+       if('locked' in state){set(undefined);onPlanet(switchPlanet());lock(true);store(token);remember(token);type('');return}
        start(token,state)
        remind(undefined)
        if(state.pilot){
@@ -288,13 +449,38 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
    })
  }
  function open(){
-   expandNews(false)
-   showOlder(false)
-   go(pending?'Входящие':'Карта');setOffset(0);warn('');info('');show(undefined);visible(false);confirmDelete(false);firstSave(false);allowGuardian(false);revoke(false)
+   if(phoneProfile){phoneProfile.open();return}
    modal.current?.showModal()
+   prepare()
+ }
+ function prepare(){
+   setProfileOpen(true)
+   expandNews(false)
+   go(attendance?'События':pending?'Входящие':'Карта');setOffset(0);warn('');info('');show(undefined);visible(false);confirmDelete(false);firstSave(false);allowGuardian(false);revoke(false)
+   modal.current?.scrollTo({top:0,behavior:'instant'})
+   content.current?.scrollTo({top:0,behavior:'instant'})
    if(key){setAccount(undefined);login(key)}
    else lock(false)
  }
+ function closeProfile(){
+   if(phoneProfile){phoneProfile.back();return}
+   modal.current?.close()
+ }
+ function closed(){
+   if(modal.current?.open||page.current)return
+   setProfileOpen(false);visible(false);joinRoom(undefined);show(undefined);type('');approve(false);setAccount(undefined)
+   window.dispatchEvent(new Event('pulse:cabinet-closed'))
+ }
+ // History navigation can enter or leave the page without touching the avatar.
+ useLayoutEffect(()=>{
+   if(target){
+     prepare()
+     page.current?.querySelector('h1')?.focus({preventScroll:true})
+   }else if(profileOpen&&!modal.current?.open){
+     closed()
+     if(document.activeElement===document.body)avatar.current?.focus({preventScroll:true})
+   }
+ },[target,!!phoneProfile])
  function saveData(token:string,version:number,j:Journey){
    return request<Account>('/versions',token,{version,journey:payload(j)}).then(a=>{window.dispatchEvent(new Event('pulse:progress-changed'));return a})
  }
@@ -302,7 +488,8 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
    if(!account)return
    run(async()=>{
      const j=await request<Journey>('/versions/'+version,key)
-     onRestore(j.plan.portrait?.artSeed?j:{...j,legacyVisual:account.id});modal.current?.close()
+     modal.current?.close()
+     onRestore(j.plan.portrait?.artSeed?j:{...j,legacyVisual:account.id})
    })
  }
  function saveMap(){
@@ -327,7 +514,7 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
  }
  function create(){
    run(async()=>{
-     const r=await request<{token:string,state:Account}>('/create','',{consent:agree,minor:child,guardian:child&&(guardian||confirmGuardian)})
+     const r=await request<{token:string,state:Account}>('/create','',{consent:agree,minor:child,guardian:child&&(guardian||confirmGuardian),planet_seed:guestPlanet(currentPlanet)})
      start(r.token,r.state);firstSave(true);visible(false);if(child)onGuardian?.(true)
      if(journey)set(await saveData(r.token,0,journey))
      info(journey?'Карта сохранена. Скопируй ключ для входа.':'Сохрани ключ доступа для входа с другого устройства.')
@@ -346,9 +533,9 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
    })
  }
  function change(t:typeof tabs[number]){
+   if(page.current)window.scrollTo({top:0,behavior:'instant'})
    modal.current?.scrollTo({top:0,behavior:'instant'})
    content.current?.scrollTo({top:0,behavior:'instant'})
-   showOlder(false)
    go(t);setOffset(0);show(undefined);visible(false);confirmDelete(false);warn('');info('')
  }
  function copy(text:string){
@@ -360,66 +547,81 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
     <button className="cbAction" type="button" onClick={()=>copy(key)}><Copy size={16}/>Копировать</button></div>
    <button className="cbLink" onClick={()=>visible(!reveal)}>{reveal?'Скрыть':'Показать'} ключ</button>
  </div>
- return <>
-  <button type="button" className="minor cbOpen" onClick={open} data-testid="cabinet-open"
-    aria-label="Мой кабинет" aria-describedby={noticeId} title={pending?'Мой кабинет · Есть новые сообщения':'Мой кабинет'}>
-    <UserRound size={17}/>Мой кабинет
-    {pending>0&&<span className="cbInviteDot" data-testid="cabinet-pending" aria-hidden="true"/>}
-  </button>
-  <span id={noticeId} className="cbInviteHint" aria-live="polite">{pending>0?'Новых сообщений — '+pending:''}</span>
-  <dialog ref={modal} className="cbModal" aria-label="Мой кабинет" onClose={()=>{if(modal.current?.open)return;visible(false);joinRoom(undefined);show(undefined);type('');approve(false);setAccount(undefined);window.dispatchEvent(new Event('pulse:cabinet-closed'))}}>
-   <div className="cbScope cbStudent" aria-busy={busy}>
-    <div className="cbLine cbHeading"><h2>Мой кабинет</h2><button className="iconBtn" type="button" aria-label="Закрыть кабинет" onClick={()=>modal.current?.close()}><X/></button></div>
+ const signIn=<form className="cbLine cbSignIn" onSubmit={e=>{e.preventDefault();login(entry.trim())}}>
+   <input aria-label="Ключ доступа" type="password" autoComplete="off" placeholder="Ключ доступа" value={entry} onChange={e=>type(e.target.value)}/>
+   <button className="cbAction" disabled={!entry.trim()||busy}>Войти <ArrowRight size={16}/></button>
+ </form>
+ const body=<div className="cbScope cbStudent" aria-busy={busy}>
+    <div className="cbLine cbHeading">
+     {detail?<button type="button" className="cbBackToProfile" data-testid="profile-direction-back"
+        onClick={backToProfile}><ChevronLeft size={22}/>Профиль</button>:
+       phoneProfile?<>{!inNav&&<button className="iconBtn" type="button" aria-label="Назад" onClick={closeProfile}><ChevronLeft size={24}/></button>}
+       <h1 tabIndex={-1}>Профиль{account&&<span>{account.id.slice(0,6)}</span>}</h1></>:
+       <h2>{account?<small className="cbAccountTitle">Профиль <span>{account.id.slice(0,6)}</span></small>:'Профиль'}</h2>}
+     <button className="cbAccessibility" type="button" data-testid="access" aria-haspopup="dialog" aria-label="Доступность" title="Доступность" onClick={onAccess}><Type size={19}/><span>Доступность</span></button>
+     {account&&!detail&&<button className="iconBtn" type="button" aria-label="Обновить" title="Обновить" disabled={busy} onClick={()=>{show(undefined);login(key)}}><RefreshCw size={18}/></button>}
+     {!phoneProfile&&<button className="iconBtn" type="button" aria-label="Закрыть профиль" onClick={closeProfile}><X size={21}/></button>}
+    </div>
     <div className="cbContent" ref={content}>
+    {detail?overview:<>
+    {account?.planet_seed===null&&<p role="status" className="cbNotice">Рельеф пока сохранён только на этом устройстве. Нажми «Обновить», чтобы повторить синхронизацию.</p>}
+   {profileOpen&&!locked&&!attendance&&!studying&&(!account||tab==='Карта')&&<DemoIdentity expanded={!overview&&!account}/>}
     {locked?<div className="cbGroup">
       <h3>Кабинет приостановлен</h3>
       <p>Профиль скрыт. Чтобы снова открыть карту, нужно согласие законного представителя.</p>
       <label className="cbConsent"><input type="checkbox" checked={confirmGuardian} onChange={e=>allowGuardian(e.target.checked)}/>Я законный представитель и разрешаю хранение карты в этом кабинете.</label>
-      <button className="cbAction" disabled={busy||!confirmGuardian} onClick={()=>run(async()=>{start(key,await request<Account>('/guardian',key,{agree:true}));onGuardian?.(true)})}>Возобновить доступ</button>
+      <button className="cbAction" disabled={busy||!confirmGuardian} onClick={()=>run(async()=>{start(key,await withPlanet(key,await request<Account>('/guardian',key,{agree:true})));onGuardian?.(true)})}>Возобновить доступ</button>
       <button className="cbLink" disabled={busy} onClick={exit}>Выйти</button>
       <button className="cbDanger" disabled={busy} onClick={()=>confirmDelete(!confirm)}>{confirm?'Отмена':'Удалить кабинет'}</button>
       {confirm&&<button className="cbDanger" disabled={busy} onClick={()=>run(async()=>{await request('/me',key,undefined,'DELETE');exit();info('Кабинет удалён.')})}>Удалить все сохранения навсегда</button>}
-    </div>:!account?<div className="cbGroup">
-      <p>{attendance?'Войди в кабинет с записью на мероприятие. Затем подтверди посещение.':'Введи личный ключ, чтобы открыть карту.'}</p>
-      <form className="cbLine" onSubmit={e=>{e.preventDefault();login(entry.trim())}}>
-       <input aria-label="Ключ доступа" type="password" autoComplete="off" placeholder="Ключ доступа" value={entry} onChange={e=>type(e.target.value)}/>
-       <button className="cbAction" disabled={!entry.trim()||busy}>Войти <ArrowRight size={16}/></button>
-      </form>
-       {journey&&<section className="cbBlock"><h3>Первое сохранение</h3>
-        <small>{test?'Используй вымышленные данные. После сохранения разреши просмотр тестовому HR во вкладке «Доступ».':'После сохранения профиль останется скрытым. Открыть его работодателю можно во вкладке «Доступ».'}</small>
+    </div>:!account&&key&&busy?<p role="status">Открываю кабинет…</p>:!account?<div className="cbGroup cbWelcome">
+      {!attendance&&overview}
+      {journey&&!attendance?<><section className="cbGroup cbFirstSave">
+       <p>{test?'Используй вымышленные данные. Просмотр для тестового HR можно включить в разделе «Доступ».':'Сохрани карту и получи ключ для входа с другого устройства. Профиль будет скрыт от работодателя.'}</p>
        <label className="cbConsent"><input type="checkbox" checked={agree} onChange={e=>approve(e.target.checked)}/>{consent}</label>
        {child&&!guardian&&<label className="cbConsent"><input type="checkbox" checked={confirmGuardian} onChange={e=>allowGuardian(e.target.checked)}/>Я законный представитель и разрешаю хранение карты в этом кабинете. Профиль скрыт от работодателя.</label>}
        <button type="button" className="cbAction" onClick={create} disabled={!agree||busy||(child&&!guardian&&!confirmGuardian)}><Save size={17}/>Создать кабинет и сохранить</button>
-      </section>}
+      </section>
+      <details className="cbFold"><summary><KeyRound size={17}/>Уже есть кабинет? Войти по ключу<ChevronDown size={16}/></summary>{signIn}</details></>:<>
+        <p>{attendance?'Войди в кабинет с записью на мероприятие. Затем подтверди посещение.':'Есть ключ? Открой свою карту.'}</p>
+        {signIn}
+      </>}
     </div>:<>
-     <div className="cbTabs" role="group" aria-label="Разделы кабинета">{tabs.map(t=><button type="button" key={t} aria-pressed={tab===t} disabled={busy} onClick={()=>change(t)}>{t}{t==='Входящие'&&pending>0?' •':''}</button>)}</div>
-     <div className="cbLine"><small>Профиль {account.id.slice(0,6)} · {current?.role||'Без сохранений'}</small>
-      <button className="cbLink" disabled={busy} onClick={()=>{show(undefined);login(key)}}><RefreshCw size={14}/>Обновить</button>
-     </div>
-     {tab==='Карта'&&<div className="cbGroup">
-       <button type="button" className="cbVisibility" data-testid="profile-visibility" disabled={busy} onClick={()=>change('Доступ')}>
-        <span><small>{visibility}</small>Настроить доступ</span><ArrowRight size={17} aria-hidden="true"/>
-       </button>
+     <div className="cbTabs" role="group" aria-label="Разделы кабинета">{tabs.map(t=><button type="button" key={t} aria-pressed={tab===t} aria-describedby={t==='Входящие'?noticeId:undefined} disabled={busy} onClick={()=>change(t)}>
+       {t}{t==='Входящие'&&pending>0&&<span className="cbUnread" aria-hidden="true"/>}
+     </button>)}</div>
+     {tab==='Карта'&&<div className="cbGroup cbHome">
        {created&&access}
+       {overview}
        {nudge&&account.pilot&&account.notify&&account.version===nudge.version&&<section className="cbBlock">
          <h3>Продолжить с этого шага?</h3>
          <a className="cbAction" target="_blank" rel="noopener noreferrer" href={nudge.url}>{nudge.title} ↗</a>
-         {nudge.adaptive&&<button type="button" className="cbLink" onClick={()=>{info('Открой версию карты и выбери «Ещё» → «Настроить темп».');remind(undefined)}}>Хочу изменить темп</button>}
+         {nudge.adaptive&&<button type="button" className="cbLink" onClick={()=>{info('Открой версию карты и выбери «Настроить темп» в меню карты. На телефоне нажми «Ещё».');remind(undefined)}}>Хочу изменить темп</button>}
          <button type="button" className="cbLink" onClick={()=>remind(undefined)}>Пока пропустить</button>
        </section>}
-       {journey&&<>
-         {account.share&&<small>{chosen?'После сохранения работодатель увидит обновлённый профиль.':'Если сохранить сравнение без направления, профиль скроется.'}</small>}
-         <div className="cbLine"><button className="cbAction" disabled={busy} onClick={saveMap}><Save size={17}/>Сохранить текущую карту</button></div>
+       {!journey&&current&&<section className="cbGroup cbLatest">
+         <div className="cbLine">
+           <div><small>Сохранено · {date(current.when)}</small><h3>{current.role}</h3></div>
+           <button className="cbAction" disabled={busy} onClick={()=>openVersion(current.version)}>Открыть <ArrowRight size={16}/></button>
+         </div>
+         <StepProgress done={current.done} total={current.total} saved/>
+       </section>}
+       {!current&&!journey&&<p>Пока нет сохранённых карт.</p>}
+       {journey&&(!created||!current)&&<>
+        {account.share&&<small>{chosen?'После сохранения работодатель увидит обновлённый профиль.':'Если сохранить сравнение без направления, профиль скроется.'}</small>}
+        <button className="cbAction" disabled={busy} onClick={saveMap}><Save size={17}/>Сохранить текущую карту</button>
        </>}
+       {archive&&archive.length>0&&<details className="cbFold">
+        <summary><FolderClock size={17}/>{journey?'Сохранённые карты':'Предыдущие версии'} · {archive.length}<ChevronDown size={16}/></summary>
+        {archive.map(v=><div key={v.version} className="cbLine cbRow">
+           <div><strong>{v.role}</strong><small>№ {v.version} · {date(v.when)}{v.total?' · '+v.done+' из '+v.total+' шагов':''}</small></div>
+           <button className="cbLink" disabled={busy} onClick={()=>openVersion(v.version)}>Открыть <ArrowRight size={15}/></button>
+        </div>)}
+       </details>}
        <SavedChats token={key} journey={journey} accountVersion={account.version} onOpen={j=>{modal.current?.close();onRestore(j)}}/>
-       {account.versions.length>0?<div className="cbGroup"><h3><FolderClock/>Версии карты</h3>
-       {account.versions.slice(0,older?undefined:3).map(v=><div key={v.version} className="cbLine cbRow">
-          <div><strong>{v.role}</strong><small>№ {v.version} · {date(v.when)}{v.total?' · '+v.done+' из '+v.total+' шагов':''}</small></div>
-          <button className="cbLink" disabled={busy} onClick={()=>openVersion(v.version)}>Открыть <ArrowRight size={15}/></button>
-       </div>)}
-       {account.versions.length>3&&<button type="button" className="cbLink" aria-expanded={older} onClick={()=>showOlder(!older)}>{older?'Скрыть прежние версии':'Все версии · '+account.versions.length}</button>}
-       </div>:<p>Архив пока пуст.</p>}
-       
+       <button type="button" className="cbVisibility" data-testid="profile-visibility" title="Настроить доступ" disabled={busy} onClick={()=>change('Доступ')}>
+        {account.share?<Eye size={17}/>:<EyeOff size={17}/>}<span>{visibility}</span><ArrowRight size={17} aria-hidden="true"/>
+       </button>
      </div>}
      {tab==='Портфолио'&&<div className="cbGroup">
        <Portfolio token={key}/>
@@ -427,8 +629,8 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
      </div>}
      {tab==='События'&&<div className="cbGroup">
        {!ticket&&<RoomEntry token={key} initial={attendance} refresh={async()=>{
-         const result=await request<Account|{locked:true}>('/me',key)
-         if('locked' in result){lock(true);set();return}
+         const result=await readAccount(key)
+         if('locked' in result){lock(true);set();onPlanet(switchPlanet());return}
          set(result)
        }}/>}
        {ticket?<section className="cbGroup">
@@ -453,17 +655,19 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
      </div>}
      {tab==='Заявки'&&<div className="cbGroup">
        <h3>Курсы и работа</h3>
+       {chosen&&!child&&!chosen.school_area&&<button type="button" className="cbLink" onClick={openJobs}>Смотреть вакансии и стажировки <ArrowRight size={17}/></button>}
        <p>Заявку увидит организатор Пульса.</p>
        {account.applications.map(a=><section className="cbBlock" key={a.submission}>
-         <a href={a.url} target="_blank" rel="noopener noreferrer">{a.title} ↗</a>
+         {a.url?<a href={a.url} target="_blank" rel="noopener noreferrer">{a.title} ↗</a>:<strong>{a.title}</strong>}
          <small>{kind[a.kind]} · {status[a.status]} · {date(a.when)}</small>
+         {a.letter&&<details className="cbFold"><summary>Сопроводительное письмо<ChevronDown size={16}/></summary><p style={{whiteSpace:'pre-wrap'}}>{a.letter}</p></details>}
          {['pending','accepted'].includes(a.status)&&<button disabled={busy} className="cbLink" onClick={()=>update('/applications',{id:a.id,action:'cancel'},'Заявка в Пульсе отменена.')}>Отозвать заявку</button>}
        </section>)}
-       {!account.offers.length&&<small>Открытых предложений партнёра для выбранного направления пока нет.</small>}
+       {!account.offers.length&&<small>Открытых предложений партнёра по твоему профилю пока нет.</small>}
        {!account.share&&account.offers.length>0&&<button className="cbLink" onClick={()=>change('Доступ')}>Для подачи заявки разреши просмотр профиля работодателем →</button>}
-       {account.offers.filter(o=>!account.applications.some(a=>a.id===o.id&&a.status!=='cancelled')).map(o=>
+       {account.offers.filter(o=>o.kind==='course'&&!account.applications.some(a=>a.id===o.id&&a.status!=='cancelled')).map(o=>
         <section className="cbBlock" key={o.id}><small>{kind[o.kind]} · до {deadline(o.deadline)} включительно</small>
-        <a href={o.url} target="_blank" rel="noopener noreferrer">{o.title} ↗</a>
+        {o.url?<a href={o.url} target="_blank" rel="noopener noreferrer">{o.title} ↗</a>:<strong>{o.title}</strong>}
         {o.reason&&<small className="cbKey">{o.reason}</small>}
         {o.description.length<=120?<p>{o.description}</p>:<details className="cbFold"><summary>Описание<ChevronDown size={16}/></summary><p>{o.description}</p></details>}
         <button className="cbAction" disabled={busy||!account.share} onClick={()=>update('/applications',{id:o.id,action:'apply'},'Заявка доступна организатору в Пульсе.')}>Подать заявку в Пульсе</button>
@@ -479,7 +683,7 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
        {account.invites.length===0&&<small>{account.share?'Приглашений пока нет.':'Чтобы получать приглашения, открой профиль работодателю во вкладке «Доступ».'}</small>}
        {account.invites.slice(offset,offset+pageSize).map(i=><section key={i.id} className="cbBlock" data-testid="cabinet-invite">
          <strong>{i.topic}</strong>
-         {i.title&&<a href={i.url} target="_blank" rel="noopener noreferrer">{i.title} ↗</a>}
+         {i.title&&(i.url?<a href={i.url} target="_blank" rel="noopener noreferrer">{i.title} ↗</a>:<strong>{i.title}</strong>)}
          {i.status==='pending'?<div className="cbLine">
           <button className="cbAction" disabled={busy} onClick={()=>update('/reply',{id:i.id,answer:'accepted'},'Приглашение принято.')}>Принять</button>
           <button className="cbLink" disabled={busy} onClick={()=>update('/reply',{id:i.id,answer:'declined'},'Приглашение отклонено.')}>Отклонить</button>
@@ -517,10 +721,10 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
         {account.share?<>
           {journey&&chosen&&<button className="cbLink" disabled={busy} onClick={saveMap}>{account.selected===chosen.id?'Обновить прогресс':`Сменить направление на «${chosen.title}»`}</button>}
           <button className="cbAction" disabled={busy} onClick={()=>update('/preferences',{share:false},'Профиль скрыт.')}>Скрыть профиль и закрыть приглашения</button>
-        </>:shareRole?<><p>{chosen?'Сохраним карту':'Откроем сохранённую карту'} «{shareRole}». {test?'Тестовый HR':'Работодатель'} увидит роль, навыки, интересы, формат работы, прогресс, посещения и заявки. Имя и ответы скрыты.</p>
+        </>:shareRole?<><p>{chosen?'Сохраним карту':'Откроем сохранённую карту'} «{shareRole}». {test?'Тестовый HR':'Работодатель'} увидит начатые направления, навыки, интересы, опыт, статус поиска, формат работы, прогресс, посещения и отклики с письмами. Имя и ответы скрыты.</p>
           <button className="cbAction" data-testid="share-profile" disabled={busy} onClick={shareProfile}>Разрешить просмотр и приглашения</button>
         </>:<><p>Чтобы попасть в список кандидатов, сначала выбери направление.</p>
-          <button className="cbAction" disabled={busy} onClick={()=>!journey&&current?openVersion(current.version):modal.current?.close()}>{journey||current?'К выбору направления':'Вернуться на платформу'}</button>
+          <button className="cbAction" disabled={busy} onClick={()=>!journey&&current?openVersion(current.version):closeProfile()}>{journey||current?'К выбору направления':'Вернуться на платформу'}</button>
         </>}
         <label className="cbGroup">Желаемый формат работы<select disabled={busy} value={account.work_format} onChange={e=>update('/preferences',{work_format:e.target.value},'Формат работы сохранён.')}>
           <option value="">Не указывать</option><option>Удалённо</option><option>Гибрид</option><option>В офисе</option>
@@ -537,7 +741,7 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
          <small>При отзыве профиль скроется, кабинет приостановится, пропуска и подписки отключатся.</small>
          <button className="cbLink" disabled={busy} onClick={()=>revoke(!removeGuardian)}>{removeGuardian?'Отмена':'Отозвать согласие'}</button>
          {removeGuardian&&<button className="cbDanger" disabled={busy} onClick={()=>run(async()=>{
-           await request('/guardian',key,{agree:false});set(undefined);lock(true);revoke(false);allowGuardian(false);connect(false);onGuardian?.(false)
+           await request('/guardian',key,{agree:false});set(undefined);onPlanet(switchPlanet());lock(true);revoke(false);allowGuardian(false);connect(false);onGuardian?.(false)
          })}>Подтверждаю отзыв согласия</button>}
        </section>}
        <details className="cbFold" onToggle={e=>{if(!e.currentTarget.open)visible(false)}}><summary>Вход на другом устройстве<ChevronDown size={16}/></summary>{access}</details>
@@ -551,10 +755,22 @@ export default function Cabinet({journey,onRestore,minor=false,guardian=false,sb
          })}>Подтверждаю удаление</button></>}</section>
      </div>}
     </>}
+    </>}
     </div>
-    {feedback}
+    {!detail&&feedback}
    </div>
-  </dialog>
+ return <>
+  {!inNav&&<button type="button" className="minor cbOpen" ref={avatar} onClick={phoneProfile?.active?closeProfile:open} data-testid="cabinet-open"
+    aria-label="Профиль" aria-haspopup={phoneProfile?undefined:'dialog'} aria-current={phoneProfile?.active?'page':undefined}
+    aria-describedby={noticeId} title={pending?'Профиль · Есть новые сообщения':'Профиль'}>
+    <ProfileAvatar/>
+    {pending>0&&<span className="cbInviteDot" data-testid="cabinet-pending" aria-hidden="true"/>}
+  </button>}
+  <span id={noticeId} className="cbInviteHint" aria-live="polite">{pending>0?'Новых сообщений — '+pending:''}</span>
+  {phoneProfile?target&&createPortal(
+    <section ref={page} className="cbPage" aria-label="Профиль" data-testid="profile-page">{body}</section>,target
+  ):<dialog ref={modal} className="cbModal" aria-label="Профиль" onClose={closed}
+    onCancel={e=>{if(detail&&e.target===e.currentTarget){e.preventDefault();backToProfile()}}}>{body}</dialog>}
  </>
 }
 

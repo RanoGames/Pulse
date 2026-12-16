@@ -37,8 +37,11 @@ REASONS = {"time":"Не хватило времени", "unclear":"Непоня�
            "irrelevant":"Не подошли рекомендации", "technical":"Техническая ошибка",
            "other":"Другая причина", "restart":"Начали заново", "unknown":"Причину не указали"}
 TASKS = {"interview":"Вопрос анкеты", "plan":"Подбор материалов", "adjust":"Уточнение профиля",
-         "ask":"Ответ наставника", "rehearse":"Пробное собеседование"}
+         "ask":"Ответ наставника", "rehearse":"Пробное собеседование",
+         "hr_draft":"Черновик вакансии", "hr_review":"Разбор для работодателя", "git_review":"Разбор проекта"}
 ENDPOINTS = {"/api/interview":"interview", "/api/v1/interview":"interview", "/api/v1/plan":"plan",
+             "/api/v1/cabinet/hr/catalog/draft":"hr_draft", "/api/v1/cabinet/hr/review":"hr_review",
+             "/api/v1/cabinet/repositories/review":"git_review",
              "/api/v1/plan/adjust":"adjust", "/api/v1/plan/ask":"ask",
              "/api/v1/plan/feed":"feed", "/api/v1/plan/rehearse":"rehearse"}
 
@@ -463,7 +466,8 @@ async def measure(request, call_next):
     if not event or request.method != "POST":
         return await call_next(request)
     from fastapi.responses import JSONResponse
-    headers = request.headers.getlist(SESSION)
+    # Cabinet tools must never attach an employer's calls to a student's interview.
+    headers = [] if event in {"hr_draft","hr_review","git_review"} else request.headers.getlist(SESSION)
     raw = headers[0] if headers else str(uuid.uuid4())
     try:
         sid = session_id(raw)

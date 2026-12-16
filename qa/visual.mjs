@@ -23,10 +23,30 @@ try{
    })
    assert.equal(hidden,'','Clipped or covered control: '+hidden)
  }
+ async function bottomBar(ids){
+   const bar=by('phone-nav')
+   await bar.waitFor()
+   await settle()
+   assert.equal(await by('menu').count(),1,'Only one entry to the menu')
+   assert.equal(await by('cabinet-open').count(),1,'Only one entry to the profile')
+   assert.equal(await bar.getByTestId('cabinet-open').locator('span').textContent(),'Профиль')
+   const layout=await bar.evaluate(el=>{
+     const buttons=Array.from(el.querySelectorAll('button'))
+     return {ids:buttons.map(b=>b.dataset.testid),bottom:Math.round(innerHeight-el.getBoundingClientRect().bottom),
+       accessible:buttons.every(b=>{
+         const r=b.getBoundingClientRect()
+         return r.height>=44&&r.width>=44&&b.clientWidth+1>=b.scrollWidth
+           &&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+       })}
+   })
+   assert.deepEqual(layout,{ids,bottom:0,accessible:true})
+ }
  await p.goto(url.href)
  await visible(by('demo'))
+ assert.equal(await by('phone-nav').count(),0,'No navigation before a map exists')
  await by('demo').click()
  await visible(by('next'))
+ assert.equal(await by('phone-nav').count(),0,'Keep the form clear of the mobile bar')
  await by('next').click()
  const choice=by('example').first()
  await visible(choice)
@@ -53,10 +73,15 @@ try{
  })),plan)
  await p.reload()
  await by('map').waitFor()
+ await bottomBar(['map-top','ask','cabinet-open','tab-jobs','menu'])
  for(const large of [true,false]){
+   await by('cabinet-open').click()
    await by('access').click()
    await by('access-large').click()
    await p.keyboard.press('Escape')
+   await by('access-large').waitFor({state:'hidden'})
+   await p.keyboard.press('Escape')
+   await p.locator('.gMapTop').waitFor()
    for(const width of [320,390,690,768,919,920,981,1051,1200,1260,1366]){
      await p.setViewportSize({width,height:768})
      await settle()
@@ -66,18 +91,31 @@ try{
          overflow:document.documentElement.scrollWidth>innerWidth}
      })
      assert.deepEqual(layout,{large,rows:1,overflow:false},'Map navigation at '+width)
+     if(width<=919)await bottomBar(['map-top','ask','cabinet-open','tab-jobs','menu'])
+     else{
+       assert.equal(await by('phone-nav').count(),0)
+       assert.equal(await by('cabinet-open').count(),1)
+       assert.equal(await p.locator('.gNav').getByTestId('cabinet-open').count(),1)
+       assert.equal(await p.locator('.gNav').getByTestId('feed').count(),0)
+     }
    }
  }
  await p.setViewportSize({width:844,height:390})
  await by('ask').click()
- await visible(p.locator('.chatPrompts button').last())
+ const chat=by('chat-page')
+ await chat.waitFor()
+ assert.equal(await p.locator('dialog[open]').count(),0)
+ assert.equal(await chat.locator('.chatPrompts button').count(),0)
+ await visible(chat.getByLabel('Вопрос наставнику'))
+ await visible(chat.getByTestId('chat-solar').locator('canvas'))
  await p.setViewportSize({width:320,height:568})
- const input=p.getByLabel('Вопрос наставнику')
+ const input=chat.getByLabel('Вопрос наставнику')
  await input.fill('Как мне попасть на собеседование?')
  await input.press('Enter')
- await visible(p.locator('.chatNext button').last())
+ await visible(chat.locator('.chatNext button').last())
  await visible(input)
- await p.keyboard.press('Escape')
+ await by('map-top').click()
+ await p.locator('[data-testid="switch-track"][data-direction="'+plan.tracks[0].id+'"]').click()
  await by('tab-extra').click()
  await by('practice-interview').click()
  await p.getByLabel('Ответ на собеседовании').fill('Сравнил заявки за два месяца в SQL. Показал команде график. Число заявок выросло в два раза.')
