@@ -148,6 +148,40 @@ def test_gigachat_only_receives_known_terms_and_metrics(api,writer,monkeypatch):
     assert len(writer.calls)==4
 
 
+def test_mod_report_keeps_fixed_loader_labels_without_sending_names(api,writer,monkeypatch):
+    user=connected(api)
+    writer.engine,writer.local="gigachat",""
+    files=["build.gradle.kts", "internal/src/main/java/ExampleOnly.java",
+           "internal/src/main/resources/fabric.mod.json",
+           "internal/src/main/templates/META-INF/neoforge.mods.toml"]
+    monkeypatch.setattr(public_git,"inspect_project",lambda _:{"files":files})
+    local=api(PATH,user,{**REQUEST,"use_model":False})["item"]["review"]
+    assert not writer.calls and local["engine"]=="rules" and local["points"]==0
+    assert local["languages"]=={"Java":1}
+    for label in ("Minecraft","Fabric","NeoForge","Gradle"):
+        assert label in str(local["signals"])
+    assert "Fabric" in local["next"] and "NeoForge" in local["next"]
+    generated=api(PATH,user,{**REQUEST,"compose_cloud":True})["item"]["review"]
+    assert generated["signals"]==local["signals"] and generated["next"]==WRITTEN["next"]
+    [(mode,facts)]=writer.calls
+    assert mode=="cloud" and facts["конфигурации"]==["Fabric","Gradle","Minecraft","NeoForge"]
+    assert "internal" not in str(facts) and all(path not in str(facts) for path in files)
+
+
+def test_mod_report_only_uses_exact_manifest_evidence(api,writer,monkeypatch):
+    user=connected(api)
+    files=["build.gradle", "src/main/java/Fabric.java", "src/main/resources/fabric.mod.json.bak",
+           "docs/fabric.mod.json", "src/test/resources/META-INF/neoforge.mods.toml"]
+    monkeypatch.setattr(public_git,"inspect_project",lambda _:{"files":files,"readme":"Minecraft NeoForge Fabric"})
+    regular=api(PATH,user,{**REQUEST,"use_model":False})["item"]["review"]
+    assert "Minecraft" not in str(regular)
+    files.append("src/main/resources/fabric.mod.json")
+    fabric=api(PATH,user,{**REQUEST,"use_model":False})["item"]["review"]
+    assert "Fabric" in fabric["next"] and "NeoForge" not in str(fabric)
+    for field in ("skills","complexity","readiness","languages","score_reason","points"):
+        assert fabric[field]==regular[field]
+
+
 def test_unlink_during_gigachat_invalidates_response(api,writer):
     user=connected(api)
     writer.engine,writer.local="gigachat",""

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
 import {mkdir,mkdtemp,writeFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
 import {launchBrowser} from './browser.mjs'
@@ -15,52 +16,33 @@ async function api(path,token,data){
   assert.equal(res.status,200,path)
   return res.json()
 }
-const plan=await api('plan',null,{minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]})
+const hex=()=>randomBytes(16).toString('hex')
 const browser=await launchBrowser()
 try{
  for(const width of [1280,390]){
   const {page,context,capture,checkResults}=await makeSession(browser,{width,height:860,mobile:width<920,name:'git-projects-'+width})
   const by=id=>page.getByTestId(id)
   const btn=name=>page.getByRole('button',{name,exact:true})
-  const {token,state}=await api('cabinet/create',null,{consent:true,minor:false,guardian:false})
+  const {token}=await api('cabinet/register',null,{login:'Git_'+hex().slice(0,12),password:hex(),consent:true,planet_seed:hex()})
+  const plan=await api('plan',token,{minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]})
   const journey={plan,selected:'14',started:['14'],done:{},played:{}}
-  await api('cabinet/versions',token,{version:state.version,journey})
+  await api('cabinet/versions',token,{version:0,journey})
   const reviews=[]
   page.on('request',req=>{if(req.url().endsWith('/repositories/review'))reviews.push(req.postDataJSON())})
   page.on('pageerror',err=>console.log(err.message))
   try{
+   await page.addInitScript(key=>sessionStorage.setItem('pulse.cabinet.session',key),token)
    await page.goto(url.href)
-   await by('stage-student').waitFor()
-   await page.evaluate(({journey,token})=>{
-    sessionStorage.setItem('pulse.gallery.v1',JSON.stringify({step:'results',restored:true,person:{minor:false,year:'1'},answers:[],journey}))
-    sessionStorage.setItem('pulse.cabinet.session',token)
-   },{journey,token})
-   await page.reload()
-   await by('study-streak').waitFor()
-   if(width===1280){
-     const sent=[]
-     page.on('request',req=>{if(req.url().endsWith('/plan/ask'))sent.push(req.url())})
-     await by('ask').click()
-     const input=page.getByLabel('Вопрос наставнику')
-     await input.fill('Проверь проект (https://github.com/example/travel)')
-     await page.getByRole('button',{name:'Спросить наставника'}).click()
-     await by('git-url').waitFor()
-     assert.equal(await by('git-url').inputValue(),'https://github.com/example/travel')
-     await by('git-mismatch').waitFor()
-     assert.equal(await by('git-profile-link').count(),1)
-     assert.equal(sent.length,0)
-     await page.locator('dialog.aiOverlay button[aria-label="Закрыть"]').click()
-     await page.goto(url.href)
-     await by('study-streak').waitFor({state:'attached'})
-   }
-   await by('cabinet-open').click()
-   await btn('Портфолио').click()
-   // Intercept the external project and cloud leg only. Never fetch a remote repository in QA.
+   await by('ask').waitFor()
+   // Mock Git and cloud traffic. The authenticated student and local review are real.
    const projects=[]
    const cloud=[]
    let responseMode='generated'
-   const profile='https://github.com/example'
-   const project={name:'travel',url:profile+'/travel'}
+   const profile='https://github.com/3ako'
+   const project={name:'ZakoOpt',url:profile+'/ZakoOpt'}
+   const other={name:'weather',url:profile+'/weather'}
+   const sources=[{url:profile,host:'github.com'}]
+   const listed=width===1280
    const issued=[]
    await page.route('**/repositories/challenge',r=>{
      assert.deepEqual(r.request().postDataJSON(),{url:project.url})
@@ -69,10 +51,14 @@ try{
      return r.fulfill({json:{file,expires:Math.floor(Date.now()/1000)+900,replaces:false}})
    })
    await page.route('**/api/health',r=>r.fulfill({json:{mode:'gigachat',database:'sqlite',status:'ok'}}))
+   await page.route('**/cabinet/repositories',r=>r.fulfill({json:projects.length?sources:[]}))
    await page.route('**/repositories/projects',r=>{
-     projects.push(r.request().postDataJSON())
-     const other={name:'weather',url:profile+'/weather'}
-     return r.fulfill({json:{sources:[{url:profile,host:'github.com'}],projects:[projects.at(-1).url===other.url?other:project]}})
+     assert.equal(r.request().method(),'POST')
+     assert.ok(r.request().headers().authorization==='Bearer '+token)
+     const data=r.request().postDataJSON()
+     projects.push(data)
+     const rows=data.url===profile?(listed?[other,project]:[other]):[data.url===other.url?other:project]
+     return r.fulfill({json:{sources,projects:rows}})
    })
    await page.route('**/repositories/review',r=>{
      const data=r.request().postDataJSON()
@@ -86,34 +72,64 @@ try{
        control_verified:verified,engine:generated?'gigachat':'rules',generated,
        ...(data.include_code?{code_samples_used:responseMode==='generated'?2:0}:{}),
        assessment:'Обнаружено несколько модулей.',
-       next:'Добавь тест на пересадку.',question:'Как определяется остановка?'}
-     return r.fulfill({json:{item:{title:'travel',review},exp:0,signature:'test'}})
+       next:'Добавь тест на ошибку ввода.',question:'Как обрабатываются ошибки ввода?'}
+     return r.fulfill({json:{item:{title:data.title,review},exp:0,signature:'test'}})
    })
-   await by('git-projects').locator('summary').click()
-   await by('git-url').fill('https://github.com/example/travel')
-   await by('git-mismatch').waitFor()
-   await by('git-profile-link').click()
-   assert.equal(await by('git-url').inputValue(),profile)
-   assert.deepEqual(projects,[])
-   await by('git-find').click()
-   await by('git-match').waitFor()
-   assert.deepEqual(projects,[{url:profile,remember:true}])
+   const sent=[]
+   await page.route('**/plan/ask',r=>{sent.push(r.request().url());return r.abort()})
+   const connect=async()=>{
+     assert.equal(await by('git-url').inputValue(),project.url)
+     await by('git-find').filter({hasText:'Подключить 3ako и открыть ZakoOpt'}).waitFor()
+     assert.equal(await by('git-mismatch').count(),0)
+     await by('git-find').click()
+     await by('git-title').waitFor()
+     assert.equal(await by('git-title').inputValue(),project.name)
+     assert.deepEqual(projects,[{url:profile,remember:true},...(listed?[]:[{url:project.url,remember:false}])])
+     assert.deepEqual(cloud,[])
+     assert.deepEqual(issued,[])
+     assert.equal(sent.length,0)
+     await capture('project-form')
+     console.log('PASS',width,'direct link',listed?'in profile list':'via second lookup')
+   }
+   await by('ask').click()
+   const input=page.getByLabel('Вопрос наставнику')
+   await input.fill(listed?'Проверь проект ('+project.url+')':project.url)
+   await input.press('Enter')
+   await by('git-url').waitFor()
    assert.equal(await by('git-url').inputValue(),project.url)
-   for(const link of ['https://github.com/other/travel','https://github.com/example-other/travel',
-     'https://github.com/example/travel/blob/main/README.md','https://github.com.evil.invalid/example/travel']){
+   await by('git-find').filter({hasText:'Подключить 3ako и открыть ZakoOpt'}).waitFor()
+   assert.equal(await by('git-mismatch').count(),0)
+   assert.deepEqual(projects,[])
+   assert.equal(sent.length,0)
+   await capture('direct-link')
+   if(listed)await connect()
+   await page.locator('dialog.aiOverlay button[aria-label="Закрыть"]').click()
+   await by('cabinet-open').click()
+   await by('profile-page').waitFor()
+   await btn('Портфолио').click()
+   await by('git-projects').locator('summary').click()
+   if(!listed){
+     await by('git-url').fill(project.url)
+     await connect()
+     await btn('Источники').click()
+   }
+   const count=projects.length
+   for(const link of ['https://github.com/other/ZakoOpt','https://github.com/3ako-other/ZakoOpt',
+     project.url+'/blob/main/README.md','https://github.com.evil.invalid/3ako/ZakoOpt']){
       await by('git-url').fill(link)
       await by('git-mismatch').waitFor()
       assert.equal(await by('git-find').isDisabled(),true)
    }
-   assert.equal(projects.length,1)
+   assert.equal(projects.length,count)
    await by('git-url').fill(project.url)
    await by('git-find').click()
    await by('git-title').waitFor()
-   assert.deepEqual(projects[1],{url:project.url,remember:false})
-   assert.equal(await by('git-title').inputValue(),'travel')
-   await by('git-contribution').fill('Добавил точки пересадки')
+   assert.deepEqual(projects.slice(count),[{url:project.url,remember:false}])
+   assert.equal(await by('git-title').inputValue(),project.name)
+   await by('git-contribution').fill('Добавил проверку ошибок ввода')
    await by('git-ai-none').click()
    await by('git-use-model').waitFor()
+   await page.getByText(/Осталось запросов с этого IP.+5 из 5/).waitFor()
    assert.equal(await by('git-use-model').isChecked(),false)
    const include=by('git-include-code')
    assert.equal(await include.count(),0)
@@ -184,7 +200,24 @@ try{
    assert.equal(await by('git-use-model').isChecked(),false)
    await by('git-use-model').check()
    assert.equal(await include.isChecked(),false,'Consent does not follow a different repository')
-   await btn('Источники').click()
+   // Another tab can use the last request after the student has opted into AI.
+   await page.route('**/api/v1/ai/allowance',r=>r.fulfill({json:{remaining:0}}))
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+   await by('git-limit').waitFor()
+   assert.equal(await by('git-use-model').count(),0)
+   assert.equal(await include.count(),0)
+   await by('git-contribution').fill('Добавил проверку ошибок ввода')
+   await by('git-ai-none').click()
+   await btn('Разобрать без ИИ').click()
+   await by('git-engine').waitFor()
+   const offline=cloud.at(-1)
+   assert.equal(offline.url,other.url)
+   assert.equal(offline.use_model,false)
+   assert.equal(offline.compose_cloud,false)
+   assert.equal(offline.include_code,undefined)
+   assert.match(await by('git-engine').innerText(),/без генерации/)
+   console.log('PASS',width,'exhausted allowance, rules-only review')
+   await btn('Другой проект').click()
    await by('git-local').click()
    await by('git-picker').setInputFiles(folder)
    await by('git-title').fill('Маршруты Авроры')
@@ -193,7 +226,7 @@ try{
    await by('git-help').fill('Агент написал тесты. Я проверил крайние случаи.')
    await by('git-review').click()
    await by('git-report').waitFor()
-   assert.equal(reviews.length,6)
+   assert.equal(reviews.length,7)
    const localReview=reviews.at(-1)
    assert.deepEqual(localReview.local.languages,{Python:4})
    assert.equal(localReview.compose_cloud,false)

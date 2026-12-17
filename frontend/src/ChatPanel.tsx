@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ComponentPropsWithRef,typ
 import {createPortal} from 'react-dom'
 import {Check,ChevronRight,FolderGit2,History,LockKeyhole,MessageCircle,PanelLeft,Search,SlidersHorizontal,SquarePen,Trash2,X} from 'lucide-react'
 import type {Journey,Track} from './api'
-import {studentHeaders} from './api'
+import {useAiAllowance} from './useAiAllowance'
 import {chatBook,threadName,type ChatScope,type ChatThread} from './chatThreads'
 import {startedTracks} from './Pathways'
 import {Planet,planetTone} from './Planet'
@@ -66,22 +66,7 @@ export function ChatPanel({j,scope,used,busy,header,onScope,onPick,onRemove,clos
   const overlay=useRef<HTMLDialogElement>(null)
   const book=chatBook(j)
   const others=book.threads.filter(x=>x.id!==book.active)
-  const [left,setLeft]=useState<number>()
-  useEffect(()=>{
-    let revision=0
-    const get=()=>{
-      const read=++revision
-      void fetch('/api/v1/ai/allowance',{headers:studentHeaders(),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})
-        .then(async r=>r.ok?await r.json():undefined)
-        .then(info=>{if(read===revision&&Number.isInteger(info?.remaining))setLeft(info.remaining)})
-        .catch(()=>{})
-    }
-    const change=(e:Event)=>{revision++;setLeft((e as CustomEvent<number>).detail)}
-    get()
-    window.addEventListener('focus',get)
-    window.addEventListener('pulse:ai-left',change)
-    return ()=>{revision++;window.removeEventListener('focus',get);window.removeEventListener('pulse:ai-left',change)}
-  },[])
+  const left=useAiAllowance()
   const current=book.threads.find(x=>x.id===book.active)
   const tracks=scopeTracks(j,scope)
   const [query,search]=useState('')

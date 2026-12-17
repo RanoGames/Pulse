@@ -134,6 +134,20 @@ def test_large_tree_keeps_tests_ci_and_source_and_ignores_executable_readme(remo
     assert set(important) <= set(project["files"]) and not project["readme"] and len(calls) == 2
 
 
+def test_large_tree_keeps_both_mod_loaders_even_after_repeated_modules(remote):
+    calls, responses = remote
+    files = ["build.gradle", "v1/src/main/resources/META-INF/neoforge.mods.toml"]
+    files += [f"v{i}/src/main/resources/META-INF/neoforge.mods.toml" for i in range(2, 203)]
+    files += [f"v1/src/main/java/unit{i}.java" for i in range(550)]
+    files += ["common/src/main/resources/fabric.mod.json"]
+    responses.extend([_META, {"tree": [blob(path) for path in files]}])
+    project = git.inspect_project("github.com/alice/demo")
+    assert project["truncated"] and len(project["files"]) == 400
+    assert {files[0], files[1], files[-1]} <= set(project["files"])
+    assert any(path.endswith(".java") for path in project["files"])
+    assert len(calls) == 2
+
+
 def test_gitlab_public_personal_list_and_paged_tree(remote):
     calls, responses = remote
     responses.extend([[_LAB], _LAB, [blob(f"src/{i}.ts") for i in range(100)], [blob("README"), blob("spec/unit.ts")],
