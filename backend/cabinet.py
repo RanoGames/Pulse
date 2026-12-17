@@ -20,6 +20,7 @@ import hr_assistant
 import hr_review
 import opportunities
 import pilot
+import student_auth
 import student_jobs
 import trajectory
 from cabinet_store import archive, chosen, demo_address, issue_demo_pass, latest, organizer_scope, owner_id, profile, summary, test_hr_session
@@ -47,7 +48,7 @@ def auth(authorization: str = Header(default="")):
 
 
 def student(token: str = Depends(auth)):
-    return owner_id(token)
+    return student_auth.resolve(token)
 
 
 async def organizer(token: str = Depends(auth)):
@@ -66,7 +67,9 @@ async def organizer(token: str = Depends(auth)):
 
 def account(db, owner, *, allow_locked=False):
     data = db.one(owner)
-    if not data:
+    # Check after locking the account so an old key cannot write over a
+    # concurrent registration. Keep the owner ID for file and history links.
+    if not data or (isinstance(owner, student_auth.LegacyOwner) and data.get("login")):
         raise HTTPException(401, "Кабинет не найден. Проверь ключ доступа и партнёра.")
     if not allow_locked and data.get("minor") and not data.get("guardian"):
         raise HTTPException(403,"Нужно согласие законного представителя.")
@@ -87,8 +90,13 @@ class Consent(Strict):
     planet_seed: PlanetSeed | None = None
 
 
+class Registration(Consent, student_auth.Credentials):
+    consent: StrictBool
+
+
 class Guardian(Strict):
     agree: StrictBool
+    minor: StrictBool = False
 
 
 class Journey(Strict):
@@ -106,6 +114,7 @@ class Journey(Strict):
 class Save(Strict):
     version: int = Field(ge=0)
     journey: Journey
+    automatic: StrictBool = False
 
 
 class Prefs(Strict):
@@ -260,6 +269,7 @@ def view(a, db=None):
     offers = student_jobs.offers(latest(a), db=db, minor=a.get("minor"),
                                  include_courses=True, recommendations=True) if track else []
     return {"id": a["id"], "share": a["share"], "notify": a["notify"],
+            **({"login": a["login"]} if a.get("login") else {}),
             **({"partner": hr_partners.identity()} if not test_hr_session.get() and hr_partners.registry() else {}),
             "planet_seed": a.get("planet_seed"),
             "pilot": "pilot" in a, "pilot_available": pilot.eligible(a),
@@ -300,19 +310,77 @@ def partners():
     return {"partners": [] if test_hr_session.get() else hr_partners.directory()}
 
 
-@router.post("/create")
-def create(data: Consent):
+def new_account(data: Consent):
     if data.minor and not data.guardian:
         raise HTTPException(403,"Для сохранения необходимо согласие законного представителя.")
-    token = secrets.token_urlsafe(32)
     a = {"id": secrets.token_hex(8), "created": now(), "versions": [], "share": False, "notify": False,
          "minor":data.minor,"guardian":data.minor and data.guardian,
          "events": [], "notes": [], "invites": [], "follow": []}
     if data.planet_seed is not None:
         a["planet_seed"] = data.planet_seed
+    return a
+
+
+@router.post("/create")
+def create(data: Consent):
+    a = new_account(data)
+    token = secrets.token_urlsafe(32)
     with archive() as db:
         db.add(owner_id(token), a)
     return {"token": token, "state": view(a)}
+
+
+@router.post("/register")
+def register(data: Registration, request: Request):
+    if not data.consent:
+        raise HTTPException(403, "Для регистрации нужно согласие на хранение данных.")
+    headers = request.headers.getlist("authorization")
+    if len(headers) > 1:
+        raise HTTPException(401, "Укажи один ключ доступа.")
+    previous = auth(headers[0]) if headers else None
+    if previous and previous.startswith(student_auth.SESSION_PREFIX):
+        raise HTTPException(409, "Ты уже вошёл. Выйди перед созданием другого аккаунта.")
+    a = new_account(data)
+    identity = student_auth.reserve(request, data, registering=True)
+    record = student_auth.password_record(data.password)
+    owner = owner_id(previous or secrets.token_urlsafe(32))
+    with archive() as db:
+        if previous:
+            a = account(db, student_auth.LegacyOwner(owner))
+            if data.minor and not a.get("minor"):
+                raise HTTPException(409, "Для детской карты нужен отдельный кабинет с согласием представителя.")
+            if data.planet_seed and not a.get("planet_seed"):
+                a["planet_seed"] = data.planet_seed
+        a["login"] = data.login
+        if previous:
+            db.put(owner,a)
+        else:
+            db.add(owner,a)
+        student_auth.bind(db,identity,owner,record)
+        token = student_auth.issue(db,owner,identity,record)
+        return {"token":token, "state":view(a,db)}
+
+
+def locked_state(a):
+    return {"locked":True,"minor":True,"guardian":False,
+            **({"login":a["login"]} if a.get("login") else {})}
+
+
+@router.post("/login")
+def login(data: student_auth.Credentials, request: Request):
+    identity = student_auth.reserve(request, data, registering=False)
+    owner,record = student_auth.verify(identity,data.password)
+    with archive() as db:
+        a = account(db,owner,allow_locked=True)
+        token = student_auth.issue(db,owner,identity,record)
+        state = locked_state(a) if a.get("minor") and not a.get("guardian") else view(a,db)
+        return {"token":token,"state":state}
+
+
+@router.post("/logout")
+def logout(token: str = Depends(auth)):
+    student_auth.revoke(token)
+    return {"logged_out":True}
 
 
 @router.post("/planet")
@@ -332,7 +400,7 @@ def me(owner: str = Depends(student)):
     with archive() as db:
         a = account(db, owner,allow_locked=True)
         if a.get("minor") and not a.get("guardian"):
-            return {"locked":True,"minor":True,"guardian":False}
+            return locked_state(a)
         if a["notify"]:
             # A refresh often finds nothing. Avoid rewriting the entire learning archive.
             previous=json.dumps([a["notes"],a["follow"],a.get("life")],ensure_ascii=False)
@@ -356,6 +424,10 @@ def hide(a):
 def guardian(data:Guardian,owner:str=Depends(student)):
     with archive() as db:
         a=account(db,owner,allow_locked=True)
+        # A registration made before the interview does not yet know the
+        # student's age. Never reclassify an existing adult learning history.
+        if data.minor and data.agree and a.get("login") and not a["versions"]:
+            a["minor"]=True
         if not a.get("minor"):
             raise HTTPException(409,"Этому кабинету не требуется согласие представителя.")
         a.update(guardian=data.agree,guardian_updated=now())
@@ -370,7 +442,7 @@ def guardian(data:Guardian,owner:str=Depends(student)):
             for record in a["events"]:
                 record.pop("pass",None)
             db.put(owner,a)
-            return {"locked":True,"minor":True,"guardian":False}
+            return locked_state(a)
         return persist(db,owner,a)
 
 
@@ -408,6 +480,8 @@ def append_version(a,j):
 def save(data: Save, owner: str = Depends(student)):
     with archive() as db:
         a = account(db, owner)
+        if data.automatic and a["share"]:
+            raise HTTPException(409, "Профиль открыт работодателю. Сохрани изменения вручную в профиле.")
         versions = a["versions"]
         if data.version != (versions[0]["version"] if versions else 0):
             raise HTTPException(409, "На другом устройстве сохранили новую версию. Обнови кабинет.")

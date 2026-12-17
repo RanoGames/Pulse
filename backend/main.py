@@ -134,6 +134,8 @@ async def framing(request:Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def invalid_request(_request: Request, _exc: RequestValidationError):
     # Never echo the original answers or unrecognised personal details in errors.
+    if _request.url.path in ("/api/v1/cabinet/login", "/api/v1/cabinet/register"):
+        return JSONResponse(status_code=422, content={"detail":"Проверь логин (3–32 символа) и пароль (8–128 символов)."})
     return JSONResponse(status_code=422, content={"detail": "Проверь данные профиля и ответы."})
 
 

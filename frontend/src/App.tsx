@@ -5,7 +5,10 @@ import Voice from './Voice'
 import {useInstallApp} from './InstallApp'
 import {endConversation} from './sessionMetrics'
 import Career,{Tuning,type CoursePanel} from './Career'
-import Cabinet,{clearCabinetSession,session} from './Cabinet'
+import Cabinet,{clearCabinetSession,session,request as cabinetRequest} from './Cabinet'
+import {clearStudentPractice} from './StudentStorage'
+import {registered,student,updateStudentState,flushMap} from './studentSession'
+import {useStudentSave} from './useStudentSave'
 import {PlanetOwner,initialPlanet} from './PlanetIdentity'
 import StreakProvider from './StreakProvider'
 import JobsPage from './JobsPage'
@@ -59,6 +62,8 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  const title=useRef<HTMLHeadingElement>(null)
  const answerBox=useRef<HTMLTextAreaElement>(null)
  const {person:p,step,answers,survey,draft,journey}=s
+ const signedIn=!embedded&&!demoStudent&&registered()
+ const saveError=useStudentSave(signedIn&&!s.sampleMode&&step==='results'?journey:undefined)
  const school=p.stage==='school'||p.year.endsWith('класс')
  const graduate=p.stage==='graduate'
  const collected=withProject(p,answers)
@@ -88,9 +93,9 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    if(page!=='map')visit('map')
    endConversation(reason);setReason('restart')
    close();error('');editing(undefined);correct('');mic(false);play(false);rate(0);setTuning(undefined);showAll(false);setUndo(undefined)
-   try{for(const key of Object.keys(sessionStorage))if(/^pulse\.(lab|rehearsal|admission)\./.test(key))sessionStorage.removeItem(key)}catch{/* optional */}
+   clearStudentPractice()
    if(embedded){setS(blank);void request([],false,undefined,blank.person)}
-   else{clearCabinetSession();setS(initial)}
+   else{if(!signedIn)clearCabinetSession();setS(initial)}
  }
  function loadCabinet(next:Journey){
    if(page!=='map')visit('map')
@@ -108,6 +113,13 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    if(busy)return
    working(true);error('')
    try{
+     if(step==='education'&&signedIn&&!s.sampleMode&&profile.minor){
+       if(!profile.guardian&&!student?.guardian)throw Error('Для сохранения в аккаунте нужно согласие законного представителя. Без него можно выйти и продолжить как гость.')
+       if(!student?.minor||!student.guardian){
+         const state=await cabinetRequest<{id:string,minor:boolean,guardian:boolean,share:boolean}>('/guardian',session(),{agree:true,minor:true})
+         updateStudentState(state)
+       }
+     }
      const r=await interview(profile,list,finish)
      let next:Journey|undefined
      if(!r.question){
@@ -322,12 +334,17 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
      {dock&&!phone&&<PhoneNav {...dock} desktop/>}
      {!dock&&<div className="gNavSlot" ref={setNav}/>}
      <div className="gToolbar">
-       {profileButton}
+       {stage&&!inProfile&&!embedded&&!demoStudent&&!session()?<nav className="accountEntry" aria-label="Аккаунт">
+         <a href="#login" data-testid="login-open">Войти</a>
+         <a href="#register" className="createStudent" data-testid="register-open">Регистрация</a>
+       </nav>:<>{stage&&signedIn&&student&&<span className="studentLogin" data-testid="student-login">{student.login}</span>}{profileButton}</>}
        {!dock&&!inProfile&&<button className="gRound" data-testid="menu" aria-label="Меню" title="Меню" aria-haspopup="dialog" aria-expanded={modal==='menu'} onClick={()=>open('menu')}>{phone?<Ellipsis/>:<Menu size={20}/>}</button>}
      </div>
      {!stage&&!result&&!inProfile&&<Progress progress={progress}/>}
    </header>}
    {stage&&!embedded&&!inProfile&&install.banner}
+   {saveError&&result&&!inProfile&&!isPlaying&&<div className="studentSync" role="alert">{saveError}
+     <button className="gText" onClick={()=>profileRef.current?.open()}>Открыть профиль</button></div>}
    <main className="gMain" aria-busy={busy}>
      {result?<><Career embedded={embedded} panel={panel} panelShow={panelShow} nav={{bar:dock?null:nav,menu:mapMenu,closeMenu:close,dock,jobs:embedded?undefined:openJobs,
         profilePending,openProfile:embedded?undefined:()=>profileRef.current?.open()}} journey={result} save={journey=>update({journey})} restored={s.restored}
@@ -372,7 +389,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    </Sheet>}
    {modal==='help'&&<Sheet title="Как это работает" close={close}>
      <ol className="gHow"><li>Выбери этап учёбы и расскажи об интересах. Отвечай текстом, голосом или выбери вариант.</li><li>Проверь выводы и попробуй рабочие ситуации в каждой профессии.</li><li>Выбери направление. В карте появятся задания и материалы для старта.</li></ol>
-     <p>Черновик остаётся в этой вкладке. Для входа с другого устройства сохрани карту в кабинете.</p>
+     <p>Черновик беседы остаётся в этой вкладке. После выбора направления карта сохраняется в аккаунте. Если профиль открыт работодателю, сохраняй изменения вручную.</p>
      <a className="link" href="/api/v1/guide.pdf" target="_blank" rel="noopener noreferrer">Инструкция в PDF</a>
    </Sheet>}
    {modal==='stage'&&branch&&<Sheet title="Изменить этап учёбы?" close={close}>
@@ -413,7 +430,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
          <select value={reason} onChange={event=>setReason(event.target.value)}>
           <option value="restart">Можно не отвечать</option><option value="unclear">Неясно, что делать</option><option value="irrelevant">Не подходят рекомендации</option><option value="time">Слишком долго</option><option value="technical">Что-то сломалось</option><option value="other">Другая причина</option>
          </select></label>}
-      <div className="actions"><button type="button" className="primary" disabled={busy} onClick={reset}>Начать заново</button><button type="button" className="link" onClick={close}>Отмена</button></div>
+      <div className="actions"><button type="button" className="primary" disabled={busy} onClick={()=>{if(!signedIn)reset();else void flushMap().then(reset).catch(e=>{close();error(warning(e))})}}>Начать заново</button><button type="button" className="link" onClick={close}>Отмена</button></div>
    </Sheet>}
  </div></StudentAppearance></StreakProvider></PlanetOwner.Provider>
 }

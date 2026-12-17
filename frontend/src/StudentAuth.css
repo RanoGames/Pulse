@@ -1,0 +1,113 @@
+.studentAuth {
+  min-width:0;color:var(--fg);letter-spacing:-.018em;line-height:1.45;overflow-wrap:anywhere;
+}
+.studentAuth.authFull {
+  display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);align-items:center;
+  gap:clamp(28px,6vw,92px);width:min(1120px,calc(100% - 2*var(--gutter)));
+  margin:16px auto clamp(20px,6dvh,68px);
+}
+.studentAuth .authPanel {
+  min-width:0;width:100%;max-width:460px;margin-inline:auto;
+}
+.studentAuth .authArt {
+  width:min(100%,74dvh);justify-self:center;align-self:center;min-width:0;
+}
+.studentAuth .authMini {display:none}
+.studentAuth .authTitle h1 {
+  font-size:clamp(2.35rem,4vw,3.55rem);line-height:1.08;
+  letter-spacing:-.06em;font-weight:650;
+}
+.studentAuth .authTitle span {color:var(--green)}
+.studentAuth p.authIntro {
+  color:var(--muted);font-size:1rem;margin:5px 0 20px;line-height:1.45;
+}
+.studentAuth p.authPartner {
+  margin:0 0 9px;color:var(--green);font-size:.92rem;font-weight:580;
+}
+.studentAuth button.authSwitch {
+  min-height:44px;padding-inline:3px;color:var(--green);font-weight:600;line-height:1.25;
+}
+.studentAuth .authOptions button:hover,.studentAuth button.authSwitch:hover {
+  text-decoration:underline;text-underline-offset:4px;color:var(--green);
+}
+.studentAuth form,.studentAuth .authField {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:19px;
+}
+.studentAuth .authField {gap:7px}
+.studentAuth .authField label {font-size:.96rem;font-weight:570;color:var(--fg)}
+.studentAuth .authField small {color:var(--muted);font-size:.84rem;line-height:1.4}
+.studentAuth .authField input:not([type=checkbox]) {
+  margin:0;height:54px;padding:12px 16px;font-size:1rem;border-radius:16px;
+  background:var(--bg-surface-solid);color:var(--fg);border:1px solid var(--border-strong);
+}
+.studentAuth .authField input:not([type=checkbox]):is(:hover,:focus) {border-color:var(--green)}
+.studentAuth .authPassword {position:relative}
+.studentAuth .authPassword input:not([type=checkbox]) {padding-right:56px}
+.studentAuth .authPassword button {
+  position:absolute;right:5px;top:50%;margin-top:-22px;width:44px;height:44px;
+  border-radius:12px;color:var(--muted);
+}
+.studentAuth .authPassword button:hover {background:var(--accent-soft);color:var(--green)}
+.studentAuth .authCheck {
+  display:flex;gap:11px;align-items:flex-start;color:var(--muted);font-size:.89rem;line-height:1.43;
+  cursor:pointer;min-height:44px;
+}
+.studentAuth .authCheck input[type=checkbox] {
+  flex:none;margin:1px 0 0;width:20px;height:20px;min-height:20px;
+  appearance:auto;padding:0;cursor:pointer;accent-color:var(--green);box-shadow:none;
+}
+.studentAuth .authCheck:hover {color:var(--fg)}
+.studentAuth .authField input:not([type=checkbox])[aria-invalid=true] {border-color:var(--state-error)}
+.studentAuth .authCheck input[aria-invalid=true] {outline:1px solid var(--state-error)}
+.studentAuth p[role=alert] {margin:0;color:var(--state-error);font-size:.94rem;line-height:1.43}
+.studentAuth form button.gPrimary {width:100%;font-size:1.04rem;min-height:54px}
+.studentAuth form[aria-busy=true] .gPrimary svg {animation:authSpin 1s linear infinite}
+@keyframes authSpin {to{transform:rotate(1turn)}}
+.studentAuth .authOptions {
+  display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 20px;margin-top:8px;
+}
+.studentAuth .authOptions button {min-height:44px;color:var(--muted);font-size:.93rem;font-weight:510}
+.studentAuth.authCompact {
+  container-type:inline-size;width:100%;padding:clamp(16px,2.1vw,26px);
+  border:1px solid var(--edge);border-radius:22px;background:var(--bg-surface-solid);
+}
+.studentAuth.authCompact .authPanel {max-width:none}
+.studentAuth.authCompact .authTitle h2 {display:block;font-size:1.4rem;line-height:1.2}
+.studentAuth.authCompact p.authIntro {margin:6px 0 14px;font-size:.95rem}
+.studentAuth.authCompact form {gap:15px}
+.studentAuth.authCompact .authField input:not([type=checkbox]) {height:49px}
+.studentAuth.authCompact button.gPrimary {min-height:48px}
+@container (min-width:570px) {
+  .authCompact form {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .authCompact form>:not(.authField) {grid-column:1/-1}
+  .authCompact form button.gPrimary {width:max-content;max-width:100%;justify-self:start}
+  .authCompact .authOptions {justify-content:start}
+}
+@media (max-width:780px) {
+  .studentAuth.authFull {grid-template-columns:minmax(0,1fr);margin:14px auto 24px}
+  .studentAuth .authArt {display:none}
+  .studentAuth.authFull .authTitle {display:flex;align-items:center;gap:12px;justify-content:space-between}
+  .studentAuth .authTitle h1 {font-size:clamp(1.95rem,7.8vw,2.6rem)}
+  .studentAuth .authMini {display:block;flex:none;width:clamp(44px,13vw,60px)}
+  .studentAuth p.authIntro {margin:0 0 15px}
+  .studentAuth form {gap:16px}
+}
+@media (max-width:370px) {
+  .studentAuth .authMini {display:none}
+  .studentAuth.authCompact {padding:13px;border-radius:16px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .studentAuth form[aria-busy=true] .gPrimary svg {animation:none}
+}
+@media (forced-colors:none) {
+  html[data-glass=desktop] .studentAuth.authCompact {
+    background:var(--glass-panel);box-shadow:var(--clear-button);border-color:transparent;
+    --fg:var(--glass-text);--muted:var(--glass-soft);--green:var(--glass-strong);
+  }
+  html[data-glass=desktop] .studentAuth .authField input:not([type=checkbox]) {
+    background:var(--glass-field);box-shadow:var(--clear-button);border-color:var(--glass-hair);
+  }
+  html[data-glass=desktop] .studentAuth form .gPrimary:enabled {
+    color:var(--glass-strong);background:var(--window-mint);box-shadow:var(--window-glow);
+  }
+}

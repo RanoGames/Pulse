@@ -43,6 +43,7 @@
 !backend/requirements-voice.txt
 !backend/cabinet-postgres.txt
 !backend/cabinet.py
+!backend/student_auth.py
 !backend/room_checkin.py
 !backend/pilot.py
 !backend/cabinet_store.py
