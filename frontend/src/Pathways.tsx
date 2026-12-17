@@ -1,7 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,Plus,Search} from 'lucide-react'
-import {planRequest,type Journey,type Plan,type Track} from './api'
-import {demoHeaders} from './demoStudent'
+import {planRequest,studentHeaders,type Journey,type Plan,type Track} from './api'
 import {Planet,planetScore,planetTone} from './Planet'
 import {previewStudy} from './previewStudy'
 import {roleTitle} from './Insight'
@@ -45,7 +44,7 @@ export default function Pathways({journey:j,select,add,busy,openRanking}:Props){
     searchField.current?.focus({preventScroll:true})
     if(catalog)return
     const controller=new AbortController()
-    fetch('/api/v1/plan/directions'+(j.plan.portrait?.grade||tracks.some(t=>t.school_area)?'?school=true':''),{headers:demoHeaders(),signal:controller.signal})
+    fetch('/api/v1/plan/directions'+(j.plan.portrait?.grade||tracks.some(t=>t.school_area)?'?school=true':''),{headers:studentHeaders(),signal:controller.signal,redirect:'error'})
       .then(async r=>{if(!r.ok)throw Error();return r.json()})
       .then(data=>{if(!controller.signal.aborted)store(data)})
       .catch(()=>{if(!controller.signal.aborted)warn('Не удалось открыть список направлений.')})

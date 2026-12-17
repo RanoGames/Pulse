@@ -118,7 +118,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    working(true);error('')
    try{
      if(step==='education'&&signedIn&&!s.sampleMode&&profile.minor){
-       if(!profile.guardian&&!student?.guardian)throw Error('Для сохранения в аккаунте нужно согласие законного представителя. Без него можно выйти и продолжить как гость.')
+       if(!profile.guardian&&!student?.guardian)throw Error('Чтобы начать беседу, нужно согласие законного представителя.')
        if(!student?.minor||!student.guardian){
          const state=await cabinetRequest<{id:string,minor:boolean,guardian:boolean,share:boolean}>('/guardian',session(),{agree:true,minor:true})
          updateStudentState(state)
@@ -179,7 +179,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
     <div className="gAge" role="group" aria-label="Возраст"><strong>Тебе уже есть 18?</strong><div className="gSegment">
       {[false,true].map(m=><button key={String(m)} type="button" data-testid={m?'minor':'adult'} aria-pressed={p.minor===m} onClick={()=>change({minor:m,guardian:false})}>{m?'Нет':'Да'}</button>)}
     </div></div>
-    {p.minor&&<div className="gGuard"><button type="button" role="checkbox" aria-checked={!!p.guardian} data-testid="guardian" onClick={()=>change({guardian:!p.guardian})}><span>{p.guardian&&<Check size={16}/>}</span>Я законный представитель и разрешаю сохранить карту в кабинете</button><small>Без согласия можно пройти беседу в гостевом режиме.</small></div>}
+    {p.minor&&<div className="gGuard"><button type="button" role="checkbox" aria-checked={!!p.guardian} data-testid="guardian" onClick={()=>change({guardian:!p.guardian})}><span>{p.guardian&&<Check size={16}/>}</span>Я законный представитель и разрешаю сохранить карту в кабинете</button><small>Если тебе нет 18 лет, попроси законного представителя подтвердить согласие.</small></div>}
     {!school&&<button className="gText gAttach" type="button" onClick={()=>open('imports')}><PenLine size={16}/>{p.tests||p.project?'Проверить опыт и баллы':'Добавить резюме или баллы тестов'}</button>}
     {alert}
     <button className="gPrimary" data-testid="next" disabled={busy}>{busy?'Готовим вопрос…':'Начать беседу'}<ArrowRight size={19}/></button>
@@ -338,10 +338,8 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
      {dock&&!phone&&<PhoneNav {...dock} desktop/>}
      {!dock&&<div className="gNavSlot" ref={setNav}/>}
      <div className="gToolbar">
-       {stage&&!inProfile&&!embedded&&!demoStudent&&!session()?<nav className="accountEntry" aria-label="Аккаунт">
-         <a href="#login" data-testid="login-open">Войти</a>
-         <a href="#register" className="createStudent" data-testid="register-open">Регистрация</a>
-       </nav>:<>{stage&&signedIn&&student&&<span className="studentLogin" data-testid="student-login">{student.login}</span>}{profileButton}</>}
+       {stage&&signedIn&&student&&<span className="studentLogin" data-testid="student-login">{student.login}</span>}
+       {profileButton}
        {!dock&&!inProfile&&<button className="gRound" data-testid="menu" aria-label="Меню" title="Меню" aria-haspopup="dialog" aria-expanded={modal==='menu'} onClick={()=>open('menu')}>{phone?<Ellipsis/>:<Menu size={20}/>}</button>}
      </div>
      {!stage&&!result&&!inProfile&&<Progress progress={progress}/>}

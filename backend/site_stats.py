@@ -1,0 +1,270 @@
+"""Anonymous visits and the site-wide, permanent per-IP model allowance."""
+import asyncio
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+import ipaddress
+import json
+import os
+import time
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import Field, StrictInt, StringConstraints
+from starlette.concurrency import run_in_threadpool
+
+import economy
+import student_auth
+from cabinet import no_store
+from cabinet_store import DB_ERRORS, archive, tenant, test_hr_session
+from interview import Strict
+from method_api import editor
+
+LIMIT = 5
+HARD_LIMIT = ("/api/v1/plan/ask", "/api/v1/cabinet/hr/catalog/draft", "/api/v1/cabinet/hr/review")
+EXHAUSTED = "Для этого IP-адреса использованы все 5 запросов к ИИ. Лимит не обновляется. Обучение и игра доступны."
+UNAVAILABLE = "Не удалось проверить лимит ИИ. Попробуй позже."
+ZONE = timezone(timedelta(hours=5))
+router = APIRouter(prefix="/api/v1", tags=["statistics"], dependencies=[Depends(no_store)])
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS pulse_ai_quota (
+        address_hash TEXT PRIMARY KEY, used INTEGER NOT NULL CHECK(used BETWEEN 1 AND 5))""",
+    """CREATE TABLE IF NOT EXISTS pulse_ai_daily (
+        day TEXT PRIMARY KEY, accepted BIGINT NOT NULL, denied BIGINT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS pulse_site_visits (
+        visit TEXT PRIMARY KEY, ip TEXT NOT NULL, device TEXT NOT NULL, began BIGINT NOT NULL,
+        last_seen BIGINT NOT NULL, seconds INTEGER NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS pulse_site_recent ON pulse_site_visits(began DESC)",
+)
+
+
+def _initialized(db):
+    if db.postgres:
+        return bool(db.execute("SELECT to_regclass('pulse_site_visits') AS name").fetchone()["name"])
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pulse_site_visits'").fetchone()
+
+
+@contextmanager
+def _store(write=True):
+    # Same persistent store as the model budget, but separate from dialogs and profiles.
+    with economy.tx(write=write) as db:
+        if not _initialized(db):
+            if db.postgres:
+                db.execute("SELECT pg_advisory_xact_lock(83891252)")
+            for statement in SCHEMA:
+                db.execute(statement)
+        yield db
+
+
+def _ip(raw):
+    if not raw or "%" in raw:
+        raise ValueError()
+    value = ipaddress.ip_address(raw)
+    return str(getattr(value, "ipv4_mapped", None) or value)
+
+
+def client_ip(request):
+    """Only our specific reverse proxy may supply the one address it overwrites."""
+    peer = request.client.host if request.client else ""
+    trusted = os.getenv("PULSE_TRUSTED_PROXY", "").strip()
+    if trusted and peer == trusted:
+        values = request.headers.getlist("X-Forwarded-For")
+        if len(values) != 1:
+            return None
+        peer = values[0].strip()
+    try:
+        return _ip(peer)
+    except ValueError:
+        # Non-IP transports cannot claim different addresses via arbitrary headers.
+        return None
+
+
+def require_student(request):
+    if test_hr_session.get():
+        return  # The middleware has already verified the signed employer demo pass.
+    values = request.headers.getlist("Authorization")
+    kind, _, token = (values[0] if len(values) == 1 else "").partition(" ")
+    if kind.lower() != "bearer" or not token.startswith(student_auth.SESSION_PREFIX) or len(token)>256:
+        raise HTTPException(401, "Сначала зарегистрируйся или войди в аккаунт.")
+    owner = student_auth.resolve(token)
+    with archive(write=False) as db:
+        row = db.execute("SELECT state FROM pulse_accounts WHERE tenant=? AND owner=?", (tenant(),owner)).fetchone()
+        state = json.loads(row[0]) if row else {}
+        if not state.get("login"):
+            raise HTTPException(401, "Войди в аккаунт заново.")
+        if state.get("minor") and not state.get("guardian"):
+            raise HTTPException(403, "Нужно согласие законного представителя.")
+
+
+def needs_student(path):
+    path = path.rstrip("/")
+    return (path in ("/api/interview", "/api/v1/interview", "/api/v1/plan", "/api/v1/ai/allowance")
+            or path.startswith("/api/v1/plan/"))
+
+
+def _day(now):
+    return datetime.fromtimestamp(now, ZONE).date()
+
+
+def _key(ip):
+    # The signing secret persists across worker restarts. No account or tenant key.
+    return economy.digest("ai/site/ip/v1", ip)
+
+
+def _remaining(ip):
+    with _store() as db:
+        row = db.execute("SELECT used FROM pulse_ai_quota WHERE address_hash=?", (_key(ip),)).fetchone()
+        return LIMIT - (row["used"] if row else 0)
+
+
+def _reserve(ip):
+    # The conditional increment and the daily counter commit before the upstream call.
+    # No read-then-write race, no window, no expiry and no reset at logout.
+    with _store() as db:
+        row = db.execute("""INSERT INTO pulse_ai_quota(address_hash,used) VALUES (?,1)
+            ON CONFLICT(address_hash) DO UPDATE SET used=pulse_ai_quota.used+1
+            WHERE pulse_ai_quota.used<? RETURNING used""", (_key(ip), LIMIT)).fetchone()
+        db.execute("""INSERT INTO pulse_ai_daily(day,accepted,denied) VALUES (?,?,?)
+            ON CONFLICT(day) DO UPDATE SET accepted=pulse_ai_daily.accepted+excluded.accepted,
+            denied=pulse_ai_daily.denied+excluded.denied""",
+            (_day(time.time()).isoformat(), int(bool(row)), int(not row)))
+        return LIMIT-row["used"] if row else -1
+
+
+@dataclass
+class Call:
+    ip: str | None
+    path: str
+    remaining: int | None = None
+    refused: int = 0
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+current: ContextVar[Call | None] = ContextVar("pulse_site_call", default=None)
+
+
+def ai_automatic_disabled():
+    return current.get() is not None
+
+
+async def admit_ai():
+    call = current.get()
+    if call is None:
+        return True  # Non-HTTP workers have no visitor.
+    async with call.lock:
+        if call.remaining is not None or call.refused:
+            return False  # At most one generation per user action, including retries.
+        try:
+            if not call.ip:
+                raise ValueError()
+            remaining = await run_in_threadpool(_reserve, call.ip)
+        except DB_ERRORS + (ValueError,):
+            call.refused = 503
+        else:
+            call.remaining = max(0, remaining)
+            if remaining >= 0:
+                return True
+            call.refused = 429
+        if call.path in HARD_LIMIT:
+            raise HTTPException(call.refused, EXHAUSTED if call.refused==429 else UNAVAILABLE)
+        return False
+
+
+def limit_response(call):
+    headers = {"Cache-Control":"no-store"}
+    if call.refused == 429:
+        headers["X-Pulse-AI-Remaining"] = "0"
+    return JSONResponse({"detail": EXHAUSTED if call.refused==429 else UNAVAILABLE},
+                        status_code=call.refused,headers=headers)
+
+
+@router.get("/ai/allowance")
+def allowance(request:Request):
+    try:
+        ip = client_ip(request)
+        if ip:
+            return {"limit": LIMIT, "remaining": _remaining(ip)}
+    except DB_ERRORS:
+        pass
+    raise HTTPException(503, UNAVAILABLE)
+
+
+class Visit(Strict):
+    id: Annotated[str, StringConstraints(strict=True, pattern=r"^[a-f0-9]{32}$")]
+    seconds: Annotated[StrictInt, Field(ge=0, le=2_147_483_647)]
+
+
+def _device(agent):
+    ua = agent[:512].lower()
+    if "ipad" in ua or "tablet" in ua or "android" in ua and "mobile" not in ua:
+        return "tablet"
+    if any(w in ua for w in ("iphone", "mobile", "android")):
+        return "mobile"
+    if any(w in ua for w in ("windows", "linux", "macintosh", "cros")):
+        return "desktop"
+    return "other"
+
+
+def _prune(db, now):
+    # Keep identifiable visit rows for 30 calendar days. Never expire the separate quota.
+    cutoff = _midnight(_day(now)-timedelta(days=29))
+    db.execute("DELETE FROM pulse_site_visits WHERE began<?", (cutoff,))
+
+
+def _midnight(day):
+    return int(datetime.combine(day, datetime.min.time(), ZONE).timestamp())
+
+
+@router.post("/visits", status_code=204)
+def record(data:Visit, request:Request):
+    if request.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+        raise HTTPException(403, "Запрос с другого сайта.")
+    ip = client_ip(request)
+    if not ip:
+        raise HTTPException(503, "Не удалось определить адрес.")
+    now = int(time.time())
+    device = _device(request.headers.get("user-agent",""))
+    key = economy.digest("visit/v1", data.id, ip)
+    try:
+        with _store() as db:
+            _prune(db, now)
+            # Ignore replayed, out-of-order and implausibly long pulses.
+            db.execute("""INSERT INTO pulse_site_visits(visit,ip,device,began,last_seen,seconds)
+                VALUES (?,?,?,?,?,0) ON CONFLICT(visit) DO UPDATE SET
+                seconds=CASE WHEN ?>pulse_site_visits.seconds AND ?<=excluded.last_seen-pulse_site_visits.began+2
+                    THEN ? ELSE pulse_site_visits.seconds END,
+                last_seen=excluded.last_seen WHERE pulse_site_visits.last_seen<=excluded.last_seen""",
+                (key,ip,device,now,now,data.seconds,data.seconds,data.seconds))
+    except DB_ERRORS:
+        raise HTTPException(503, "Статистика временно недоступна.") from None
+
+
+@router.get("/method/visits", dependencies=[Depends(editor)])
+def report(days:int=7):
+    if days not in (1,7,30):
+        raise HTTPException(422, "Выбери 1, 7 или 30 дней.")
+    now = int(time.time())
+    end = _day(now)
+    dates = [end-timedelta(days=i) for i in reversed(range(days))]
+    start = _midnight(dates[0])
+    try:
+        with _store() as db:
+            _prune(db, now)
+            total = db.execute("""SELECT count(*) AS visits,count(DISTINCT ip) AS ips,avg(seconds) AS duration
+                FROM pulse_site_visits WHERE began>=?""", (start,)).fetchone()
+            rows = db.execute("""SELECT began,ip,device,seconds FROM pulse_site_visits
+                WHERE began>=? ORDER BY began DESC,visit LIMIT 50""", (start,)).fetchall()
+            counts = {int(row["bucket"]): row["n"] for row in db.execute(
+                """SELECT (began-?)/86400 AS bucket,count(*) AS n FROM pulse_site_visits
+                    WHERE began>=? GROUP BY 1""",(start,start))}
+            ai = db.execute("""SELECT sum(accepted) AS requests,sum(denied) AS blocked
+                FROM pulse_ai_daily WHERE day>=?""", (dates[0].isoformat(),)).fetchone()
+    except DB_ERRORS:
+        raise HTTPException(503, "Статистика временно недоступна.") from None
+    return dict(visits=total["visits"], unique_ips=total["ips"], avg_seconds=round(total["duration"] or 0),
+                ai_requests=int(ai["requests"] or 0), ai_blocked=int(ai["blocked"] or 0),
+                daily=[dict(date=day.isoformat(),visits=counts.get(i,0)) for i,day in enumerate(dates)],
+                recent=[dict(at=datetime.fromtimestamp(r["began"],ZONE).isoformat(), ip=r["ip"],
+                             device=r["device"],seconds=r["seconds"]) for r in rows])

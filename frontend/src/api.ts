@@ -1,4 +1,5 @@
 import {demoStudent,demoHeaders,partnerSuffix} from './demoStudent'
+import {session} from './cabinetClient'
 import {conversation,updateMeter} from './sessionMetrics'
 import {studentKey} from './StudentStorage'
 export type Mode = 'local' | 'gigachat' | 'qwen'
@@ -91,11 +92,16 @@ function payload(p:Profile,answers:Answer[],finish=false){
     finish
   }
 }
+export function studentHeaders():Record<string,string>{
+  const token=session()
+  return {...demoHeaders(),...(!demoStudent&&token.startsWith('ps1.')?{Authorization:'Bearer '+token}:{})}
+}
 async function post(path:string,body:unknown,artSeed?:string){
-  const res=await fetch(path,{method:'POST',headers:{...demoHeaders(),'Content-Type':'application/json','X-Pulse-Session':conversation(),
+  const res=await fetch(path,{method:'POST',headers:{...studentHeaders(),'Content-Type':'application/json','X-Pulse-Session':conversation(),
     ...(path==='/api/v1/plan'?{'X-Pulse-Steps':'10'}:{}),
     ...(document.documentElement.hasAttribute('data-simple')?{'X-Pulse-Simple':'1'}:{}),
-    ...(artSeed&&/^[0-9a-f]{24}$/.test(artSeed)?{'X-Pulse-Art-Seed':artSeed}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(35000)})
+    ...(artSeed&&/^[0-9a-f]{24}$/.test(artSeed)?{'X-Pulse-Art-Seed':artSeed}:{})},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(35000)})
+  if(res.headers.has('X-Pulse-AI-Remaining'))window.dispatchEvent(new CustomEvent('pulse:ai-left',{detail:Number(res.headers.get('X-Pulse-AI-Remaining'))}))
   updateMeter(res)
   return res
 }
@@ -139,7 +145,7 @@ export async function interview(p:Profile,answers:Answer[],finish=false):Promise
   const response=await post('/api/interview',payload(p,answers,finish))
   if(!response.ok){
     const detail=(await response.json().catch(()=>({}))).detail
-    throw Error(response.status===422&&typeof detail==='string'?detail:'Помощник временно недоступен. Попробуй ещё раз.')
+    throw Error([401,403,422,429].includes(response.status)&&typeof detail==='string'?detail:'Помощник временно недоступен. Попробуй ещё раз.')
   }
   const r:Survey=await response.json()
   if(!r.question&&!r.profile?.length) throw Error('Нет данных для профиля. Попробуй ещё раз.')

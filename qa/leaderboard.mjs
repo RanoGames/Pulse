@@ -12,21 +12,26 @@ async function post(path,data,token){
   assert.equal(res.status,200,path)
   return res.json()
 }
-const plan=await post('plan',{minor:false,answers:[{id:'interest',text:'Анализ данных, SQL, статистика и дизайн интерфейсов'}]})
+async function register(){
+  const {token}=await post('cabinet/register',{login:'Private'+randomBytes(5).toString('hex'),
+    password:randomBytes(12).toString('hex'),consent:true,planet_seed:randomBytes(16).toString('hex')})
+  return token
+}
+const first=await register()
+const plan=await post('plan',{minor:false,answers:[{id:'interest',text:'Анализ данных, SQL, статистика и дизайн интерфейсов'}]},first)
 const [design,analytics]=['16','3'].map(id=>plan.tracks.find(track=>track.id===id))
 assert.ok(design&&analytics,'Expected design and analytics in the local plan')
 function journey(count){
   return {plan,selected:design.id,started:[design.id,analytics.id],played:{},
     done:{[design.id]:design.steps.slice(0,count).map(step=>step.id),[analytics.id]:[]}}
 }
-async function account(count){
-  const {token}=await post('cabinet/register',{login:'Private'+randomBytes(5).toString('hex'),
-    password:randomBytes(12).toString('hex'),consent:true,planet_seed:randomBytes(16).toString('hex')})
+async function account(count,existing){
+  const token=existing??await register()
   await post('cabinet/versions',{version:0,journey:journey(count)},token)
   return token
 }
 const join=(token,enabled)=>post('cabinet/leaderboard',{enabled},token)
-const [peer,third,fourth]=await Promise.all([account(1),account(2),account(0)])
+const [peer,third,fourth]=await Promise.all([account(1,first),account(2),account(0)])
 const browser=await launchBrowser()
 try{
   for(const [width,height] of [[390,844],[320,568],[1440,900]])await check(width,height)
@@ -77,24 +82,26 @@ async function check(width,height){
     await by('ranking-open').waitFor()
   }
   try{
-    await page.goto(url.href)
-    await by('stage-student').waitFor()
+    // Neither a direct ranking link nor an old guest map grants access.
+    await page.goto(new URL('#ranking/all',url).href)
+    await by('auth-consent').waitFor()
     await page.evaluate(journey=>sessionStorage.setItem('pulse.gallery.v1',JSON.stringify({
       step:'results',restored:true,person:{minor:false,year:'1'},answers:[],journey
     })),journey(1))
     await page.reload()
-    await press(by('ranking-open'))
-    await by('ranking-guest').waitFor()
-    assert.equal(await rows.count(),0)
-    await fits()
-    await press(by('ranking-profile'))
-    await by('profile-page').waitFor()
+    await by('auth-consent').waitFor()
+    assert.equal(await by('stage-student').count(),0)
+    assert.equal(await board.count(),0)
+    assert.equal(await by('ranking-open').count(),0)
     // Withdrawal remains available from the profile without a selected map.
     if(width===390){
       const {token:other}=await post('cabinet/register',{login:'Hidden'+randomBytes(5).toString('hex'),
         password:randomBytes(12).toString('hex'),consent:true})
       await join(other,true)
-      await page.evaluate(key=>sessionStorage.setItem('pulse.cabinet.session',key),other)
+      await page.evaluate(key=>{
+        history.replaceState(null,'',location.pathname+'#profile')
+        sessionStorage.setItem('pulse.cabinet.session',key)
+      },other)
       await page.reload()
       await press(by('ranking-leave'))
       await page.getByText('Участие отключено. Прогресс сохранён.').waitFor()

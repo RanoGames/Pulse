@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useState,type ReactNode} from 'react'
 import {ArrowLeft,BriefcaseBusiness,Type} from 'lucide-react'
 import App from './App'
 import {Access,Logo,Sheet,useAccess} from './GalleryUI'
@@ -10,12 +10,12 @@ import {authenticate,enter,forget,isUnauthorized,logout,registered,resumeStudent
 import StudentAuth from './StudentAuth'
 import './StudentEntry.css'
 
-function entry():Mode|undefined{
-  if(session())return
-  if(location.hash==='#register')return 'register'
-  if(location.hash==='#login')return 'login'
+type OldCabinet={minor:boolean,guardian:boolean,locked?:boolean}
+
+function entry():Mode{
+  return location.hash==='#login'||location.hash.startsWith('#attend=')?'login':'register'
 }
-function AuthPage({mode}:{mode:Mode}){
+function AuthPage({mode,link}:{mode:Mode,link?:OldCabinet}){
   const [legacy,setLegacy]=useState(false)
   const [busy,work]=useState(false)
   const [error,warn]=useState('')
@@ -23,7 +23,7 @@ function AuthPage({mode}:{mode:Mode}){
   const {access,toggle}=useAccess()
   const [settings,show]=useState(false)
   const [draft]=useState(restore)
-  const minor=!!(draft.journey?.plan.portrait?.minor??draft.person.minor)
+  const minor=!!(link?.minor??draft.journey?.plan.portrait?.minor??draft.person.minor)
   useEffect(()=>{
     document.title=mode==='register'?'Пульс · Регистрация':'Пульс · Вход'
     window.scrollTo(0,0)
@@ -41,8 +41,8 @@ function AuthPage({mode}:{mode:Mode}){
     </header>
     <main className="gMain">
       {legacy&&mode==='login'?<section className="studentAuth authCompact oldCabinet"><div className="authPanel">
-        <h1>Вход по ключу</h1>
-        <p>Если у тебя уже есть ключ, открой кабинет и привяжи к нему логин и пароль.</p>
+        <h1>Старый ключ</h1>
+        <p>Введи ключ от своего кабинета. Затем создай логин и пароль, чтобы продолжить обучение с сохранённой картой.</p>
         <form method="post" onSubmit={async e=>{
           e.preventDefault()
           if(busy)return
@@ -51,24 +51,26 @@ function AuthPage({mode}:{mode:Mode}){
           try{
             if(registered(value))throw Error('Используй логин и пароль.')
             await request('/me',value)
-            remember(value);enter('#profile')
+            remember(value);enter('#register')
           }catch(e){work(false);warn(e instanceof Error&&e.name==='Error'?e.message:'Не удалось открыть кабинет.')}
         }}>
           <label className="authField">Ключ доступа<input name="legacy" type="password" autoComplete="off" required maxLength={256} data-testid="legacy-key"/></label>
           {error&&<p role="alert">{error}</p>}
-          <button type="submit" className="gPrimary" disabled={busy} data-testid="legacy-enter">Войти</button>
+          <button type="submit" className="gPrimary" disabled={busy} data-testid="legacy-enter">Проверить ключ</button>
           <button type="button" className="gText" disabled={busy} onClick={()=>setLegacy(false)}>Вернуться ко входу по логину</button>
-        </form></div></section>:<StudentAuth initialMode={mode} partner={partner} minor={minor} guardian={draft.person.guardian}
+        </form></div></section>:<StudentAuth initialMode={mode} partner={partner} minor={minor} guardian={link?.guardian??draft.person.guardian}
+        linking={!!link} onCancelLink={()=>{forget();enter('#login')}}
         onModeChange={next=>{location.hash=next}}
-        onSubmit={(action,name,password,guardian)=>authenticate(action,name,password,guardian,minor)}
-        onGuest={()=>{location.hash='start'}} onLegacy={()=>setLegacy(true)}/>}
+        onSubmit={(action,name,password,guardian)=>authenticate(action,name,password,guardian,minor,link?session():'')}
+        onLegacy={()=>setLegacy(true)}/>}
     </main>
     {settings&&<Sheet title="Доступность" close={()=>show(false)}><Access access={access} toggle={toggle}/></Sheet>}
   </div>
 }
-export default function StudentEntry(){
+export default function StudentEntry({children}:{children?:ReactNode}){
   const [mode,show]=useState(entry)
-  const [ready,setReady]=useState(()=>!registered())
+  const [link,setLink]=useState<OldCabinet>()
+  const [ready,setReady]=useState(()=>!session())
   const [error,warn]=useState(false)
   useEffect(()=>{
     const sync=()=>show(entry())
@@ -79,12 +81,16 @@ export default function StudentEntry(){
   },[])
   useEffect(()=>{
     const token=session()
-    if(!registered(token)){
-      if(getStudentId()&&!token)selectStudent()
+    if(!token){
+      if(getStudentId())selectStudent()
       return
     }
     let live=true
-    resumeStudent(token).then(()=>{if(live)setReady(true)}).catch(e=>{
+    // A legacy cabinet can only be migrated. It never grants access to the interview.
+    const resume=registered(token)?resumeStudent(token):request<OldCabinet>('/me',token).then(old=>{
+      if(live)setLink({minor:old.minor,guardian:old.guardian,locked:old.locked})
+    })
+    resume.then(()=>{if(live)setReady(true)}).catch(e=>{
       if(!live)return
       if(isUnauthorized(e)){forget();enter('#login')}
       else warn(true)
@@ -94,9 +100,10 @@ export default function StudentEntry(){
   if(!ready)return <main className="studentWait" role="status"><Logo/>{error?<><p>Не удалось открыть кабинет. Проверь подключение.</p>
     <button className="gPrimary" onClick={()=>location.reload()}>Повторить</button>
     <button className="gText" onClick={()=>void logout(session()).catch(()=>{forget();enter('#login')})}><ArrowLeft size={17}/>Выйти на этом устройстве</button></>:<p>Открываем твой кабинет…</p>}</main>
-  if(mode)return <AuthPage mode={mode}/>
-  if(registered()&&!student)return <Suspended/>
-  return <App/>
+  if(link?.locked)return <Suspended/>
+  if(!registered())return <AuthPage mode={link?'register':mode} link={link}/>
+  if(!student)return <Suspended/>
+  return children??<App/>
 }
 
 // Do not mount the guest journey while a student's consent is suspended.

@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import time
 from urllib.parse import urlsplit
 from pathlib import Path
 
@@ -33,6 +34,8 @@ from leaderboard import router as leaderboard_router
 from game_progress import router as game_router
 from method_api import router as method_router
 import methodology
+import site_stats
+import server_load
 from starlette.concurrency import run_in_threadpool
 from cabinet_store import _postgres, organizer_scope, test_hr_session, valid_demo_pass
 from pulse_bot_link import router as telegram
@@ -42,7 +45,8 @@ from resume_pdf import router as resume
 from skill_lab import router as skill_lab
 from voice import router as voice
 
-app = FastAPI(title="Пульс · Карьерный ассистент", version="2.0", docs_url="/api/v1/docs", redoc_url=None)
+app = FastAPI(title="Пульс · Карьерный ассистент", version="2.0", docs_url="/api/v1/docs", redoc_url=None,
+              lifespan=server_load.lifespan)
 DIST = (Path(__file__).resolve().parents[1] / "frontend" / "dist").resolve()
 provider = GigaChat()
 app.state.coach = Coach(provider)
@@ -59,6 +63,8 @@ app.include_router(leaderboard_router)
 app.include_router(game_router)
 app.include_router(progress_router)
 app.include_router(method_router)
+app.include_router(site_stats.router)
+app.include_router(server_load.router)
 app.include_router(telegram)
 app.include_router(scores)
 app.include_router(resume)
@@ -112,16 +118,37 @@ async def framing(request:Request, call_next):
                         code, is_demo = desk
     partner_context = hr_partners.current.set(code)
     scope=test_hr_session.set(is_demo)
+    access = site_stats.Call(site_stats.client_ip(request), path.rstrip("/"))
+    visitor = site_stats.current.set(access)
+    started = time.monotonic()
+    status = 500
     rules=None
     try:
+        if site_stats.needs_student(path):
+            try:
+                await run_in_threadpool(site_stats.require_student,request)
+            except HTTPException as error:
+                status = error.status_code
+                return JSONResponse(status_code=error.status_code,content={"detail": error.detail},
+                                    headers={"Cache-Control":"no-store"})
         if request.url.path in economy.ENDPOINTS and request.method=="POST":
             rules=methodology.current.set(await run_in_threadpool(methodology.read_optional))
         response=await economy.measure(request,call_next)
+        status = access.refused if access.path in site_stats.HARD_LIMIT and access.refused else response.status_code
     finally:
+        traffic = getattr(app.state, "traffic", None)
+        if traffic is not None:
+            traffic.record(request.method, access.path, status, time.monotonic()-started,
+                           access.remaining is not None and not access.refused)
+        site_stats.current.reset(visitor)
         if rules is not None:
             methodology.current.reset(rules)
         test_hr_session.reset(scope)
         hr_partners.current.reset(partner_context)
+    if access.remaining is not None:
+        response.headers["X-Pulse-AI-Remaining"] = str(access.remaining)
+    if access.refused and access.path in site_stats.HARD_LIMIT:
+        return site_stats.limit_response(access)
     if "text/html" in response.headers.get("content-type",""):
         trusted=[]
         for origin in os.environ.get("PULSE_EMBED_ORIGINS","").split(","):

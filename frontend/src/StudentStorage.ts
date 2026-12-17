@@ -2,8 +2,7 @@ import {demoStudent,partnerSuffix} from './demoStudent'
 
 // This tab's local drafts belong to one cabinet at a time. The public profile
 // ID only selects a namespace. A server-validated token still grants access.
-const search=new URLSearchParams(location.search)
-export const embeddedStudent=location.pathname==='/embed'||search.get('assistant')==='1'||search.get('study')==='1'
+export const embeddedStudent=location.pathname==='/embed'&&window.parent!==window
 const otherPage=/^\/(hr|admin|method|tg)\/?$/.exec(location.pathname)?.[1]
 const enabled=!embeddedStudent&&!otherPage&&!demoStudent
 const ownerKey='pulse.owner.v1'+partnerSuffix

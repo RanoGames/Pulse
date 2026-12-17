@@ -11,6 +11,7 @@ export async function request<T>(route:string,key:string,data?:unknown,method=da
  const res=await fetch(path+route,{method,signal:AbortSignal.timeout(writing?78000:15000),cache:'no-store',redirect:'error',
    headers:{...demoHeaders(),...(data?{'Content-Type':'application/json'}:{}),...(key?{Authorization:'Bearer '+key}:{})},
    body:data?JSON.stringify(data):undefined})
+ if(res.headers.has('X-Pulse-AI-Remaining'))window.dispatchEvent(new CustomEvent('pulse:ai-left',{detail:Number(res.headers.get('X-Pulse-AI-Remaining'))}))
  const obj=await res.json().catch(()=>null)
  if(!res.ok||!obj)throw Object.assign(new Error(typeof obj?.detail==='string'?obj.detail:'Не удалось получить данные. Попробуй ещё раз.'),{status:res.status})
  if(route==='/versions'&&key===session()&&obj.login&&data)
