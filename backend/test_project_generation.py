@@ -210,9 +210,9 @@ def git_cloud(cloud, monkeypatch):
     assert not general.calls
 
 
-def github(monkeypatch, source=None, markers=None):
+def github(monkeypatch, source=None, markers=None, *, fork=False):
     """Intercept the anonymous GitHub HTTP boundary, keeping the real blob reader."""
-    meta={"full_name":"example/team","name":"team","private":False,"fork":False,"default_branch":"main"}
+    meta={"full_name":"example/team","name":"team","private":False,"fork":fork,"default_branch":"main"}
     if source is None:
         source=("import math\n"+ROUTINE+"  # synthetic_comment").encode()
     doc=b"Android API synthetic_readme"
@@ -241,10 +241,9 @@ def verified_request(api,user,markers):
     return {**CODE_REQUEST,"control_file":name}
 
 
-def test_missing_marker_prevents_reading_blobs_and_sending_code(api,git_cloud,monkeypatch):
+def test_missing_requested_marker_prevents_reading_blobs_and_sending_code(api,git_cloud,monkeypatch):
     sent=github(monkeypatch)
     user=connected(api)
-    api(PATH,user,CODE_REQUEST,422)
     api(PATH,user,verified_request(api,user,[]),409)
     assert not git_cloud.used and not git_cloud.oauth
     assert sent==["/users/example/repos","/repos/example/team","/repos/example/team/git/trees/main"]
@@ -263,15 +262,19 @@ def check_saved_review(api, user, ticket):
         assert raw not in persisted
 
 
-@pytest.mark.parametrize("consent", [{}, {"include_code":False}, {"include_code":True}])
-def test_anonymous_github_to_gigachat_and_save(api,git_cloud,monkeypatch,consent):
+@pytest.mark.parametrize("consent,verify", [
+    ({},False), ({"include_code":False},True), ({"include_code":True},True),
+    ({"include_code":True},False), ({"include_code":True,"project_scope":True},False),
+])
+def test_anonymous_github_to_gigachat_and_save(api,git_cloud,monkeypatch,consent,verify):
     markers=[]
     sent=github(monkeypatch,markers=markers)
     user=connected(api)
-    if consent.get("include_code"):
-        consent=verified_request(api,user,markers)
+    if verify:
+        consent={**verified_request(api,user,markers),**consent}
     ticket=api(PATH,user,{**REQUEST,"compose_local":False,"compose_cloud":True,**consent})
     review=ticket["item"]["review"]
+    assert review["control_verified"] is verify
     assert review["generated"] and review["engine"]=="gigachat" and review["points"]==len(markers)
     assert all(name not in str(git_cloud.used) and name not in str(ticket) for name in markers)
     assert git_cloud.oauth==1 and len(git_cloud.used)==1 and len(sent)==5
@@ -291,6 +294,33 @@ def test_anonymous_github_to_gigachat_and_save(api,git_cloud,monkeypatch,consent
     assert len(sent)==6 and sent[-1]=="/repos/example/team" and len(git_cloud.used)==1
 
 
+def test_code_consent_does_not_bypass_profile_and_ticket_checks(api,git_cloud,monkeypatch):
+    sent=github(monkeypatch)
+    user=connected(api)
+    api(PATH,create(),CODE_REQUEST,403)
+    api(PATH,user,{**CODE_REQUEST,"url":"https://github.com/other/team"},403)
+    assert sent==["/users/example/repos"] and not git_cloud.used
+    ticket=api(PATH,user,CODE_REQUEST)
+    item=ticket["item"]
+    assert item["review"]["code_samples_used"]==1 and item["review"]["points"]==0
+    for patch in ({"points":5},{"control_verified":True}):
+        edited={**item,"review":{**item["review"],**patch}}
+        api("cabinet/repositories/save",user,{**ticket,"item":edited},409)
+    assert not api("cabinet/portfolio",user)["items"]
+
+
+def test_fork_consent_without_challenge_sends_metadata_only(api,git_cloud,monkeypatch):
+    sent=github(monkeypatch,fork=True)
+    user=connected(api)
+    ticket=api(PATH,user,{**CODE_REQUEST,"project_scope":True})
+    review=ticket["item"]["review"]
+    assert review["fork"] and not review["control_verified"] and review["code_samples_used"]==0
+    assert "/repos/example/team/git/blobs/"+"a"*40 not in sent
+    [packet]=git_cloud.used
+    assert "code_samples" not in str(packet) and "synthetic" not in str(packet)
+    check_saved_review(api,user,ticket)
+
+
 @pytest.mark.parametrize("invalid", [
     {"include_code":"true"}, {"include_code":1}, {"compose_cloud":False}, {"use_model":False},
     {"url":"","local":{"languages":{"Python":1},"modules":1,"flags":[]}},
@@ -299,7 +329,7 @@ def test_anonymous_github_to_gigachat_and_save(api,git_cloud,monkeypatch,consent
 def test_invalid_code_consent_stops_before_reading_project(api,git_cloud,monkeypatch,invalid):
     sent=github(monkeypatch)
     user=connected(api)
-    api(PATH,user,{**verified_request(api,user,[]),**invalid},422)
+    api(PATH,user,{**CODE_REQUEST,**invalid},422)
     assert sent==["/users/example/repos"] and not git_cloud.oauth and not git_cloud.used
 
 

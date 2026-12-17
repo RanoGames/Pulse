@@ -33,7 +33,7 @@ def config(monkeypatch, tmp_path):
     monkeypatch.setattr(main.app.state.coach,"local","")
 
 
-def req(path, payload=None, key="", ip=IP, headers=None, status=200):
+def req(path, payload=None, key="", ip=IP, headers=None, status=200, *, raw=False):
     async def send():
         transport=httpx.ASGITransport(app=main.app,client=(ip,40001))
         async with httpx.AsyncClient(base_url="https://test",transport=transport) as client:
@@ -43,7 +43,7 @@ def req(path, payload=None, key="", ip=IP, headers=None, status=200):
     assert result.status_code==status, (path,result.status_code,result.text[:100])
     if status==200 and path.startswith("/api/v1/method"):
         assert "no-store" in result.headers["cache-control"]
-    return result.json() if status==200 else result
+    return result.json() if status==200 and not raw else result
 
 
 def test_sign_in_required_before_workflow():
@@ -63,7 +63,7 @@ def test_sign_in_required_before_workflow():
     req("/api/v1/interview",{},token,status=401)
 
 
-def test_quota_is_atomic_permanent_and_site_wide():
+def test_quota_is_atomic_and_permanent():
     start=Barrier(12)
     def enter(i):
         start.wait(timeout=10)
@@ -79,6 +79,53 @@ def test_quota_is_atomic_permanent_and_site_wide():
     assert site._reserve(IP)==-1
     assert site.report(1)["ai_requests"]==5
     assert site.report(1)["ai_blocked"]==8
+
+
+def test_git_reviews_preserve_chat_allowance_even_at_zero(monkeypatch):
+    import public_git
+    key=call("/register",data=FORM)["token"]
+    profile="https://github.com/alice"
+    url=profile+"/map"
+    base="/api/v1/cabinet/repositories"
+    monkeypatch.setattr(public_git,"list_projects",lambda link:[{"url":url,"name":"map"}])
+    req(base+"/projects",dict(url=profile,remember=True),key)
+    samples=[{"language":"Python","code":f"def double_{i}(x):\n    return x * 2"} for i in range(6)]
+    def inspect(link, **opts):
+        assert link==url
+        return {"files":["map.py"],"code_samples":samples if opts.get("include_code") else []}
+    monkeypatch.setattr(public_git,"inspect_project",inspect)
+    batches=[]
+    async def generate(purpose,instruction,facts,fields):
+        assert purpose=="git_review"
+        async with economy.Charge("test",100,cloud=True) as bill:
+            assert bill and await bill.dispatch()
+            batches.append(len(facts.get("code_samples",[])))
+        answer=dict(assessment="В проекте есть исходники Python.",
+                    next="Сравни результат с ожидаемым значением.",
+                    question="Какую часть проекта ты написал самостоятельно?")
+        if "second" in fields:
+            answer["second"]="Проверь, как работает умножение для нуля."
+        return answer
+    monkeypatch.setattr(main.app.state,"repository_coach",
+                        SimpleNamespace(engine="gigachat",compose_cloud=generate),raising=False)
+    data=dict(url=url,title="Карта",contribution="Построил маршруты с пересадками",
+              ai="none",use_model=True,compose_cloud=True)
+    for remaining in (5,0):
+        if remaining==0:
+            for _ in range(5):
+                site._reserve(IP)
+        batches.clear()
+        for code in (False,True):
+            res=req(base+"/review",dict(data,include_code=code,project_scope=code),key,raw=True)
+            assert "x-pulse-ai-remaining" not in res.headers
+            review=res.json()["item"]["review"]
+            assert review["generated"] and review["points"]==0 and not review["control_verified"]
+            if code:
+                assert review["code_samples_used"]==6
+            assert req("/api/v1/ai/allowance",key=key)["remaining"]==remaining
+        assert batches==[0,2,2,2]
+    assert site.report(1)["ai_requests"]==5 and site.report(1)["ai_blocked"]==0
+    assert site._reserve(IP)==-1
 
 
 def test_http_denies_sixth_action_for_every_account(monkeypatch):

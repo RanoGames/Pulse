@@ -92,7 +92,7 @@ function Summary({report:r,loadServer}:{report:VisitReport,loadServer:LoadServer
     <dl className="visitsStats" data-testid="visits-stats">{stats.map(([name,value,Icon])=>
       <div key={name}><dt><Icon aria-hidden size={18}/>{name}</dt><dd>{value}</dd></div>
     )}</dl>
-    <p className="visitsNote"><Info aria-hidden size={17}/>На один IP-адрес доступно 5 запросов к ИИ за всё время. Смена периода не сбрасывает лимит.</p>
+    <p className="visitsNote"><Info aria-hidden size={17}/>На один IP-адрес доступно 5 запросов к ИИ за всё время. Разбор Git-проектов в лимит не входит. Смена периода не сбрасывает лимит.</p>
     {r.daily.length>1&&r.visits>0&&<Daily days={r.daily}/>}
     <ServerLoad key={focus?.key} load={loadServer} focus={focus?.at}/>
     {!!r.recent.length&&<small>Нажми на время захода, чтобы увидеть нагрузку в эту минуту. Часовой пояс — Екатеринбург.</small>}

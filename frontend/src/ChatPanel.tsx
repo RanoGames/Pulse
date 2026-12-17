@@ -109,7 +109,7 @@ export function ChatPanel({j,scope,used,busy,header,onScope,onPick,onRemove,clos
     <button type="button" className="aiIcon" aria-label="История чатов" data-testid="chat-history" title="История чатов" disabled={busy} onClick={()=>show('history')}><PanelLeft size={21}/></button>
     <div className="aiHeading">
       <h1 tabIndex={-1}>{current?threadName(current):'Пульс ИИ'}</h1>
-      <span data-testid="chat-allowance" title="На один IP-адрес доступно 5 запросов к ИИ за всё время. Анкета и обучение лимит не расходуют.">
+      <span data-testid="chat-allowance" title="На один IP-адрес доступно 5 запросов к ИИ за всё время. Анкета, обучение и разбор Git-проектов лимит не расходуют.">
         {left===0?'Лимит ИИ исчерпан':status+(left===undefined?'':' · Осталось '+left+' из 5')}
       </span>
     </div>

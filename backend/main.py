@@ -139,7 +139,7 @@ async def framing(request:Request, call_next):
         traffic = getattr(app.state, "traffic", None)
         if traffic is not None:
             traffic.record(request.method, access.path, status, time.monotonic()-started,
-                           access.remaining is not None and not access.refused)
+                           access.review_batches > 0 or (access.remaining is not None and not access.refused))
         site_stats.current.reset(visitor)
         if rules is not None:
             methodology.current.reset(rules)

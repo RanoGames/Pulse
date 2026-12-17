@@ -67,7 +67,7 @@ def test_both_transports_require_admission_and_refund_unused_budget(transport):
 
     async def run():
         for i in range(7):
-            with turn("git_review") as current:
+            with turn("rehearse") as current:
                 model = cloud if i % 2 == 0 else local
                 assert await model._generate("test", "example") == ("1" if i < 5 else None)
                 assert current.calls == int(i < 5)
@@ -80,6 +80,30 @@ def test_both_transports_require_admission_and_refund_unused_budget(transport):
         assert db.execute("SELECT COUNT(*) FROM pending_calls").fetchone()[0] == 0
         assert tuple(db.execute("SELECT SUM(calls),SUM(tokens) FROM model_hours").fetchone()) == (5,60)
         assert tuple(db.execute("SELECT SUM(later_calls),SUM(later_tokens) FROM dialogs").fetchone()) == (5,60)
+
+
+def test_git_review_batches_use_provider_tokens_but_no_chat_messages(transport):
+    cloud, local, checks, sent = transport
+
+    async def run():
+        for remaining, model in ((5, cloud), (0, local)):
+            if remaining == 0:
+                for _ in range(5):
+                    site_stats._reserve(IP)
+            with turn("git_review") as current:
+                for _ in range(3):
+                    assert await model._generate("test", "example") == "1"
+                assert await model._generate("test", "extra") is None
+                assert current.calls == 3
+                assert site_stats.current.get().remaining is None
+            assert site_stats._remaining(IP) == remaining
+
+    asyncio.run(run())
+    assert len(checks) == 8
+    assert sent == [gigachat.CHAT] * 3 + ["http://127.0.0.1:8123/completion"] * 3
+    with economy.tx(write=False) as db:
+        assert db.execute("SELECT COUNT(*) FROM pending_calls").fetchone()[0] == 0
+        assert tuple(db.execute("SELECT SUM(calls),SUM(tokens) FROM model_hours").fetchone()) == (6,72)
 
 
 def test_exception_releases_dialog_reservation(transport):

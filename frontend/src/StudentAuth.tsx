@@ -107,7 +107,7 @@ export default function StudentAuth({initialMode='register',compact,linking,mino
       {linking&&onCancelLink&&<div className="authOptions">
         <button type="button" onClick={onCancelLink} disabled={busy}>Войти в другой аккаунт</button>
       </div>}
-      {!compact&&<p className="authPrivacy">Для статистики Пульс записывает IP-адрес, время и длительность визита. С одного IP доступно 5 запросов к ИИ без сброса.</p>}
+      {!compact&&<p className="authPrivacy">Для статистики Пульс записывает IP-адрес, время и длительность визита. С одного IP доступно 5 запросов к ИИ без сброса. Разбор Git-проектов в лимит не входит.</p>}
     </div>
     {!compact&&<div className="authArt"><Planet orbit/></div>}
   </section>
