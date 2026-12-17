@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useLayoutEffect,useState} from 'react'
+import {useCallback,useEffect,useLayoutEffect,useState,type CSSProperties} from 'react'
 import {BriefcaseBusiness,LayoutGrid,Orbit,Sparkles,UserRound} from 'lucide-react'
 
 const tabs=[
@@ -23,23 +23,32 @@ export function usePhoneLayout(){
   return phone
 }
 
-type Route=PhonePage|`profile/${string}`
+type Route=PhonePage|'ranking/all'|`profile/${string}`
 function route():Route{
   const hash=location.hash.slice(1)
   if(/^profile\/\d+$/.test(hash))return hash as Route
-  if(hash==='ranking')return hash
+  if(hash==='ranking'||hash==='ranking/all')return hash
   return hash==='profile'||hash==='interests'?'profile':tabs.find(t=>t.page===hash)?.page??'map'
 }
 
 // Keep the selected track in the journey. History only records the current
 // section, so Back never discards answers, changes role or resets the plan.
-export function usePhonePages(phone:boolean,hasMap:boolean){
+export function usePhonePages(enabled:boolean,hasMap:boolean){
   const [current,select]=useState(route)
   const detail=current.startsWith('profile/')?current.slice(8):undefined
-  const section=detail?'profile':current as PhonePage
+  const general=current==='ranking/all'
+  const section=detail?'profile':general?'ranking':current as PhonePage
   // The ranking has its own address on both phone and desktop.
-  const page=(phone||section==='ranking')&&(hasMap||section==='profile')?section:'map'
+  const page=enabled&&(hasMap||section==='profile')?section:'map'
   const direction=hasMap&&page==='profile'?detail:undefined
+  const openRanking=useCallback((all:boolean)=>{
+    if(!hasMap)return
+    const next=all?'ranking/all':'ranking'
+    const href=location.pathname+location.search+'#'+next
+    if(page==='ranking')history.replaceState(history.state,'',href)
+    else history.pushState({pulseFrom:page},'',href)
+    select(next)
+  },[page,hasMap])
   const openDirection=useCallback((id:string)=>{
     if(page!=='profile'||!hasMap)return
     history.pushState({pulseFrom:'profile'},'',location.pathname+location.search+'#profile/'+id)
@@ -97,7 +106,7 @@ export function usePhonePages(phone:boolean,hasMap:boolean){
     return ()=>window.removeEventListener('keydown',escape)
   },[page,back])
   useLayoutEffect(()=>{
-    if(!phone&&page!=='ranking')return
+    if(!enabled)return
     const title=page==='ranking'?'Рейтинг':page==='profile'?'Профиль':hasMap?(page==='map'?'Карта развития':tabs.find(t=>t.page===page)?.label):undefined
     const previous=document.title
     if(title)document.title='Пульс · '+title
@@ -106,22 +115,22 @@ export function usePhonePages(phone:boolean,hasMap:boolean){
     }
     window.scrollTo({top:0,behavior:'instant'})
     return ()=>{if(title)document.title=previous}
-  },[phone,hasMap,page])
-  return {page,go,back,direction,openDirection}
+  },[enabled,hasMap,page])
+  return {page,go,back,direction,openDirection,general,openRanking}
 }
 
-export function PhoneNav({page,go,profilePending=0}:PhoneMenu){
+export function PhoneNav({page,go,profilePending=0,desktop=false}:PhoneMenu&{desktop?:boolean}){
   const active=page==='map'||page==='ranking'?'paths':page
   const index=tabs.findIndex(t=>t.page===active)
-  return <div className="phoneSlot">
-    <nav className="gNav phoneTabs" aria-label="Основная навигация" data-testid="phone-nav">
+  return <div className={desktop?'desktopSlot':'phoneSlot'}>
+    <nav className="gNav phoneTabs" aria-label="Основная навигация" data-testid={desktop?'desktop-nav':'phone-nav'}>
       <div className="phoneTrack">
         {tabs.map(({page:key,id,Icon,label})=><button type="button" key={key}
           data-testid={id} onClick={()=>go(key)} aria-current={active===key?'page':undefined}>
           <Icon size={22} aria-hidden="true"/><span>{label}</span>
           {key==='profile'&&profilePending>0&&<i className="navNotice" data-testid="cabinet-pending" aria-label="Есть новые сообщения"/>}
         </button>)}
-        {index>=0&&<i aria-hidden="true" style={{left:(index+.5)*100/tabs.length+'%'}}/>}
+        {index>=0&&<i aria-hidden="true" style={{'--nav-index':index,left:(index+.5)*100/tabs.length+'%'} as CSSProperties}/>}
       </div>
     </nav>
   </div>

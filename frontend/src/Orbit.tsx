@@ -62,7 +62,7 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
     let pins=Array.from(system.querySelectorAll<HTMLButtonElement>('.studyPin'))
     const state=local.current,media=matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)')
     const still=()=>media.matches||document.documentElement.hasAttribute('data-still')||document.documentElement.hasAttribute('data-contrast')
-    const image=planetMap(tone,seed)
+    const plan=system.closest<HTMLElement>('.gallery.hasDeskNav .planView')
     if(!Number.isFinite(state.phase))state.phase=target.current
     let mounted=true,inView=false,blocked=false,quiet=still(),frame=0,last=0,delay=0,size=0
     let vx=0,vy=0,drag:Drag|undefined,renderer:GlobeRenderer|undefined
@@ -84,9 +84,10 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
     }
     function render(){
       const {yaw,phase}=state
+      if(plan&&size>0&&!renderer)build()
       if(renderer&&size>0){
         renderer.render(state.view,state.spin,yaw,phase,size)
-        holder.dataset.ready='true'
+        if(holder.dataset.ready!=='true')holder.dataset.ready='true'
       }
       projectMarkers()
     }
@@ -210,7 +211,7 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
       quiet=still()
       if(quiet&&flight){endFlight();state.spin=0}
       if(quiet){vx=vy=0;arrival=undefined;motion?.cancel()}
-      blocked=!!document.querySelector('dialog[open]')&&!system.closest('dialog[open]')
+      blocked=!!plan?.hidden||!!document.querySelector('dialog[open]')&&!system.closest('dialog[open]')
       last=0
       updateControl()
       schedule()
@@ -218,7 +219,7 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
     function build(fallback=false){
       if(!mounted)return
       renderer?.dispose()
-      renderer=makeRenderer(holder,image,fallback,tone)
+      renderer=makeRenderer(holder,planetMap(tone,seed),fallback,tone)
       holder.firstElementChild?.addEventListener('webglcontextlost',()=>build(true),{once:true})
       last=0
       schedule()
@@ -343,9 +344,11 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
     const visibility=new IntersectionObserver(entries=>{inView=entries[entries.length-1].isIntersecting;resume()})
     visibility.observe(system)
     const observer=new MutationObserver(records=>{
+      if(plan?.hidden&&blocked)return
       if(blocked||records.some(r=>r.type==='attributes'))resume()
     })
     observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['data-still','data-contrast','open']})
+    if(plan)observer.observe(plan,{attributeFilter:['hidden']})
     media.addEventListener('change',resume)
     document.addEventListener('visibilitychange',resume)
     layout()
@@ -377,7 +380,10 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
       projectMarkers()
       schedule()
     }
-    build()
+    // Both desktop themes keep the plan behind other pages and can remount
+    // it when a flight ends. Don't compile shaders or paint a 1024px atlas
+    // for a hidden plan. A visible flight still paints synchronously in flyIn.
+    if(!plan||size>0&&!document.hidden)build()
     updateCity.current=focus=>{
       if(!town)return
       if(focus){

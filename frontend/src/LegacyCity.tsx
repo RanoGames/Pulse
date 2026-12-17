@@ -24,6 +24,15 @@ function progress(key:string){
   return Math.max(key.startsWith('pulse.preview.')?previewLevel??0:0,fallback.get(key)??0,Number.isInteger(n)&&n>=0&&n<=chapterCount?n:0)
 }
 
+function cityKey(tone:number,seed:string){
+  const prefix=demoStudent?'pulse.demo.':'pulse.'
+  return tone!==14?prefix+'aurora.career.v1.'+seed+'.'+tone:
+    previewLevel!==undefined?'pulse.preview.aurora.v1.'+ride:prefix+'aurora.v1.'+seed
+}
+export function cityLevel(tone:number,seed:string){
+  return tone?progress(cityKey(tone,seed)):0
+}
+
 // Local practice belongs to the same planet across the course and profile.
 // It never changes signed plan progress, course results or the leaderboard.
 export function useLegacyCity(track?:{id:string,title:string},profile=false){
@@ -31,9 +40,7 @@ export function useLegacyCity(track?:{id:string,title:string},profile=false){
   const recordStudy=useRecordStudy()
   const tone=planetTone(track)
   const python=tone===14
-  const prefix=demoStudent?'pulse.demo.':'pulse.'
-  const key=!python?prefix+'aurora.career.v1.'+seed+'.'+tone:
-    previewLevel!==undefined?'pulse.preview.aurora.v1.'+ride:prefix+'aurora.v1.'+seed
+  const key=cityKey(tone,seed)
   const [,refresh]=useState(0)
   const [playing,play]=useState('')
   const [focus,center]=useState(0)
@@ -52,10 +59,11 @@ export function useLegacyCity(track?:{id:string,title:string},profile=false){
   const level=ride==='show'?chapterCount:progress(key)
   function finish(next:number){
     if(ride==='show')return
-    if(previewLevel===undefined)recordStudy()
-    const value=Math.max(next,progress(key))
+    const previous=progress(key)
+    const value=Math.max(next,previous)
     fallback.set(key,value)
     try{storage().setItem(key,String(value))}catch{/* Keep progress in this tab. */}
+    if(previewLevel===undefined)recordStudy(undefined,next>previous?{track:track!.id,kind:'city',id:next}:undefined)
     window.dispatchEvent(new Event(updates))
   }
   function entry(id='legacy-open'){

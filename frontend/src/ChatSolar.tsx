@@ -4,9 +4,12 @@ import {roleTitle} from './Insight'
 import type {Track} from './api'
 import {planetTone,planetColor,chatTexture} from './PlanetPalette'
 import {usePlanetSeed} from './PlanetIdentity'
+import {StarEffects} from './StarEffects'
 
 const tau=Math.PI*2
+const glowPeriod=5 // seconds per full breath
 const roll=-.145
+const flecks=[[-94,-50,3],[82,51,2.4],[67,-57,1.3],[-62,56,1.6],[124,-28,1.4],[-121,40,1.35]]
 type Texture=Uint8ClampedArray
 type Direction={id:string,tone:number,targetNode?:HTMLButtonElement}
 
@@ -59,7 +62,9 @@ function sphere(n:number,axis:number){
     row[i]=Math.min(127,Math.floor((Math.asin(y*c-x*s)/Math.PI+.5)*128))*256
     out[k+3]=h*n*95
   }
-  return (texture:Texture,spin:number,lx:number,ly:number,lz:number,star=false)=>{
+  return (texture:Texture,spin:number,lx:number,ly:number,lz:number,star:boolean|StarEffects=false)=>{
+    const spectrum=typeof star==='object'?star.spectrum:undefined
+    const gold=typeof star==='object'?star.gold:0
     for(let i=0;i<row.length;i++){
       if(row[i]<0)continue
       const k=i*4,x=normals[k],y=normals[k+1],z=normals[k+2]
@@ -71,8 +76,17 @@ function sphere(n:number,axis:number){
       const rim=(1-z)**3
       if(star){
         const flare=38*(z-.64*x-.66*y)
-        out[k]=255;out[k+1]=g+flare-42*(1-z)+116*rim
-        out[k+2]=b+1.12*flare+112*rim
+        if(!spectrum){
+          out[k]=255;out[k+1]=g+flare-42*(1-z)+116*rim
+          out[k+2]=b+1.12*flare+112*rim
+        }else{
+          // Map temperature after projection so the bright cells rotate with the surface.
+          const heat=120+(g-189)*1.48+(b-36)*.65+flare*.85-53*(1-z)+120*rim
+          const color=Math.max(0,Math.min(255,heat|0))*3
+          out[k]=spectrum[color]+gold*255
+          out[k+1]=spectrum[color+1]+(gold?gold*Math.min(255,g+flare-42*(1-z)+116*rim):0)
+          out[k+2]=spectrum[color+2]+(gold?gold*Math.min(255,Math.max(0,b+1.12*flare+112*rim)):0)
+        }
       }else{
         const sun=x*lx+y*ly+z*lz
         const direct=Math.min(1,Math.max(0,sun+.08))
@@ -85,6 +99,17 @@ function sphere(n:number,axis:number){
     ctx.putImageData(image,0,0)
     return disc
   }
+}
+
+// drawImage consumes each disc synchronously. The three fixed projections
+// can share scratch canvases across desktop pages, without retaining a scene.
+const projectors=new Map<number,ReturnType<typeof sphere>>()
+function projector(size:number,desktop:boolean){
+  const cached=desktop&&projectors.get(size)
+  if(cached)return cached
+  const draw=sphere(size,size===144?-.26:0)
+  if(desktop)projectors.set(size,draw)
+  return draw
 }
 
 type Layer={start:number,end:number,r:number,speed:number}
@@ -110,9 +135,11 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
   let tooltip:HTMLSpanElement|null=null
   let layers:Layer[]=[],count=0
   const ctx=canvas.getContext('2d')!
-  const surface=solarMap(),sun=sphere(144,-.26),globe=sphere(wide&&!navigation?56:88,0)
+  const desktop=!!canvas.closest('.gallery.hasDeskNav')
+  const surface=solarMap(),sun=projector(144,desktop),globe=projector(wide&&!navigation?56:88,desktop)
   const still=matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)')
-  const paused=()=>manualPause||covered||still.matches||document.documentElement.hasAttribute('data-still')||document.documentElement.hasAttribute('data-contrast')
+  const reduced=()=>still.matches||document.documentElement.hasAttribute('data-still')||document.documentElement.hasAttribute('data-contrast')
+  const paused=()=>manualPause||covered||reduced()
   const ratio=Math.min(2,Math.max(1.5,devicePixelRatio))
   canvas.width=width*ratio;canvas.height=height*ratio
   ctx.scale(ratio,ratio)
@@ -120,8 +147,10 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
   ctx.imageSmoothingQuality='high'
   const halo=ctx.createRadialGradient(0,0,wide?22:28,0,0,83)
   halo.addColorStop(0,'#ffb12994');halo.addColorStop(.24,'#ffc34745');halo.addColorStop(.63,'#ffd56b17');halo.addColorStop(1,'#ffdc8000')
+  const star=navigation?new StarEffects(ctx):undefined
   const members=new Map<string,Body>()
-  let list:Body[]=[],frame=0,last=0,time=pose?.time??0,visible=false,disposed=false
+  let list:Body[]=[],frame=0,last=0,time=pose?.time??0,visible:boolean|undefined,disposed=false
+  let owner:string|undefined
 
   // Measure only when the text or the layout changes. A pinned label follows
   // the projected centre of its globe without a React update on each frame.
@@ -174,8 +203,15 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
 
   function render(dt:number,immediate:boolean){
     ctx.clearRect(-width/2,-height/2,width,height)
-    ctx.fillStyle=halo
-    ctx.fillRect(-84,-84,168,168)
+    // The scene clock already respects pause and reduced motion. Fade only the halo.
+    ctx.save()
+    ctx.globalAlpha=.94+.06*Math.cos(tau*time/glowPeriod)
+    if(star)star.backdrop(layers.length,dt)
+    else{
+      ctx.fillStyle=halo
+      ctx.fillRect(-84,-84,168,168)
+    }
+    ctx.restore()
     // A tilted circular orbit projected onto the viewing plane.
     hits.length=0
     for(const {r:orbit} of layers){
@@ -183,7 +219,7 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
       ctx.ellipse(0,0,orbit,orbit*tilt,roll,0,tau)
       ctx.strokeStyle='#4d9d8b55';ctx.lineWidth=1.2;ctx.stroke()
     }
-    for(const [x,y,r] of [[-94,-50,3],[82,51,2.4],[67,-57,1.3],[-62,56,1.6],[124,-28,1.4],[-121,40,1.35]]){
+    for(const [x,y,r] of (star?[]:flecks)){
       const size=r*(1+.14*Math.sin(x+time*1.6))
       ctx.fillStyle=r>2?'#5ea599':'#dfa750'
       ctx.beginPath()
@@ -233,10 +269,16 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
       ctx.drawImage(disc,x*orbit-r,y*orbit-r,r*2,r*2)
       ctx.shadowColor='transparent'
     }
-    for(const entry of bodies)if(entry.z<0)paintPlanet(entry)
-    const radius=!list.length?38:layers.length===3?25:32
-    ctx.drawImage(sun(surface,time*11,0,0,0,true),-radius,-radius,2*radius,2*radius)
-    for(const entry of bodies)if(entry.z>=0)paintPlanet(entry)
+    // Keep the learning map's inner orbit above the glow.
+    if(!star)for(const entry of bodies)if(entry.z<0)paintPlanet(entry)
+    const disc=sun(surface,time*11+(star?.longitude??0),0,0,0,star??true)
+    if(star)star.disc(disc)
+    else{
+      const radius=!list.length?38:layers.length===3?25:32
+      ctx.drawImage(disc,-radius,-radius,2*radius,2*radius)
+    }
+    for(const entry of bodies)if(star||entry.z>=0)paintPlanet(entry)
+    star?.particles(time,hits)
     const hovered=hits.find(hit=>hit.id===focus&&hit.id!==returning)
     if(hovered){
       place(hovered)
@@ -257,14 +299,26 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
     }
     frame=requestAnimationFrame(animate)
   }
-  function refresh(){
+  function sync(paint:boolean){
     if(disposed)return
+    if(star&&reduced()){star.clear();star.settle()}
     cancelAnimationFrame(frame);frame=0;last=0
+    if(desktop&&(document.hidden||visible===false))return
     const freeze=paused()
-    render(0,freeze)
-    if(!freeze&&visible&&!document.hidden&&!returning)frame=requestAnimationFrame(animate)
+    if(paint)render(0,freeze||desktop&&navigation)
+    if(!freeze&&visible&&!document.hidden&&!returning){
+      if(desktop)last=performance.now()
+      frame=requestAnimationFrame(animate)
+    }
   }
-  const visibility=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;refresh()})
+  function refresh(){sync(true)}
+  const visibility=new IntersectionObserver(entries=>{
+    // select() has already painted the starting pose for the flight targets.
+    // The first observation only needs to start the clock, not redraw it.
+    const initial=visible===undefined
+    visible=entries[entries.length-1].isIntersecting
+    sync(!desktop||!initial||!canvas.dataset.ready)
+  })
   visibility.observe(canvas)
   const prefs=new MutationObserver(refresh)
   prefs.observe(document.documentElement,{attributes:true,attributeFilter:['data-still','data-contrast']})
@@ -273,7 +327,18 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
   return {
     snapshot():SkyPose{return {angle:startAngle,scatter:scatter.slice(),time,paused:manualPause}},
     returning(id:string){returning=id;refresh()},
+    setLevel(level:number,previous?:number){
+      if(!disposed&&star?.setLevel(level,!manualPause&&!reduced(),previous))refresh()
+    },
+    energy(ids:string[]){
+      if(disposed||!star||reduced())return
+      for(const id of ids){
+        const body=members.get(id)
+        if(body)star.emit(id,body.tone,time)
+      }
+    },
     pause(value:boolean,hidden:boolean){
+      if(desktop&&manualPause===value&&covered===hidden)return
       manualPause=value;covered=hidden;refresh()
     },
     pick(clientX:number,clientY:number,touch:boolean){
@@ -293,9 +358,14 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
       focus=id
       tooltip=label
       if(tooltip){resize.observe(tooltip);measure()}
-      if(paused())render(0,true)
+      if(paused()&&(!desktop||visible!==false&&!document.hidden))render(0,true)
     },
     select(directions:Direction[],seed:string){
+      // Re-rendering the composer can produce a new array with the same scope.
+      if(desktop&&!navigation&&owner===seed&&directions.length===list.length&&
+        directions.every((d,i)=>d.id===list[i].id&&d.tone===list[i].tone))return
+      if(owner!==seed)star?.clear()
+      owner=seed
       count=directions.length
       layers=orbits(directions.length,wide)
       for(const id of members.keys())if(!directions.some(d=>d.id===id))members.delete(id)
@@ -312,10 +382,11 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
         members.set(d.id,body)
         return body
       })
-      if(navigation)render(0,true)
+      if(navigation&&!desktop)render(0,true)
       refresh()
     },
     dispose(){
+      star?.clear()
       disposed=true;cancelAnimationFrame(frame);visibility.disconnect();prefs.disconnect();resize.disconnect()
       document.removeEventListener('visibilitychange',refresh);still.removeEventListener('change',refresh)
     }

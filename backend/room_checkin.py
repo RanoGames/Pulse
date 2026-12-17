@@ -12,6 +12,7 @@ from pydantic import Field
 from reportlab.graphics.barcode.qrencoder import QRCode, QRErrorCorrectLevel
 
 import events
+import hr_partners
 from cabinet import account, no_store, now, organizer, student
 from cabinet_store import archive, tenant
 from interview import Strict
@@ -58,7 +59,8 @@ def issue(data: Event, request: Request):
     code = signed(event, clock())
     url = base(request)
     qr = QRCode(None, QRErrorCorrectLevel.M)
-    qr.addData(url + "/#attend=" + code)
+    partner = hr_partners.current.get()
+    qr.addData(url + "/" + ("?partner=" + partner if partner else "") + "#attend=" + code)
     qr.make()
     return {"code": code, "title": event["title"], "seconds": TTL,
             "local": urlsplit(url).hostname in {"localhost", "127.0.0.1", "::1", "testserver"},

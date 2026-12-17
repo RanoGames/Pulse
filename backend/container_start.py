@@ -5,6 +5,7 @@ import sys
 
 FILES = {
     "postgres_password": "PULSE_DB_PASSWORD",
+    "hr_partners": "PULSE_HR_PARTNERS",
     "telegram_token": "PULSE_TELEGRAM_TOKEN",
     "gigachat_credentials": "GIGACHAT_CREDENTIALS",
     "gigachat_access_token": "GIGACHAT_ACCESS_TOKEN",

@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import events
+import hr_partners
 from hr_catalog import rows as publications, search_materials
 
 KINDS = {"course", "internship", "vacancy"}
@@ -54,7 +55,7 @@ def _clean(row, *, internal=False):
 
 def _feed():
     filename = os.getenv("PULSE_OPPORTUNITIES_PATH")
-    if not filename:
+    if not filename or hr_partners.current.get():
         return []
     try:
         feed = Path(filename)

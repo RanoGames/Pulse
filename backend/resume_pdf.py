@@ -45,7 +45,8 @@ def _render(track, done, results):
     page.setAuthor("Пульс")
     page.setSubject("Обезличенный профиль кандидата")
     skills = track["skills"][:3]
-    steps = track["steps"][:3]
+    # The one-page résumé highlights completed work, including late steps.
+    steps = sorted(track["steps"], key=lambda step: step["id"] not in done)[:3]
 
     def text(x, y, value, size=11, face=F, color=INK, width=512, count=1):
         value = " ".join(str(value).split())
@@ -104,7 +105,10 @@ def _render(track, done, results):
         text(40, 452, "Можно пройти примерку и обсудить принятые решения с консультантом.",
              11, F, MUTED, count=2)
 
-    heading(537, "03", "Учебные материалы")
+    title = "Учебные материалы"
+    if len(track["steps"]) > 3:
+        title += f"  ·  пройдено {len(done)} из {len(track['steps'])}"
+    heading(537, "03", title)
     text(40, 559, "Выполнение отмечает сам студент. Данных о выдаче сертификатов нет.", 10, F, MUTED)
     if not steps:
         text(40, 589, "Подходящих материалов в каталоге пока нет.", 11, B, count=2)

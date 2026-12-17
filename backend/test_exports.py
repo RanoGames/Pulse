@@ -82,6 +82,29 @@ def export(plan, index=1):
     return {"plan": plan, "track_id": track["id"], "done": [track["steps"][1]["id"]]}
 
 
+def test_extended_map_exports_all_ten_steps():
+    assert call(PLAN, PROFILE, headers={"X-Pulse-Steps":"35"}).status_code == 422
+    extended = call(PLAN, PROFILE, headers={"X-Pulse-Steps":"10"}).json()
+    track = extended["tracks"][0]
+    assert len(track["steps"]) == 10
+    payload = {**export(extended, 0), "done":[s["id"] for s in track["steps"]]}
+    pdf = PdfReader(BytesIO(call(PDF, payload).content))
+    assert "Шаги 4–10" in pdf.pages[1].extract_text()
+    assert pdf.pages[1].extract_text().count("Выполнено") == 7
+    links = {a.get_object()["/A"]["/URI"] for page in pdf.pages[:2]
+             for a in page["/Annots"] if "/A" in a.get_object()}
+    deck = Presentation(BytesIO(call("/api/v1/exports/map.pptx", payload).content))
+    notes = "\n".join(slide.notes_slide.notes_text_frame.text for slide in deck.slides)
+    entry = Calendar.from_ical(call(ICS, payload).content).walk("VEVENT")[0]
+    calendar = call("/api/v1/exports/calendar-links", payload).json()
+    assert len(calendar) == 3
+    for i, step in enumerate(track["steps"], 1):
+        url = ORIGIN + step["url"]
+        assert url in links and url in notes and url in str(entry["DESCRIPTION"])
+        assert f"{i}. [x]" in str(entry["DESCRIPTION"])
+        assert all(step["id"] in target and len(target) <= 2000 for target in calendar.values())
+
+
 @pytest.mark.parametrize("endpoint", [PDF, ICS, "/api/v1/exports/calendar-links"])
 def test_export_rejects_unsanctioned_changes(plan, endpoint):
     altered = deepcopy(plan)

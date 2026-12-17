@@ -43,6 +43,17 @@ def ask(data,text,**extra):
     return submit("plan/ask",{**data,"message":text,**extra}).json()
 
 
+def test_extended_steps_by_number_and_name():
+    data = payload()
+    assert "Такого шага" in ask(data, "Шаг 4")["answer"]
+    data["plan"] = submit("plan/extend", data).json()["plan"]
+    steps = data["plan"]["tracks"][0]["steps"]
+    for query, n in [("Четвёртый шаг в моём плане",4),("Шаг 7",7),
+                     ("Поясни 9-й шаг",9),("Десятый шаг",10),("Шаг № 10",10)]:
+        assert ask(data, query)["items"][0]["id"] == steps[n-1]["id"]
+    assert "Такого шага" in ask(data, "Шаг 11")["answer"]
+
+
 def test_due_dates_rebase_after_a_break_only_on_request(monkeypatch):
     data=payload()
     data["done"]=[data["plan"]["tracks"][0]["steps"][1]["id"]]

@@ -3,6 +3,7 @@
 import ast
 import asyncio
 from contextvars import ContextVar
+from ipaddress import ip_address
 import json
 import os
 import re
@@ -202,6 +203,23 @@ def valid_mentor_reply(text, context):
     return bool(stems(anchors)&stems(text))
 
 
+def _client():
+    """Verified HTTPS, optionally bound to one local interface for this client only."""
+    tls = ssl.create_default_context()
+    if ca := os.getenv("GIGACHAT_CA_BUNDLE"):
+        tls.load_verify_locations(cafile=ca)
+    elif ROOT_CA.is_file():
+        tls.load_verify_locations(cafile=ROOT_CA)
+    source = os.getenv("GIGACHAT_LOCAL_ADDRESS", "").strip()
+    if source:
+        address = ip_address(source)
+        if address.is_unspecified or address.is_multicast or address.is_loopback:
+            raise ValueError("Invalid local network interface")
+        transport = httpx.AsyncHTTPTransport(verify=tls, trust_env=False, local_address=str(address))
+        return httpx.AsyncClient(transport=transport, timeout=7.0, trust_env=False)
+    return httpx.AsyncClient(verify=tls, timeout=7.0, trust_env=False)
+
+
 class GigaChat:
     def __init__(self):
         self.credentials = re.sub(r"^Basic\s+", "", os.getenv("GIGACHAT_CREDENTIALS", "").strip(), flags=re.I)
@@ -210,6 +228,8 @@ class GigaChat:
         self.token = ""
         self.expiry = 0.0
         self.lock = asyncio.Lock()
+        # A personal project has one generation stream, shared with the mentor.
+        self.stream = asyncio.Lock()
         self.legacy_until = 0.0
 
     @property
@@ -285,19 +305,36 @@ class GigaChat:
         record("gigachat","question","unsafe" if rejected else "fallback")
         return None
 
-    async def complete(self, system: str, prompt: str) -> str | None:
-        output = 640 if system==PYTHON_SYSTEM else 340 if system in (MENTOR_SYSTEM,CHAT_SYSTEM) else 100
+    async def complete(self, system: str, prompt: str, *, schema=None, max_tokens=None) -> str | None:
+        output = (640 if system==PYTHON_SYSTEM else 340 if system in (MENTOR_SYSTEM,CHAT_SYSTEM) else 100)
         failure.set(None)
-        async with economy.Charge(system+prompt,output,cloud=True) as bill:
+        personal = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS") == "GIGACHAT_API_PERS"
+        budget_input = system + prompt
+        if schema is not None:
+            # Do not silently charge a team / pay-as-you-go project for an experimental feature.
+            if not personal or self.mode != "gigachat":
+                failure.set("scope")
+                return None
+            output = min(800, max(1, max_tokens or 640))
+            budget_input += json.dumps(schema, ensure_ascii=False, separators=(",",":"))
+        async with economy.Charge(budget_input,output,cloud=True) as bill:
             if bill is None:
                 failure.set("quota" if economy.current.get() and economy.current.get().limited else "unavailable")
                 return None
-            answer = await self._generate(system,prompt,output,bill)
+            if personal:
+                async with self.stream:
+                    answer = await self._generate(system,prompt,output,bill,schema=schema)
+            else:
+                answer = await self._generate(system,prompt,output,bill)
             if answer is None:
                 bill.failed()
             return answer
 
     async def _post_chat(self, client, token, payload):
+        if "response_format" in payload:
+            # No retry or model substitution when sending an opted-in draft.
+            return await client.post(CHAT, headers={"Authorization": "Bearer " + token},
+                                     json=payload, timeout=httpx.Timeout(25.0, connect=5.0))
         async def send(url):
             primary_probe = url == CHAT and time.time() < LEGACY_END
             # The older endpoint lists only second-generation models. This path
@@ -325,23 +362,21 @@ class GigaChat:
             self.legacy_until = time.monotonic() + 180
         return response
 
-    async def _generate(self, system, prompt, output, bill):
+    async def _generate(self, system, prompt, output, bill, *, schema=None):
         try:
-            tls = ssl.create_default_context()
-            if ca := os.getenv("GIGACHAT_CA_BUNDLE"):
-                tls.load_verify_locations(cafile=ca)
-            elif ROOT_CA.is_file():
-                tls.load_verify_locations(cafile=ROOT_CA)
-            async with httpx.AsyncClient(verify=tls, timeout=7.0, trust_env=False) as client:
+            async with _client() as client:
                 token = await self.authorize(client)
                 bill.dispatched = True
                 model=economy.mentor_model() if system in (MENTOR_SYSTEM,CHAT_SYSTEM,PYTHON_SYSTEM) else economy.cloud_model()
-                response = await self._post_chat(
-                    client, token, {"model": model,
+                packet = {"model": model,
                           "messages": [{"role": "system", "content": system},
                                        {"role": "user", "content": prompt}],
-                          "max_tokens": output, "temperature": 0.3},
-                )
+                          "max_tokens": output, "temperature": 0.3}
+                if schema is not None:
+                    packet.update(model="GigaChat-2", response_format={
+                        "type": "json_schema", "schema": schema, "strict": True,
+                    })
+                response = await self._post_chat(client, token, packet)
                 if 400 <= response.status_code < 500:
                     bill.dispatched = False
                 if response.status_code == 401:
@@ -359,7 +394,7 @@ class GigaChat:
                     failure.set("validation")
                     return None
                 text = text.strip()
-                if len(text)>1 and (text[0],text[-1]) in {("«","»"),('"','"')}:
+                if schema is None and len(text)>1 and (text[0],text[-1]) in {("«","»"),('"','"')}:
                     text = text[1:-1].strip()
                 if system in (MENTOR_SYSTEM,CHAT_SYSTEM):
                     text = plain_mentor_text(text)
@@ -367,7 +402,7 @@ class GigaChat:
         except httpx.HTTPStatusError as exc:
             failure.set({401:"authorization",403:"authorization",402:"quota",429:"quota"}.get(
                 exc.response.status_code, "unavailable"))
-            self.status = {400:"bad_request",401:"unauthorized",403:"forbidden",429:"rate_limit"}.get(
+            self.status = {400:"bad_request",401:"unauthorized",402:"quota",403:"forbidden",429:"rate_limit"}.get(
                 exc.response.status_code, "unavailable")
             return None
         except asyncio.CancelledError:

@@ -70,6 +70,15 @@ def test_resume_distinguishes_self_report_quiz_and_requirements(client):
     assert "Верных решений — 1" in updated
 
 
+def test_resume_counts_all_steps_and_includes_late_work(client):
+    payload = request_data(client)
+    extended = client.post("/api/v1/plan/extend", json=payload).json()["plan"]
+    last = extended["tracks"][1]["steps"][-1]
+    text = extract(client.post(PATH, json={**payload, "plan":extended, "done":[last["id"]]}))
+    assert "пройдено 1 из 10" in text
+    assert "Выполнено" in text and last["title"][:16] in text
+
+
 def test_resume_rejects_bad_answers_signature_and_unapproved_fields(client):
     payload = request_data(client)
     for extra in ({"played": [-1]}, {"played": [3]}, {"played": [True]}, {"played": [0] * 4},

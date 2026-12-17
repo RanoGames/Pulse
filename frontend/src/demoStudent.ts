@@ -1,6 +1,12 @@
 // This tab receives a short-lived student pass, never the employer key.
 const storage='pulse.demo.access'
 export const demoStudent=location.pathname==='/'&&new URLSearchParams(location.search).get('hr-demo')==='1'
+export type Partner={id:string,name:string}
+const codes=location.pathname==='/'&&!demoStudent?new URLSearchParams(location.search).getAll('partner'):[]
+// A malformed or repeated selector must not open the main cabinet by accident.
+export const partnerId=!codes.length?'':codes.length===1&&/^[a-z][a-z0-9-]{0,39}$/.test(codes[0])?codes[0]:'!invalid'
+export const partnerSuffix=partnerId?'.partner.'+partnerId:''
+export const studentPath=(id:string)=>id?'/?partner='+encodeURIComponent(id):'/'
 export function demoReady(){
   try{
     const access=sessionStorage.getItem(storage)??''
@@ -8,7 +14,7 @@ export function demoReady(){
   }catch{return false}
 }
 export function demoHeaders():Record<string,string>{
-  if(!demoStudent)return {}
+  if(!demoStudent)return partnerId?{'X-Pulse-Partner':partnerId}:{}
   const access=sessionStorage.getItem(storage)
   if(!access)throw Error('Открой тестовую анкету из кабинета работодателя.')
   return {'X-Pulse-Demo-Student':access}

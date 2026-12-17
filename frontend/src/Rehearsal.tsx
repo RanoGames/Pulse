@@ -37,7 +37,8 @@ export default function Rehearsal({journey:j,track:t,close}:Props){
    warn('');work(true)
    try{
       const data=await planRequest<Turn>('rehearse',j.plan,t.id,done,{position:log.length,answer:text})
-      if(id===active.current&&text&&data.feedback?.found.length&&!data.feedback.missing.length)recordStudy()
+      if(id===active.current&&text&&data.feedback?.found.length&&!data.feedback.missing.length)
+        recordStudy(undefined,{track:t.id,kind:'interview',id:log.length})
       if(id===active.current)setTurn(data)
    }catch(e){if(id===active.current)warn(e instanceof Error&&e.name==='Error'?e.message:'Связь прервалась. Попробуй ещё раз.')}
    finally{if(id===active.current)work(false)}

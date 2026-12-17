@@ -1,7 +1,10 @@
 import {useLayoutEffect,useRef,useState,type RefObject} from 'react'
-import {Pause,Play,Search,X} from 'lucide-react'
+import {Pause,Play,Search,Sun,X,ChevronRight} from 'lucide-react'
 import {solarScene} from './ChatSolar'
-import type {Track} from './api'
+import type {Track,Journey} from './api'
+import type {summaryFor} from './Pathways'
+import {SunOverview,useSunProgress} from './SunOverview'
+import {beforePending,takeEnergy} from './sunActivity'
 import {roleTitle} from './Insight'
 import {planetTone} from './PlanetPalette'
 import {usePlanetSeed} from './PlanetIdentity'
@@ -22,11 +25,20 @@ export function findDirections(tracks:Track[],query:string){
 }
 
 type Props={
-  mode:'paths'|'profile',tracks:Track[],current?:string,query:string,search:(text:string)=>void,
+  mode:'paths'|'profile',journey:Journey,rows:ReturnType<typeof summaryFor>[],current?:string,query:string,search:(text:string)=>void,
+  resume:(track:Track)=>void,openRanking?:()=>void,
   open:(t:Track,flight:PlanetFlight)=>void,disabled?:boolean,scores:FitScores,returnTrip?:RefObject<PlanetReturn|undefined>
 }
-export default function DirectionSky({tracks,current,mode,query,search,open,disabled,scores,returnTrip}:Props){
+export default function DirectionSky({journey,rows,resume,openRanking,current,mode,query,search,open,disabled,scores,returnTrip}:Props){
   const seed=usePlanetSeed()
+  const tracks=rows.map(row=>row.track)
+  const progress=useSunProgress(journey,rows,seed)
+  const [overview,showOverview]=useState(false)
+  const star=useRef<HTMLButtonElement>(null)
+  function showSun(){
+    clear()
+    showOverview(true)
+  }
   const canvas=useRef<HTMLCanvasElement>(null)
   const buttons=useRef(new Map<string,HTMLButtonElement>())
   const system=useRef<ReturnType<typeof solarScene>|null>(null)
@@ -67,7 +79,24 @@ export default function DirectionSky({tracks,current,mode,query,search,open,disa
     if(button.closest('.cbPage'))window.scrollTo({top:0,behavior:'instant'})
     return returnToOrbit(trip,button,seed,scene.returning)
   },[ids,seed])
-  useLayoutEffect(()=>{system.current?.pause(paused,!ids||!!disabled)},[paused,ids,disabled])
+  useLayoutEffect(()=>{
+    system.current?.setLevel(progress.level,beforePending(seed,progress.earned,progress.valid))
+  },[seed,progress])
+  useLayoutEffect(()=>{system.current?.pause(paused,!ids||!!disabled||overview)},[paused,ids,disabled,overview])
+  useLayoutEffect(()=>{
+    if(!ids||disabled||paused||overview)return
+    // Wait for a visible sky. StrictMode's first mount may be immediately disposed.
+    const node=canvas.current!
+    const observer=new IntersectionObserver(([entry])=>{
+      if(!entry.isIntersecting||document.hidden)return
+      const flights=takeEnergy(seed,ids.split(','),progress.valid)
+      if(flights.length)system.current?.energy(flights)
+    })
+    observer.observe(node)
+    const wake=()=>{if(!document.hidden){observer.unobserve(node);observer.observe(node)}}
+    document.addEventListener('visibilitychange',wake)
+    return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',wake)}
+  },[ids,seed,progress.revision,journey,disabled,paused,overview])
   useLayoutEffect(()=>{
     system.current?.highlight(active?.id??'',tooltip.current,holding||!!active)
   },[active,holding])
@@ -87,6 +116,10 @@ export default function DirectionSky({tracks,current,mode,query,search,open,disa
       <div className="aiSolar wide directionOrbits" data-testid={mode+'-solar'} data-count={matches.length}
         data-orbits={matches.length>20?3:matches.length>8?2:1} hidden={!matches.length}>
         <canvas aria-hidden ref={canvas}/>
+        <button type="button" ref={star} className="skyStar" disabled={disabled}
+          data-testid={mode+'-sun'} data-level={progress.level} aria-haspopup="dialog"
+          aria-label={'Солнце · Общая статистика · Уровень '+progress.level}
+          title="Общая статистика" onClick={showSun}/>
         {matches.map(t=><button type="button" key={t.id} className="skyTarget" disabled={disabled}
           ref={node=>{if(node)buttons.current.set(t.id,node);else buttons.current.delete(t.id)}}
           aria-label={roleTitle(t,tracks)} data-direction={t.id} data-testid={study?'switch-track':'profile-track'}
@@ -122,14 +155,19 @@ export default function DirectionSky({tracks,current,mode,query,search,open,disa
             open(t,flight)
           }}/>)}
         {active&&<span className="aiPlanetName" ref={tooltip} data-testid={mode+'-hint'}>{roleTitle(active,tracks)}<FitBadge score={scores?.[active.id]}/></span>}
+        <button type="button" className="sunBadge" aria-haspopup="dialog" disabled={disabled} onClick={showSun}>
+          <Sun aria-hidden size={16}/>Уровень {progress.level}<ChevronRight aria-hidden size={14}/>
+        </button>
         <button className="aiSolarPause" type="button" aria-label={pauseLabel} title={pauseLabel}
           onClick={()=>pause(v=>!v)}>{paused?<Play size={16}/>:<Pause size={16}/>}</button>
       </div>
       <div className="skyCaption" role="status">
         {!matches.length?<><strong>Среди твоих направлений совпадений нет</strong><button type="button" onClick={()=>search('')}>Показать все планеты</button></>:
           matches.length===1?<strong>{roleTitle(matches[0],tracks)}<FitBadge score={scores?.[matches[0].id]}/></strong>:
-          study?'Нажми на планету, чтобы открыть план':'Выбери планету, чтобы увидеть достижения'}
+          study?'Солнце — общая статистика, планеты — планы обучения':'Солнце — общая статистика, планеты — достижения'}
       </div>
     </div>
+    {overview&&<SunOverview journey={journey} progress={progress} paused={paused} origin={star.current}
+      close={()=>showOverview(false)} resume={resume} openRanking={openRanking}/>}
   </section>
 }

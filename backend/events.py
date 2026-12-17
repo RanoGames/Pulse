@@ -9,6 +9,7 @@ from urllib.parse import urlsplit, urlencode, quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from icalendar import Calendar, Event
+import hr_partners
 from hr_catalog import event_rows
 
 DEFAULT = Path(__file__).with_name("sber_events.json")
@@ -56,7 +57,8 @@ def document_condition(row):
 
 def schedule(on: date | None = None, *, db=None):
     on = on or today()
-    feed = Path(os.environ.get("PULSE_EVENTS_PATH") or DEFAULT)
+    # The optional installation feed belongs to the original partner only.
+    feed = DEFAULT if hr_partners.current.get() else Path(os.environ.get("PULSE_EVENTS_PATH") or DEFAULT)
     candidates = []
     try:
         rows = json.loads(feed.read_text(encoding="utf-8-sig"))
@@ -111,7 +113,7 @@ def event_notes(row, track, full_url, done=()):
         label = "Все шаги выполнены · "
     # Keep one physical line per field in the description, even with multi-line feeds.
     lines = [" ".join(row["description"].split()), row["url"], "", label + track["title"]]
-    for i, step in enumerate(track["steps"][:3],1):
+    for i, step in enumerate(track["steps"],1):
         state = "[x]" if step["id"] in done else "[ ]"
         lines.extend([f"{i}. {state} " + " ".join(step["title"].split()), full_url(step["url"])])
     return "\n".join(lines)
@@ -147,6 +149,14 @@ def calendar_links(row, track, full_url, done=()):
             urls = links("\n".join(body))
             if max(map(len, urls.values())) <= 2000:
                 break
+        if max(map(len, urls.values())) > 2000:
+            # Ten percent-encoded Cyrillic titles may exceed the provider's
+            # redirect limit. Retain every numbered link and completion mark.
+            rows = [row["url"]]
+            for i, step in enumerate(track["steps"], 1):
+                mark = "x" if step["id"] in done else " "
+                rows.append(f"{i}. [{mark}] " + full_url(step["url"]))
+            urls = links("\n".join(rows))
     return {key:value for key,value in urls.items() if len(value) <= 2000}
 
 

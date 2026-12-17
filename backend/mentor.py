@@ -160,6 +160,14 @@ def pace(t, done, hours, *, restart=True):
         t["advice"]+=" "+note
 
 
+_STEP_ROOTS = ("перв", "втор", "трет", "четверт", "пят", "шест", "седьм", "восьм", "девят", "десят")
+_STEP_NUMBER = re.compile(
+    r"\b(?:(" + "|".join(_STEP_ROOTS) + r")(?:ый|ой|ий|ого|ьего|ому|ьему|ом|ьем|ым|ьим)"
+    r"|(\d{1,2})(?:-?(?:й|ый|ой|ий|го|му|м))?)\s+шаг(?:а|у|е|ом)?\b"
+    r"|\bшаг(?:а|у|е|ом)?\s*№?\s*(\d{1,2})\b"
+)
+
+
 def target(message, tracks, default):
     if "шаг" in message and not re.search("рол|вариант|трек",message):
         return default
@@ -813,6 +821,14 @@ async def _answer(data:Ask, request:Request):
         if scoped:
             return _chat_overview(t,tracks,progress,compare=True)
         return await _compare_tracks(coach,t,tracks,private,data.message if direct else None)
+    # An explicit number takes precedence over a generic "в моём плане".
+    if step := _STEP_NUMBER.search(text):
+        ix = _STEP_ROOTS.index(step[1]) if step[1] else int(step[2] or step[3]) - 1
+        if not 0 <= ix < len(t["steps"]):
+            return reply(t,"Такого шага в карте пока нет. Можно выбрать доступный материал или обсудить пробел.")
+        s=t["steps"][ix]
+        return await _discuss(coach,t,"step",[],None,remaining,private=private,
+                              local=(s["description"],[s]),step=s,direct_question=data.message if direct else None)
     if (re.fullmatch(r"(?:подскажи,? |скажи,? |а )?(?:с чего (?:мне |лучше )?начать|что (?:мне )?делать "
                      r"(?:сейчас|дальше)|что (?:у меня )?дальше|что (?:у меня )?по плану)[?.! ]*",text)
             or re.search(r"\bследующ\w* шаг\b",text)
@@ -825,14 +841,6 @@ async def _answer(data:Ask, request:Request):
         if scoped:
             return _chat_overview(t,named or tracks,progress,steps=True)
         return await _next_step(coach,t,remaining,private,data.message if direct else None)
-    step=re.search(r"(перв|втор|трет)\w*\s+шаг",text)
-    if step:
-        ix=["перв","втор","трет"].index(step[1])
-        if ix>=len(t["steps"]):
-            return reply(t,"Такого шага в карте пока нет. Можно выбрать доступный материал или обсудить пробел.")
-        s=t["steps"][ix]
-        return await _discuss(coach,t,"step",[],None,remaining,private=private,
-                              local=(s["description"],[s]),step=s,direct_question=data.message if direct else None)
     if re.search(r"\b(?:трет|четверт)\w*\s+(?:рол|трек|вариант|направлен|професси)|(?:роль|трек|вариант) [3-9]\b",text) and len(tracks)<3:
         if scoped:
             return reply(t,"Этого направления нет в чате. Добавь его в настройках чата.")

@@ -33,9 +33,31 @@
 .gitTiles button[aria-pressed=true]{color:var(--green);border-color:var(--green);background:var(--tint)}
 .gitLine,.gitLine>strong,.gitSource,.gitLang,.gitDone,.gitLoading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .gitLine,.gitSource,.gitResults button{justify-content:space-between}
-.gitSource{flex-wrap:nowrap}
+.gitSource{flex-wrap:nowrap;border:1px solid var(--edge);background:var(--panel);padding:3px 6px 3px 10px;border-radius:14px}
+.gitSource+.gitSource{margin-top:-6px}
+.gitBody .gitHint{display:flex;gap:7px;align-items:flex-start;color:var(--green)}
+.gitBody .gitHint.bad{color:var(--label)}
+.gitHint svg{margin-top:1px}
+.gitStack input[aria-invalid=true]{border-color:#b5843b}
+.gitBody .gitCheck{background:var(--tint);padding:11px 12px;border-radius:14px}
+.gitBody .gitCheck.gitCode{margin-top:-6px;background:var(--bg-surface-solid);border:1px solid var(--edge)}
+.gitBody .gitCheck.gitCode:has(input:checked){border-color:var(--green)}
+.gitReport small.gitMode{font-weight:550;color:var(--fg);border-top:1px solid var(--edge);padding-top:10px}
+.gitReport small.gitReason{color:var(--green)}
+.gitReport details small{margin-top:6px}
+.gitBody .gitResults>strong{margin-bottom:6px}
+.gitBody .gitSource button,.gitBody .gitResults button,.gitBody .gitResults button>span,.gitFeedback{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.gitBody .gitSource button:first-child{flex:1;justify-content:flex-start}
+.gitBody .gitSource button:last-child{min-width:40px}
+.gitBody .gitSource button:hover,.gitBody .gitResults button:hover{background:var(--tint)}
+.gitBody .gitPrimary{white-space:normal;overflow-wrap:anywhere}
+.gitBody .gitRetry{justify-self:start}
+.gitControl{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:12px;border:1px solid var(--edge);border-radius:14px}
+.gitControl code{padding:9px;border-radius:9px;background:var(--tint);font-size:.87rem;user-select:all;word-break:break-all}
+.gitControl>button{border:1px solid var(--edge);padding:5px 8px}
+.gitBody :is(input,textarea){scroll-margin-block:65px}
 .gitSource button:first-child{text-align:left;overflow-wrap:anywhere;min-width:0}
-.gitSource button:last-child{width:36px;flex:none}
+.gitSource button:last-child{width:40px;flex:none}
 .gitResults{gap:0;max-height:300px;overflow:auto;overscroll-behavior:contain}
 .gitResults button{border-bottom:1px solid var(--edge);border-radius:0;text-align:left;padding:10px 0;justify-content:space-between}
 .gitResults small{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}

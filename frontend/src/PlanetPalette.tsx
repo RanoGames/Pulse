@@ -94,8 +94,31 @@ export function PlanetStill({tone,className,turning=false}:{tone:number,classNam
   const ref=useRef<HTMLCanvasElement>(null)
   const seed=usePlanetSeed()
   useLayoutEffect(()=>{
-    const canvas=ref.current!,ctx=canvas.getContext('2d')!
-    ctx.putImageData(planetIcon(tone,seed),0,0)
+    const canvas=ref.current!
+    const paint=()=>{
+      const ctx=canvas.getContext('2d')!
+      ctx.putImageData(planetIcon(tone,seed),0,0)
+      return ctx
+    }
+    // A catalogue can mount all 36 terrains in a single layout pass.
+    // Keep the first screen synchronous, prepare lower rows just before scrolling to them.
+    if(!turning&&canvas.closest('.gallery.hasDeskNav')&&
+       canvas.closest('.pathOptions,.pathList,.rankTable,.aiOptionList')){
+      const root=canvas.closest('.aiOptionList,.gMain')
+      if(root){
+        const area=root.getBoundingClientRect(),box=canvas.getBoundingClientRect()
+        if(!box.width||box.top>area.bottom+120||box.bottom<area.top-120){
+          const pending=new IntersectionObserver(entries=>{
+            if(!entries[entries.length-1].isIntersecting||!canvas.isConnected)return
+            pending.disconnect()
+            paint()
+          },{root,rootMargin:'120px 0px'})
+          pending.observe(canvas)
+          return ()=>{pending.disconnect();pending.takeRecords()}
+        }
+      }
+    }
+    const ctx=paint()
     if(!turning)return
     // The three podium globes share the icon projector. Never draw into the
     // cached still used by the map, chat and profile.

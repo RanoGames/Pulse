@@ -1,0 +1,87 @@
+/* The shared page routes also work when glass is turned off. */
+.studentTheme:not(.windowFrame),.studentTheme:not(.windowFrame)>div{display:contents}
+.gallery .cbHeading .glassSwitch{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 15px;height:44px;
+ font-size: .88rem;font-weight:570;white-space:nowrap;line-height:1;
+ border-radius:30px;background:var(--bg-surface-solid);color:var(--fg);border:1px solid var(--edge)
+}
+.gallery .glassSwitch svg{flex:none}
+.gallery .cbHeading .glassSwitch{flex:none;gap:8px;min-width:44px}
+.gallery .glassSwitch i{
+ display:block;position:relative;width:32px;height:20px;flex:none;border-radius:20px;
+ background:#71847d;transition:background .15s
+}
+.gallery .glassSwitch i:before{
+ content:'';position:absolute;inset:3px auto auto 3px;width:14px;height:14px;border-radius:50%;
+ background:white;box-shadow:0 1px 3px #001c173b;transition:transform .16s ease-out
+}
+.gallery .glassSwitch[aria-pressed=true] i{background:#007a54}
+.gallery .glassSwitch[aria-pressed=true] i:before{transform:translateX(12px)}
+.gallery .cbHeading .glassSwitch:hover{color:var(--green);border-color:var(--green)}
+@media(prefers-reduced-motion:reduce){
+ .gallery .glassSwitch i,.gallery .glassSwitch i:before{transition:none}
+}
+.gallery .glassSwitch[aria-pressed=true] svg{color:var(--green)}
+:root:is([data-simulation],[data-contrast]) .glassSwitch{display:none}
+.gallery.hasDeskNav{--head-height:94px;--phone-content-height:calc(100dvh - var(--head-height) - 30px)}
+.gallery.hasDeskNav .gHeader{
+ display:grid;grid-template-columns:1fr minmax(500px,650px) 1fr;width:min(1240px,calc(100% - var(--gutter)*2));
+ padding:16px 0;gap:28px;min-height:var(--head-height);border:0;align-items:center;
+}
+.gallery.hasDeskNav .gHeader .mapWordmark small{display:none}
+.gallery.hasDeskNav .gHeader .gToolbar{justify-self:end}
+.gallery .desktopSlot{min-width:0;width:100%}
+.gallery .desktopSlot .phoneTabs{
+ display:block;position:relative;width:100%;margin:auto;background:var(--panel);border:1px solid var(--edge);border-radius:40px;padding:5px
+}
+.gallery .desktopSlot .phoneTrack{max-width:none;height:48px;display:grid;grid-template-columns:1.26fr .7fr 1.16fr 1fr .8fr;gap:0;padding:0}
+.gallery .desktopSlot .phoneTrack>button{
+ border:0;background:none;color:var(--fg);padding:0 7px;font-size:.95rem;letter-spacing:-.02em;
+ text-transform:none;flex-direction:row;align-items:center;justify-content:center;gap:7px;border-radius:26px
+}
+.gallery .desktopSlot .phoneTrack button svg{width:19px;height:19px}
+.gallery .desktopSlot .phoneTrack button[aria-current]{background:var(--accent-soft);color:var(--green)}
+.desktopSlot .phoneTrack>i{display:none}
+.gallery.hasDeskNav:not([data-page=map]) .gMain{display:block}
+.gallery.hasDeskNav .gMap.phoneSubpage{display:block;width:100%;margin:0 auto 30px;animation:none}
+.gallery.hasDeskNav .gMap.phoneSubpage:has(.mentorPage){margin-bottom:0}
+.gallery.hasDeskNav .gMap.phoneSubpage .mentorPage.aiPanel{
+ max-width:860px;margin-inline:auto;max-height:none;--chat-inset:24px;
+ border:0;background:none;box-shadow:none;padding-block:4px
+}
+.gallery.hasDeskNav .mentorPage .aiHeader{display:flex;padding:7px 12px;border-radius:32px;gap:12px}
+.gallery.hasDeskNav .mentorPage .aiHeading h1{font-size:1.15rem;line-height:1.24}
+.gallery.hasDeskNav .aiPanel .mScroll{flex:1;overflow:auto;min-height:0}
+.gallery.hasDeskNav .aiSolar{width:min(96%,clamp(240px,74dvh - 140px,530px))}
+.gallery.hasDeskNav .mDialog.aiPanel .mCompose{margin:12px var(--chat-inset) 0}
+.gallery.hasDeskNav .gMain :is(.phoneSection,.cbPage){max-width:980px;padding:23px var(--gutter) 32px}
+.gallery.hasDeskNav .gMain .cbPage{max-width:946px;padding:12px 0 42px}
+.gallery.hasDeskNav .cbPage .cbStudent{gap:20px}
+.gallery.hasDeskNav .cbPage .cbStudent .cbTabs{display:flex;flex-flow:row nowrap;justify-content:space-between}
+.gallery.hasDeskNav .cbPage .cbStudent .cbTabs button{flex:1 1 auto;padding-inline:8px;min-height:43px}
+.gallery.hasDeskNav .cbPage .cbStudent .cbHeading h1,.gallery.hasDeskNav .phoneSection>h1{font-size:2.18rem;letter-spacing:-.045em}
+.gallery.hasDeskNav .morePage .profileMenu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.gallery.hasDeskNav .morePage .menuRestart{grid-column:1/-1}
+.gallery.hasDeskNav .jobsPage .jobGroup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px}
+.gallery.hasDeskNav .jobsPage .jobGroup>:not(article){grid-column:1/-1}
+.gallery.hasDeskNav .pathsPage .pathOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+.gallery.hasDeskNav .pathsPage .pathOptions button{border-bottom:1px solid var(--edge);border-top:0}
+.gallery.hasDeskNav .pathsPage .directionOrbits{width:min(100%,520px)}
+.gallery.hasDeskNav .pathsPage .pathCount{font-size:1rem}
+.gallery.hasDeskNav .gMap:not(.phoneSubpage){margin-top:clamp(12px,2.4vh,30px)}
+.gallery.hasDeskNav .gMap .gMapTop{gap:18px;margin-bottom:24px}
+.gallery.hasDeskNav .gMap .gMapTop .phoneParent{margin-bottom:3px}
+.gallery.hasDeskNav .gMap .gMapTop h1{font-size:clamp(2rem,3vw,2.6rem)}
+.gallery.hasDeskNav .studyProfile{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);align-content:start;column-gap:20px;align-items:start}
+.gallery.hasDeskNav .studyProfile>:is(.directionSky,.profileFocus){grid-column:1;grid-row:1/8}
+.gallery.hasDeskNav .studyProfile>:not(.directionSky,.profileFocus){grid-column:2}
+.gallery.hasDeskNav .cbPage .studyProfile{row-gap:12px}
+.gallery.hasDeskNav .cbPage .profileReport{padding:10px 19px}
+@media(min-width:920px) and (max-width:1120px){
+ .gallery.hasDeskNav .gHeader{gap:14px;grid-template-columns:auto minmax(460px,650px) auto}
+ .gallery .desktopSlot .phoneTrack>button{font-size:.87rem;gap:5px}
+}
+@media(max-width:670px){
+ .gallery .cbHeading .cbAccessibility span{display:none}
+ .gallery .cbHeading .cbAccessibility{padding:0}
+}

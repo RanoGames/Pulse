@@ -1,4 +1,4 @@
-"""Short personal archives. Each deployment binds its own partner on the server."""
+"""Short personal archives scoped to a server-defined partner."""
 import atexit
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -17,6 +17,7 @@ import threading
 import time
 
 import student_jobs
+import hr_partners
 
 try:
     import psycopg
@@ -234,20 +235,40 @@ def init_hr(*, demo=False):
     print(f"Ключ для входа сохранён в backend/.runtime/{file.name}")
 
 
-def hr_allowed(token: str, *, demo=False) -> bool:
+def _primary_key(demo):
     expected = None if demo else os.getenv("PULSE_HR_TOKEN")
     if expected is None:
         try:
             name = "hr-test.txt" if demo else "hr.key"
             expected = (HOME / name).read_text(encoding="ascii").strip()
         except (OSError, UnicodeError):
-            return False
-    return len(expected) >= 24 and hmac.compare_digest(token.encode(), expected.encode())
+            return ""
+    return expected
+
+
+def organizer_scope(token):
+    """Resolve the bearer only. Reject a key assigned to more than one desk."""
+    rows = hr_partners.registry()
+    primary = _primary_key(False)
+    matches = [("", False)] if len(primary) >= 24 and hmac.compare_digest(token.encode(), primary.encode()) else []
+    for code, row in rows.items():
+        if hmac.compare_digest(token.encode(), row["token"].encode()):
+            matches.append((code, False))
+    if not matches or rows:
+        demo = _primary_key(True)
+        if len(demo) >= 24 and hmac.compare_digest(token.encode(), demo.encode()):
+            matches.append(("", True))
+    return matches[0] if len(matches) == 1 else None
+
+
+def hr_allowed(token: str, *, demo=False) -> bool:
+    scope = organizer_scope(token)
+    return scope is not None and scope[1] == demo
 
 
 def tenant():
     partner = os.getenv("PULSE_CABINET_PARTNER", "campus")
-    return "hr-test:" + partner if test_hr_session.get() else partner
+    return "hr-test:" + partner if test_hr_session.get() else hr_partners.workspace(partner)
 
 
 def _student_signature(key, expiry):
@@ -322,8 +343,9 @@ def profile(a):
 
 def public_work(item):
     row=pick(item, ("kind","title","summary","skills","when","url","verified"))
-    if "review" in item:
-        row["review"]=pick(item["review"], ("source","complexity","readiness","signals","ai","skills","fork","partial"))
+    review=item.get("review") or {}
+    if review.get("source")=="Локальная папка" or (review.get("control_verified") is True and not review.get("fork")):
+        row["review"]=pick(item["review"], ("source","complexity","readiness","signals","ai","skills","fork","partial","control_verified"))
     return row
 
 
@@ -427,6 +449,9 @@ class Store:
                             (tenant(),))
         for (raw,) in rows:
             card = json.loads(raw)
+            # Older projections may contain repository evidence from before
+            # write-access checks. Only expose the student's own claims.
+            card["portfolio"] = [public_work(item) for item in card.get("portfolio", [])]
             for invite in card["invites"]:
                 if invite.pop("demo_allowed",False) and invite["status"]=="accepted":
                     invite["demo_contact"] = demo_address(invite["id"])

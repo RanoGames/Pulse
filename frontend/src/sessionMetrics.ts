@@ -1,8 +1,8 @@
-import {demoStudent,demoHeaders} from './demoStudent'
+import {demoStudent,demoHeaders,partnerSuffix} from './demoStudent'
 import type {Plan} from './api'
 
 // Only this tab knows its random dialogue identifier. No account ID or free text.
-const storageKey=demoStudent?'pulse.demo.dialogue.v1':'pulse.dialogue.v1'
+const storageKey=demoStudent?'pulse.demo.dialogue.v1':'pulse.dialogue.v1'+partnerSuffix
 const ephemeral=location.pathname==='/embed'||new URLSearchParams(location.search).has('study')||new URLSearchParams(location.search).get('assistant')==='1'
 let current=''
 function restoreId(){

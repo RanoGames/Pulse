@@ -15,6 +15,7 @@ import career_life_worker as worker
 import events
 import opportunities
 from cabinet import Journey, account, no_store, now, organizer, student, validate
+import hr_partners
 from cabinet_store import archive, chosen, latest, tenant, test_hr_session
 from interview import ABUSE, HEALTH, INJECTION, PRIVACY, Strict
 
@@ -164,7 +165,7 @@ def view(a):
     data=state(a)
     return {"restricted":school(a),"watches":data.get("watches",[]),
             "outcomes":data.get("outcomes",[]),"news":public_news(a),
-            "available":os.getenv("PULSE_TELEGRAM_ENABLED")!="0" and not test_hr_session.get() and bool(worker.secret()),"linked":bool(data.get("alertChat"))}
+            "available":os.getenv("PULSE_TELEGRAM_ENABLED")!="0" and not test_hr_session.get() and not hr_partners.current.get() and bool(worker.secret()),"linked":bool(data.get("alertChat"))}
 
 
 def save(db,owner,a):
@@ -308,8 +309,8 @@ def detach(data):
 
 @router.post("/life/link")
 def issue(owner:str=Depends(student)):
-    if test_hr_session.get():
-        raise HTTPException(403,"В тестовом кабинете уведомления доступны только на сайте.")
+    if test_hr_session.get() or hr_partners.current.get():
+        raise HTTPException(403,"В этом кабинете уведомления доступны только на сайте.")
     with archive() as db:
         a=account(db,owner)
         data=state(a)

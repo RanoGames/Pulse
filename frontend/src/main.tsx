@@ -19,6 +19,7 @@ import './Focus.css'
 import './Orbit.css'
 import './PhoneNav.css'
 import './ChatPanel.css'
+import './LiquidGlass.css'
 import {lazy,Suspense} from 'react'
 
 const MiniApp=lazy(()=>import('./MiniApp'))

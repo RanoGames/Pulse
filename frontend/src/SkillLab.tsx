@@ -64,7 +64,8 @@ export default function SkillLab({journey,track,save}:Props){
         modal.current?.close()
       }else{
         const review:Review|undefined=data.review?.at(-1)
-        if(action==='answer'&&review&&review.choice===answer&&review.right===answer)recordStudy()
+        if(action==='answer'&&review&&review.choice===answer&&review.right===answer)
+          recordStudy(undefined,{track:track.id,kind:'lab',id:data.review.length-1})
         setAttempt(data)
         showFeedback(data.selected.length>0 && (action==='answer'||!data.result))
         try{sessionStorage.setItem(key,JSON.stringify({selected:data.selected,proof:data.proof}))}catch{/* optional */}

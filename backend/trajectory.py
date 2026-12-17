@@ -16,6 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 from interview import Interview, Result, is_school, positive_clauses, redact
+from study_steps import EXERCISES, PATHS, STEP_LIMIT
 
 
 DATA = Path(__file__).with_name("data")
@@ -479,6 +480,24 @@ def _scene(case,key,pos,role_id,school):
 def _step(item,case,task,source):
     return {**{field:item[field] for field in ("id","kind","url","title","source")},
             "description":task,"skill":case["name"],"match":source}
+
+
+def extend_track(track):
+    """Keep the original three, their ordering, marks and personalization intact."""
+    steps = track["steps"]
+    if not 3 <= len(steps) < STEP_LIMIT:
+        return
+    used = {s["id"] for s in steps}
+    for row in PATHS.get(int(track["id"]), ()):
+        if len(steps) >= STEP_LIMIT:
+            break
+        key = f"dev-{row}"
+        if key in used or not (item := catalog_item(key)):
+            continue
+        topic, task = EXERCISES[row]
+        steps.append(_step(item, {"name": topic}, task, "curated"))
+        used.add(key)
+    track["continuation"] = [s for s in track.get("continuation", []) if s["id"] not in used]
 
 
 def _track(role, req, examples, missing, context, text=""):

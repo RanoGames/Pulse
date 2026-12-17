@@ -10,7 +10,7 @@ type Props={journey:Journey,started:string[],openProfile:()=>void}
 type Posting={id:string,title:string,kind:'vacancy'|'internship',url?:string,deadline?:string}
 type Offer=Posting&{description:string,matched:string[],missing:string[],fit:'match'|'open'}
 type Application=Posting&{status:'pending'|'accepted'|'declined'|'cancelled',when:string,letter?:string}
-type Account={share:boolean,version:number,minor:boolean,applications:Application[]}
+type Account={share:boolean,version:number,minor:boolean,applications:Application[],partner?:{name:string}}
 const statuses={pending:'Вы откликнулись',accepted:'Отклик принят',declined:'Отклик отклонён',cancelled:'Отклик отозван'}
 const limit=1500
 const isJob=(item:Posting)=>item.kind==='internship'||item.kind==='vacancy'
@@ -72,7 +72,7 @@ function Heading({post,when}:{post:Posting,when?:string}){
   </div>
 }
 
-function ApplyForm({post,send,busy}:{post:Posting,send:(letter:string)=>void,busy:boolean}){
+function ApplyForm({post,send,busy,employer}:{post:Posting,send:(letter:string)=>void,busy:boolean,employer?:string}){
   const [withLetter,choose]=useState(false)
   const [letter,write]=useState('')
   const field=useRef<HTMLTextAreaElement>(null)
@@ -82,6 +82,7 @@ function ApplyForm({post,send,busy}:{post:Posting,send:(letter:string)=>void,bus
   const blocked=busy||invalid||(withLetter&&!text)
   return <form className="jobForm" onSubmit={e=>{e.preventDefault();if(!blocked)send(text)}}>
     <Heading post={post}/>
+    {employer&&<strong>Получатель отклика · {employer}</strong>}
     <p>{preview?'Это пробный отклик. Он останется в этой вкладке.':
       'Пульс сохранит текущую карту. Работодатель увидит общий профиль, навыки по всем начатым направлениям и отклик.'}</p>
     <div className="jobSwitch" role="group" aria-label="Сопроводительное письмо">
@@ -217,6 +218,7 @@ export default function JobsPage({journey:j,started,openProfile}:Props){
   const needsProfile=!preview&&choice?.action==='apply'&&!account?.share
   return <section className="phoneSection jobsPage" data-testid="jobs-page">
     <h1 tabIndex={-1}>Работа</h1>
+    {account?.partner&&<small>Работодатель · {account.partner.name}</small>}
     {showBlocked?<p>Вакансии и отклики доступны совершеннолетним после окончания школы.</p>:
       !j.selected?<p>Выбери направление, чтобы посмотреть вакансии.</p>:<>
       <p className="jobIntro">{preview?'Демо · Вакансии вымышлены. Отклики остаются в этой вкладке.':'Вакансии и стажировки по всем начатым направлениям.'}</p>
@@ -246,7 +248,7 @@ export default function JobsPage({journey:j,started,openProfile}:Props){
           <Heading post={choice.post}/>
           <p>{account?'В профиле открой «Доступ» и разреши работодателю просмотр.':'Создай кабинет или войди в него. Затем разреши работодателю просмотр профиля в разделе «Доступ».'}</p>
           <button type="button" className="gPrimary" onClick={()=>{select(undefined);openProfile()}}>Открыть профиль</button>
-        </div>:choice.action==='apply'?<ApplyForm post={choice.post} send={submit} busy={busy}/>:
+        </div>:choice.action==='apply'?<ApplyForm post={choice.post} send={submit} busy={busy} employer={account?.partner?.name}/>:
           <div className="jobForm">
             <Heading post={choice.post}/>
             <button type="button" className="gPrimary" data-testid="job-confirm-withdraw" disabled={busy} onClick={()=>submit()}>Отозвать отклик</button>

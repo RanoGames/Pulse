@@ -12,12 +12,14 @@ def test_container_imports_only_mounted_secret_files(tmp_path, monkeypatch):
     (tmp_path / "postgres_password").write_text("test password #1\n", encoding="utf-8")
     (tmp_path / "gigachat_access_token").write_text("test token", encoding="utf-8")
     (tmp_path / "gigachat_credentials").write_text("", encoding="utf-8")
+    (tmp_path / "hr_partners").write_text('{"north":{}}\n', encoding="utf-8")
     (tmp_path / "unexpected").write_text("TEST=unexpected", encoding="utf-8")
     load_secrets(tmp_path)
     assert os.environ["PULSE_DB_PASSWORD"] == "test password #1"
     assert os.environ["GIGACHAT_ACCESS_TOKEN"] == "test token"
     assert os.environ["GIGACHAT_CREDENTIALS"] == ""
     assert os.environ["PULSE_TELEGRAM_TOKEN"] == ""
+    assert os.environ["PULSE_HR_PARTNERS"] == '{"north":{}}'
 
 
 def test_malformed_secret_does_not_echo_contents(tmp_path, monkeypatch):

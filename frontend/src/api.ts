@@ -1,4 +1,4 @@
-import {demoStudent,demoHeaders} from './demoStudent'
+import {demoStudent,demoHeaders,partnerSuffix} from './demoStudent'
 import {conversation,updateMeter} from './sessionMetrics'
 export type Mode = 'local' | 'gigachat' | 'qwen'
 export type Item={id:string,title:string,url:string,kind:string,description:string,skill:string,source?:string}
@@ -10,7 +10,7 @@ export type Track=Role&{added?:boolean,methodVersion?:number,mentorNote?:string,
   remediation?:{answered:number,mistakes:number,items:{skill:string,task:string,material_id?:string,title?:string,url?:string}[]},
   event?:ScheduleEvent|null,event_reason?:string,hours?:number,paused?:boolean,gaps?:string[],communication?:number,exercise?:string,school?:string,
   school_area?:string,continuation?:Item[],lab?:{score:number,total:number,advice:string}}
-export type Plan={signature:string,engine:Mode,tracks:Track[],event:ScheduleEvent|null,version?:number,methodVersion?:number,
+export type Plan={signature:string,engine:Mode,tracks:Track[],event:ScheduleEvent|null,version?:number,methodVersion?:number,stepLimit?:number,
   portrait?:{artSeed?:string,signals:string[],grade?:string,minor?:boolean,directionFit?:Record<string,number>,axes?:Axis[],tests:{logic?:number,numeric?:number}}}
 export type Dialogue={engine?:Mode,fallback?:boolean,role:'user'|'assistant',text:string}
 export type SearchProfile={job_status?:'looking'|'open'|'inactive',job_since?:string,experience_months?:number}
@@ -38,7 +38,7 @@ export function withProject(p:Profile,answers:Answer[]){
 export type Step = 'contact'|'education'|'chat'|'review'|'results'
 export type Session = {step:Step,rating?:number,person:Profile,answers:Answer[],survey:Survey|null,draft:string,forward?:Answer[],journey?:Journey,restored?:boolean,sampleMode?:boolean}
 export const initial:Session={step:'contact',person:empty,answers:[],survey:null,draft:''}
-const key=demoStudent?'pulse.demo.gallery.v1':'pulse.gallery.v1'
+const key=demoStudent?'pulse.demo.gallery.v1':'pulse.gallery.v1'+partnerSuffix
 export function restore():Session{
   try {
     const data=JSON.parse(sessionStorage.getItem(key) || 'null')
@@ -90,6 +90,7 @@ function payload(p:Profile,answers:Answer[],finish=false){
 }
 async function post(path:string,body:unknown,artSeed?:string){
   const res=await fetch(path,{method:'POST',headers:{...demoHeaders(),'Content-Type':'application/json','X-Pulse-Session':conversation(),
+    ...(path==='/api/v1/plan'?{'X-Pulse-Steps':'10'}:{}),
     ...(document.documentElement.hasAttribute('data-simple')?{'X-Pulse-Simple':'1'}:{}),
     ...(artSeed&&/^[0-9a-f]{24}$/.test(artSeed)?{'X-Pulse-Art-Seed':artSeed}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(35000)})
   updateMeter(res)

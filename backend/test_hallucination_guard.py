@@ -426,8 +426,6 @@ def test_gigachat_rewrite_marks_persistent_hallucination_or_returns_none_if_too_
 
 
 def test_rehearse_marks_persistent_hallucination_or_falls_back_if_too_long(monkeypatch):
-    monkeypatch.setattr(main.provider, "access_token", "test-token")
-
     with TestClient(main.app) as client:
         plan = client.post("/api/v1/plan", json={"answers": [{"id": "interest", "text": "Изучать данные и SQL"}]}).json()
         req_body = {
@@ -442,6 +440,8 @@ def test_rehearse_marks_persistent_hallucination_or_falls_back_if_too_long(monke
             return "Какой шаг в «МифПрактикум» ты бы проверил первым?"
 
         monkeypatch.setattr(main.provider, "complete", persistent_short)
+        # Build the plan offline. Only the mocked rehearsal should see a provider.
+        monkeypatch.setattr(main.provider, "access_token", "test-token")
         res1 = client.post("/api/v1/plan/rehearse", json=req_body).json()["feedback"]
         assert res1["engine"] == "gigachat"
         assert len(res1["hint"]) <= 152 and res1["hint"].endswith("?")

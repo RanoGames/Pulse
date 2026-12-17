@@ -1,5 +1,5 @@
 import {createContext,useContext} from 'react'
-import {demoStudent} from './demoStudent'
+import {demoStudent,partnerSuffix} from './demoStudent'
 
 // A cosmetic 128-bit seed. It is independent of the signed plan, analytics,
 // interview answers and cabinet access key.
@@ -13,7 +13,7 @@ export function validSeed(value:unknown):value is string{
   return typeof value==='string'&&/^[a-f0-9]{32}$/.test(value)
 }
 
-const prefix=demoStudent?'pulse.demo.planet.':'pulse.planet.'
+const prefix=demoStudent?'pulse.demo.planet.':'pulse'+partnerSuffix+'.planet.'
 const guestKey=prefix+'guest.v1',accountKey=prefix+'account.v1'
 function guestStore(){return demoStudent?sessionStorage:localStorage}
 

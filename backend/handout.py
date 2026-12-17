@@ -102,16 +102,29 @@ def _render(plan, selected, done, full_url, lookup):
             text(248,y,s["status"],10,B,GREEN,307,1)
             text(248,y+13,s["evidence"].split(" Должностные.docx")[0],9.3,F,MUTED,307,1)
         line(321)
-        text(38,351,"Первые три шага" if len(t["steps"])==3 else "Доступные шаги",16,B)
+        text(38,351,"Первые три шага" if len(t["steps"])>=3 else "Доступные шаги",16,B)
         if t.get("hours"):
             text(292,350,f"До {t['hours']} ч в неделю",10,B,GREEN,245,1)
+        ev=t.get("event",plan["event"])
+        if ev:
+            text(38,684,ev["label"]+"   /   "+ev["source"],10,B,GREEN,515,1)
+            text(38,709,ev["title"],13,B,INK,516,2,1.08)
+            text(38,740,ev["description"],10,F,MUTED,515,2,1.15)
+            text(38,774,"Открыть страницу организатора",10,B,GREEN)
+            link(ev["url"],38,690,515,88)
+        else:
+            text(38,694,"В каталоге пока нет будущих событий.",11,F,MUTED)
         for j,s in enumerate(t["steps"]):
             cards[s["id"]]=s
-            y=382+98*j
+            if j>=3 and (j-3)%7==0:
+                c.showPage()
+                head(f"Шаги {j+1}–{min(j+7,len(t['steps']))}")
+                text(38,92,t["title"],15,B,INK,516,2,1.08)
+            y=382+98*j if j<3 else 139+94*((j-3)%7)
             checked=s["id"] in done and i==0
             c.setFillColor(HexColor(GREEN if checked else PALE))
             c.roundRect(38,H-y-8,25,25,8,stroke=0,fill=1)
-            text(47,y+1,str(j+1),11,B,"#FFFFFF" if checked else GREEN)
+            text(47 if j<9 else 44,y+1,str(j+1),11,B,"#FFFFFF" if checked else GREEN)
             text(76,y,s["title"],12,B,INK,478,2,1.15)
             text(76,y+30,s["description"],10.3,F,MUTED,478,2,1.2)
             week=f"Неделя {s['week']}   /   " if s.get("week") and not checked else ""
@@ -129,15 +142,6 @@ def _render(plan, selected, done, full_url, lookup):
             y=382+98*len(t["steps"])
             text(38,y,"В каталоге пока не хватает материалов",12,B,GREEN,514,1)
             text(38,y+24,"Самостоятельная практика. "+t["next"],10,F,MUTED,514,3)
-        ev=t.get("event",plan["event"])
-        if ev:
-            text(38,684,ev["label"]+"   /   "+ev["source"],10,B,GREEN,515,1)
-            text(38,709,ev["title"],13,B,INK,516,2,1.08)
-            text(38,740,ev["description"],10,F,MUTED,515,2,1.15)
-            text(38,774,"Открыть страницу организатора",10,B,GREEN)
-            link(ev["url"],38,690,515,88)
-        else:
-            text(38,694,"В каталоге пока нет будущих событий.",11,F,MUTED)
         c.showPage()
     for t in tracks:
         review = t.get("remediation")

@@ -1,0 +1,38 @@
+/* Full-bleed version of the 80% material, with a fixed light source. */
+html[data-glass=desktop] {
+  --panel-ink:.2;
+}
+.studentTheme.windowFrame {
+  --win-w:100vw;
+  --win-h:100dvh;
+  --pad:clamp(24px,4vw,70px);
+  --tint:1;
+  border-radius:0;
+  box-shadow:none;
+  background:
+    linear-gradient(137deg,transparent 67%,#848a9499 71.8%,#777d86 75%,#707680),
+    radial-gradient(ellipse 42% 42% at 87% 14%,#f2f1f8aa,transparent),
+    linear-gradient(146deg,#626c77 1%,#707984 29%,#828b97 33%,#c2c9d4 38%,#dee1ea 44%,#e0e1e9 59%,#ced3de 69%,#dfe2e9);
+}
+.studentTheme.windowFrame:before,.studentTheme.windowFrame:after{display:none}
+.studentTheme.windowFrame>.plate,
+.studentTheme.windowFrame>.plate:after,
+.studentTheme .windowSurface{
+  inset:0;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;
+}
+.studentTheme .windowSurface .gallery .gHeader{
+  max-width:1360px;cursor:default;touch-action:auto;user-select:auto;
+}
+.studentTheme .windowSurface .gallery .gHeader:active{cursor:default}
+.studentTheme .windowSurface .gallery .gMap{margin-top:0}
+.studentTheme .windowSurface .gallery .cbHeading .glassSwitch{
+  padding-inline:14px;color:var(--ink);border:0;
+  background:var(--clear-gleam),var(--clear-body);box-shadow:var(--clear-button);
+}
+.studentTheme .windowSurface .gallery .cbHeading .glassSwitch:hover{background-color:#ffffff30}
+.studentTheme .windowSurface .gallery .cbHeading .glassSwitch[aria-pressed=true] svg{color:#005d44}
+@media(min-width:1650px){
+  .studentTheme.windowFrame>.plate:after{
+    background:radial-gradient(ellipse 49% 40% at 12% 16%,#20334b7d 15%,#2537524d 50%,transparent 85%);
+  }
+}

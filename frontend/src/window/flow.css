@@ -1,0 +1,50 @@
+/* Leave the glass panes, their backdrop and the planet camera in place. */
+html:is([data-window-preview],[data-glass=desktop]) .gallery.hasDeskNav :is(.gMap,.gMapTop,.phoneSection,.cbPage,.mentorPage,.ranking) {
+  animation: none !important;
+}
+
+html:is([data-window-preview],[data-glass=desktop]) .gallery.hasDeskNav :is(.planPane>.gTabs,.cbStudent .cbTabs,.jobsPage>.jobSwitch) {
+  position: relative;
+  isolation: isolate;
+}
+
+@media (forced-colors: none) {
+  html:is([data-window-preview],[data-glass=desktop]):not([data-contrast]) .gallery.hasDeskNav [data-flow]::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    left: 0;
+    top: 0;
+    transform: translate(var(--flow-x),var(--flow-y));
+    width: var(--flow-w);
+    height: var(--flow-h);
+    border-radius: 999px;
+    background: var(--window-mint,linear-gradient(122deg,#69e6beed,#a1f7d8ed));
+    box-shadow: var(--window-glow,inset 1px 1.5px 2px #d6fff3cc,inset -1px -1px 2px #ffffffe0,0 6px 16px -6px #07896566);
+  }
+  html:is([data-window-preview],[data-glass=desktop]):not([data-contrast]) .gallery.hasDeskNav [data-flow] > button[aria-pressed=true] {
+    color: #093e34 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+  }
+}
+
+@keyframes pulseWindowFade {
+  from { opacity: .48 }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html:is([data-window-preview],[data-glass=desktop]):not([data-contrast],[data-still],[data-window-still],[data-simulation]) .gallery.hasDeskNav [data-flow]::before {
+    transition: transform .18s cubic-bezier(.2,.8,.24,1), width .15s ease-out;
+  }
+  /* Fade the incoming text, never an ancestor of a filtered surface. */
+  html:is([data-window-preview],[data-glass=desktop]):not([data-contrast],[data-still],[data-window-still],[data-simulation]) .gallery.hasDeskNav .gMain :is(
+    .phoneSection>h1,.gMapTop h1,.rankHeading h1,.cbHeading h1,.mentorPage .aiHeading,
+    .profileFocus>h2,.gRoad>.split>h2,.gAsideBody>h2,.courseMaterials h2:first-child,
+    .cbContent>.cbGroup>h2:first-child,.jobGroup>h2,.jobEmpty>h2
+  ) {
+    animation: pulseWindowFade .16s ease-out;
+  }
+}
