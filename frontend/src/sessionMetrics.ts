@@ -1,17 +1,19 @@
 import {demoStudent,demoHeaders,partnerSuffix} from './demoStudent'
+import {studentKey} from './StudentStorage'
 import type {Plan} from './api'
 
 // Only this tab knows its random dialogue identifier. No account ID or free text.
-const storageKey=demoStudent?'pulse.demo.dialogue.v1':'pulse.dialogue.v1'+partnerSuffix
+const baseKey=demoStudent?'pulse.demo.dialogue.v1':'pulse.dialogue.v1'+partnerSuffix
 const ephemeral=location.pathname==='/embed'||new URLSearchParams(location.search).has('study')||new URLSearchParams(location.search).get('assistant')==='1'
 let current=''
 function restoreId(){
   if(ephemeral)return ''
-  try{return sessionStorage.getItem(storageKey)??''}catch{return ''}
+  try{return sessionStorage.getItem(studentKey(baseKey))??''}catch{return ''}
 }
 function replaceId(value:string){
   current=value
   if(ephemeral)return
+  const storageKey=studentKey(baseKey)
   try{if(value)sessionStorage.setItem(storageKey,value);else sessionStorage.removeItem(storageKey)}catch{/* in-memory only */}
 }
 export function conversation(){

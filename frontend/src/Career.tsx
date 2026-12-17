@@ -1,4 +1,5 @@
 import {demoStudent,partnerId} from './demoStudent'
+import {studentKey} from './StudentStorage'
 import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,type ReactNode} from 'react'
 import {flyToGlobe,type PlanetFlight} from './PlanetArrival'
 import {FitBadge} from './DirectionFit'
@@ -189,12 +190,12 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
  const [checkIn,remind]=useState(false)
  function markReviewed(){
    remind(false)
-   try{localStorage.setItem('pulse.review.at',String(Date.now()))}catch{/* preferences are optional */}
+   try{localStorage.setItem(studentKey('pulse.review.at'),String(Date.now()))}catch{/* preferences are optional */}
  }
  useEffect(()=>{
    function due(){
     try{
-     const last=Number(localStorage.getItem('pulse.review.at'))
+     const last=Number(localStorage.getItem(studentKey('pulse.review.at')))
      if(!last)markReviewed()
      else if(Date.now()-last>=remindAfter)remind(true)
     }catch{/* optional */}

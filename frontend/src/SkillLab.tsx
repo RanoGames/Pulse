@@ -6,6 +6,7 @@ import type {Journey,Track} from './api'
 import './SkillLab.css'
 import {Planet,planetTone} from './Planet'
 import {useRecordStudy} from './StudyStreak'
+import {studentKey} from './StudentStorage'
 
 type Question={level:number,prompt:string,options:string[]}
 type Review=Question&{choice:number,right:number,why:string}
@@ -17,7 +18,7 @@ type Action='show'|'answer'|'apply'
 export default function SkillLab({journey,track,save}:Props){
   const recordStudy=useRecordStudy()
   const current=track as Track&{lab?:Result,labReview?:Review[]}
-  const key='pulse.lab.'+journey.plan.signature+'.'+track.id
+  const key=studentKey('pulse.lab.'+journey.plan.signature+'.'+track.id)
   const modal=useRef<HTMLDialogElement>(null)
   const body=useRef<HTMLDivElement>(null)
   const running=useRef(false)

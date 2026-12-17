@@ -2,6 +2,7 @@ import {demoStudent,demoReady} from './demoStudent'
 import {createRoot} from 'react-dom/client'
 import '@fontsource-variable/onest'
 import App from './App'
+import StudentEntry from './StudentEntry'
 import './styles.css'
 import './career.css'
 import UxStudy from './UxStudy'
@@ -30,5 +31,5 @@ const content=demoStudent&&!demoReady()?<main className="demoExpired"><h1>Нуж
   <p>Войди с тестовым ключом и нажми «Добавить тестового студента».</p>
   <a href="/hr">К кабинету работодателя</a></main>:/^\/(?:hr|admin)\/?$/.test(location.pathname)?<HRPanel/>:/^\/tg\/?$/.test(location.pathname)?<MiniApp/>:location.pathname==='/embed'?<Embedded/>:
   /^\/method\/?$/.test(location.pathname)?<Method/>:params.get('study')==='1'?<UxStudy renderAssistant={onChoice=><App embedded onChoice={onChoice}/>}/>:
-  <App embedded={params.get('assistant')==='1'}/>
+  demoStudent||params.get('assistant')==='1'?<App embedded={!demoStudent}/>:<StudentEntry/>
 createRoot(document.getElementById('root')!).render(<Suspense fallback={<p role="status">Загружаем…</p>}>{content}</Suspense>)

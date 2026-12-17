@@ -47,7 +47,7 @@ async def issue(data: Transfer, request: Request):
     resolve(request, data)
     link=None
     if data.sync:
-        owner=student(auth(request.headers.get("authorization","")))
+        owner=await run_in_threadpool(student,auth(request.headers.get("authorization","")))
         link=await run_in_threadpool(progress.prepare_transfer,data,owner)
     transfer=Export(**data.model_dump(exclude={"sync"}))
     now = monotonic()

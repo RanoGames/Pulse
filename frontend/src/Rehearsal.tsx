@@ -4,6 +4,7 @@ import {planRequest,sensitive,type Journey,type Track} from './api'
 import {Sheet} from './GalleryUI'
 import Voice from './Voice'
 import {useRecordStudy} from './StudyStreak'
+import {studentKey} from './StudentStorage'
 
 type Feedback={found:string[],missing:string[],hint:string,engine:'gigachat'|'local'}
 type Turn={topic:string,question:string,hint:string,position:number,total:number,feedback?:Feedback}
@@ -19,7 +20,7 @@ function previous(key:string):Log{
 }
 export default function Rehearsal({journey:j,track:t,close}:Props){
  const recordStudy=useRecordStudy()
- const key='pulse.rehearsal.'+j.plan.signature+'.'+t.id
+ const key=studentKey('pulse.rehearsal.'+j.plan.signature+'.'+t.id)
  const [log,setLog]=useState<Log>(()=>previous(key))
  const [turn,setTurn]=useState<Turn>()
  const [draft,setDraft]=useState('')

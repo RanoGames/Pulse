@@ -1,5 +1,6 @@
 import {demoStudent,demoHeaders,partnerSuffix} from './demoStudent'
 import {conversation,updateMeter} from './sessionMetrics'
+import {studentKey} from './StudentStorage'
 export type Mode = 'local' | 'gigachat' | 'qwen'
 export type Item={id:string,title:string,url:string,kind:string,description:string,skill:string,source?:string}
 export type Scene={daypart?:string,skill?:string,prompt:string,choices:{text:string,feedback:string,correct:boolean}[]}
@@ -38,8 +39,9 @@ export function withProject(p:Profile,answers:Answer[]){
 export type Step = 'contact'|'education'|'chat'|'review'|'results'
 export type Session = {step:Step,rating?:number,person:Profile,answers:Answer[],survey:Survey|null,draft:string,forward?:Answer[],journey?:Journey,restored?:boolean,sampleMode?:boolean}
 export const initial:Session={step:'contact',person:empty,answers:[],survey:null,draft:''}
-const key=demoStudent?'pulse.demo.gallery.v1':'pulse.gallery.v1'+partnerSuffix
+const baseKey=demoStudent?'pulse.demo.gallery.v1':'pulse.gallery.v1'+partnerSuffix
 export function restore():Session{
+  const key=studentKey(baseKey)
   try {
     const data=JSON.parse(sessionStorage.getItem(key) || 'null')
     if(!data || !Array.isArray(data.answers) || !data.person || !['contact','education','chat','review','results'].includes(data.step))return initial
@@ -70,6 +72,7 @@ export function sensitive(text:string){
     || /(?:^|[^\p{L}])(?:слеп(?:о[йе]|ая|ую|ы[ех]|ыми?|а|от\p{L}*)|глух(?:о[йе]|ая|ую|и[ех]|ими?|а)|(?:нарушени|слаб)\p{L}*\s+(?:слух|зрени)\p{L}*|плохо\s+(?:слышу|вижу)|не\s+слышу)(?=$|[^\p{L}])/iu.test(text)
 }
 export function stash(s:Session){
+  const key=studentKey(baseKey)
   try {
     if(s===initial){sessionStorage.removeItem(key);return}
     const safe=(s:string)=>sensitive(s)?'[скрыто]':s

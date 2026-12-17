@@ -4,6 +4,7 @@ import {planRequest,sensitive,type Journey} from './api'
 import {payload,request,session} from './Cabinet'
 import {Sheet} from './GalleryUI'
 import {previewStudy} from './previewStudy'
+import {studentKey} from './StudentStorage'
 import './JobsPage.css'
 
 type Props={journey:Journey,started:string[],openProfile:()=>void}
@@ -20,7 +21,7 @@ const errorText=(e:unknown)=>e instanceof Error&&e.name==='Error'?e.message:'Н�
 // Only the isolated design viewer uses sample postings. It never writes to the cabinet.
 const preview=location.hostname==='127.0.0.1'&&window.parent!==window&&
   ['plan','roles'].includes(new URLSearchParams(location.search).get('design')??'')
-const previewKey='pulse.design.jobs.v1'
+const previewKey=()=>studentKey('pulse.design.jobs.v1')
 
 function previewOffers(j:Journey,started:string[]):Offer[]{
   const learned=new Set<string>()
@@ -56,7 +57,7 @@ function previewOffers(j:Journey,started:string[]):Offer[]{
 }
 function previewApplications():Application[]{
   try{
-    const rows=JSON.parse(sessionStorage.getItem(previewKey)??'[]')
+    const rows=JSON.parse(sessionStorage.getItem(previewKey())??'[]')
     return Array.isArray(rows)?rows.filter(row=>row&&isJob(row)&&typeof row.id==='string'&&row.id.startsWith('sample-')):[]
   }catch{return []}
 }
@@ -160,7 +161,7 @@ export default function JobsPage({journey:j,started,openProfile}:Props){
         const row:Application={id:post.id,kind:post.kind,title:post.title,when:new Date().toISOString(),
           status:action==='cancel'?'cancelled':'pending',letter:letter||undefined}
         const next=[row,...samples.filter(x=>x.id!==post.id)]
-        sessionStorage.setItem(previewKey,JSON.stringify(next))
+        sessionStorage.setItem(previewKey(),JSON.stringify(next))
         saveSamples(next)
       }else{
         if(!key||key!==session()||!account||account.minor)throw Error('Открой профиль и войди в кабинет.')

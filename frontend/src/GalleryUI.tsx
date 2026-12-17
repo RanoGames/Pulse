@@ -3,18 +3,20 @@ import {Check,ChevronDown,X} from 'lucide-react'
 import type {Axis} from './api'
 import {readMeter} from './sessionMetrics'
 import {previewBrand} from './brand'
+import {studentKey} from './StudentStorage'
 
 type Prefs={contrast:boolean,large:boolean,still:boolean,simple:boolean}
 const defaults:Prefs={contrast:false,large:false,still:false,simple:false}
 const allEnabled=(v:Prefs)=>v.contrast&&v.still&&v.large&&v.simple
 export function useAccess(){
- const [access,set]=useState<Prefs>(()=>{try{return {...defaults,...JSON.parse(localStorage.getItem('pulse.access.v1')||'{}')}}catch{return defaults}})
+ const [key]=useState(()=>studentKey('pulse.access.v1'))
+ const [access,set]=useState<Prefs>(()=>{try{return {...defaults,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{return defaults}})
  useEffect(()=>{
   const html=document.documentElement
   html.dataset.theme=access.contrast?'a11y-high-contrast':html.hasAttribute('data-simulation')?'simulation-dark':'gallery-light'
   for(const [key,value] of Object.entries(access))html.toggleAttribute('data-'+key,!!value)
-  try{localStorage.setItem('pulse.access.v1',JSON.stringify(access))}catch{/* optional */}
- },[access])
+  try{localStorage.setItem(key,JSON.stringify(access))}catch{/* optional */}
+ },[access,key])
  return {access,toggle:(key:keyof Prefs|'all')=>set(v=>{
    if(key!=='all')return {...v,[key]:!v[key]}
    const enabled=!allEnabled(v)

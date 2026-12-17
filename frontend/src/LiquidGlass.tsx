@@ -1,21 +1,28 @@
 import {createContext,useContext,useLayoutEffect,useRef,useSyncExternalStore,type ReactNode} from 'react'
 import {Blend} from 'lucide-react'
+import {studentKey} from './StudentStorage'
 
 const root=document.documentElement
 // Old previews enabled glass by default. Only an explicit profile choice
 // should start the effects in the student app.
-const key='pulse.appearance.v1'
+const key=()=>studentKey('pulse.appearance.v1')
 const AppearanceAvailable=createContext(false)
 function preference(){
-  try{return localStorage.getItem(key)==='glass'}catch{return false}
+  try{return localStorage.getItem(key())==='glass'}catch{return false}
 }
-let active=preference()
+// The cabinet may finish restoring after this module was imported.
+let active:{owner:string,value:boolean}|undefined
+function readGlass(){
+  const owner=key()
+  if(active?.owner!==owner)active={owner,value:preference()}
+  return active.value
+}
 const events=new EventTarget()
 function observe(f:()=>void){
   events.addEventListener('change',f)
   return ()=>events.removeEventListener('change',f)
 }
-function useGlass(){return useSyncExternalStore(observe,()=>active)}
+function useGlass(){return useSyncExternalStore(observe,readGlass)}
 
 // A landscape phone can cross the desktop breakpoint.
 const solid=window.matchMedia('(hover: none) and (pointer: coarse), (forced-colors: active), (prefers-reduced-transparency: reduce)')
@@ -24,8 +31,8 @@ function observeSolid(f:()=>void){
   return ()=>solid.removeEventListener('change',f)
 }
 function chooseGlass(value:boolean){
-  active=value
-  try{localStorage.setItem(key,value?'glass':'classic')}catch{/* Private browsing. */}
+  active={owner:key(),value}
+  try{localStorage.setItem(key(),value?'glass':'classic')}catch{/* Private browsing. */}
   events.dispatchEvent(new Event('change'))
 }
 

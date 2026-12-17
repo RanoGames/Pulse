@@ -1,4 +1,5 @@
 import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react'
+import {studentKey} from './StudentStorage'
 import {ArrowRight,BriefcaseBusiness,Check,ChevronDown,ChevronRight,Heart,PenLine,Trophy} from 'lucide-react'
 import DirectionSky,{findDirections} from './DirectionSky'
 import {departure,flyToGlobe,type PlanetFlight,type PlanetReturn} from './PlanetArrival'
@@ -158,7 +159,7 @@ export default function StudyProfile({journey:j,save,openJobs,openRanking,openMa
       </button>
       <button className="profileLink profileOffers" type="button" data-testid="profile-jobs" onClick={openJobs}>Вакансии и отклики<ChevronRight size={17}/></button>
     </div>}
-    <details className="profileSection profileInterests" data-testid="profile-interests" onToggle={e=>{if(e.currentTarget.open)try{localStorage.setItem('pulse.review.at',String(Date.now()))}catch{/* optional */}}}>
+    <details className="profileSection profileInterests" data-testid="profile-interests" onToggle={e=>{if(e.currentTarget.open)try{localStorage.setItem(studentKey('pulse.review.at'),String(Date.now()))}catch{/* optional */}}}>
       <summary><Heart size={18}/>Мои интересы<ChevronDown size={17}/></summary>
       <AxisList axes={topics} onCorrect={tune}/>
       <button type="button" className="profileLink profileOffers" data-testid="tune" onClick={()=>tune()}>Уточнить интересы<PenLine size={16}/></button>
