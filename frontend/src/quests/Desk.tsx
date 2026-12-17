@@ -4,6 +4,7 @@ import {grade,ready,shuffled,transcript,type Task} from './Core'
 import {decks} from './Decks'
 import {routes,stopFor} from './Routes'
 import type {stories} from './Stories'
+import {journal,saveJournal} from '../gameStorage'
 import './Desk.css'
 
 type Story=typeof stories[number]
@@ -15,23 +16,10 @@ const labels={
   pick:'Выбор',slots:'Конструктор',number:'Расчёт',grid:'Сетка',
   order:'Последовательность',match:'Связи',write:'Свой ответ',tune:'Настройка'
 }
-const logCache=new Map<string,string[]>()
-function journal(key:string,temporary?:boolean,entry?:[number,string]){
-  let rows=logCache.get(key)??[]
-  try{
-    const saved=JSON.parse((temporary?sessionStorage:localStorage).getItem(key)??'null')
-    if(Array.isArray(saved)&&saved.every(s=>s===null||typeof s==='string'))rows=saved
-  }catch{/* The tab can keep its own journal. */}
-  if(entry){
-    rows[entry[0]]=entry[1]
-    logCache.set(key,rows)
-    try{(temporary?sessionStorage:localStorage).setItem(key,JSON.stringify(rows))}catch{/* In memory only. */}
-  }
-  return rows
-}
 function download(story:Story,rows:string[]){
   const text=['Пульс  /  Аврора     •     Журнал практики',story.name+'  /  '+story.title,story.story,
-    ...story.steps.map((s,i)=>[i+1+'. '+s.title,rows[i]??'Запись ответа недоступна','Навык — '+s.skill].join('\n')),
+    ...story.steps.map((s,i)=>[i+1+'. '+s.title,rows[i]??(decks[story.id][i].kind==='write'
+      ?'Свой ответ доступен только на устройстве, где он был написан.':'Запись ответа недоступна'),'Навык — '+s.skill].join('\n')),
     'Идея для портфолио',story.reward].join('\n\n')
   const link=document.createElement('a')
   link.download='Аврора — '+story.name.replace(/[\\/:*?"<>|]/g,'-')+'.txt'
@@ -63,7 +51,7 @@ function Controls({task:t,values:v,change}:{task:Task,values:string[],change:(v:
   const undo=(index:number)=>change(v.filter((_,i)=>i!==index))
   if(t.kind==='write')return <>
     <textarea placeholder="Напиши свой вариант…" aria-label="Твой ответ" maxLength={700} value={v[0]??''} onChange={e=>field(0,e.target.value)}/>
-    <small>Проверка по ключевым словам. Используй вымышленные данные.</small>
+    <small>Проверка по ключевым словам. Используй вымышленные данные. Текст ответа останется на этом устройстве.</small>
   </>
   if(t.kind==='number'||t.kind==='match')return <div className="qFields">
     {t.fields!.map((name,i)=><label key={i}><span>{name}</span>{t.kind==='number'?
@@ -139,10 +127,15 @@ export function Desk({story,stage,level,solved,project,onSolved,choose,journalKe
   function submit(){
     const msg=grade(task,values)
     if(msg){warn(msg);count(n=>n+1);return}
-    if(!demo)journal(key,temporary,[stage,transcript(task,values)])
+    if(!demo){
+      const rows=journal(key,temporary)
+      rows[stage]=transcript(task,values)
+      saveJournal(key,rows,temporary)
+    }
     onSolved()
   }
   return <section className="lcPanel" data-kind={task.kind}>
+    {level>stage&&level<story.steps.length&&!solved&&<button type="button" className="lcReplay" onClick={()=>choose(level)}>Продолжить с задания {level+1}<ArrowRight size={16}/></button>}
     <div className="lcEyebrow">{demo?'Демо · ':''}{stage+1} / 10 · {labels[task.kind]}</div>
     <h2>{step.title}</h2>
     {solved?<div className="qSuccess" role="status">

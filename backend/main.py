@@ -29,6 +29,8 @@ from cabinet import router as cabinet
 from portfolio import router as portfolio
 from repository_review import router as repositories
 from streaks import router as streaks_router
+from leaderboard import router as leaderboard_router
+from game_progress import router as game_router
 from method_api import router as method_router
 import methodology
 from starlette.concurrency import run_in_threadpool
@@ -53,6 +55,8 @@ app.include_router(cabinet)
 app.include_router(portfolio)
 app.include_router(repositories)
 app.include_router(streaks_router)
+app.include_router(leaderboard_router)
+app.include_router(game_router)
 app.include_router(progress_router)
 app.include_router(method_router)
 app.include_router(telegram)

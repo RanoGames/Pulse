@@ -5,36 +5,14 @@ import {demoStudent} from './demoStudent'
 import {usePlanetSeed} from './PlanetIdentity'
 import {useRecordStudy} from './StudyStreak'
 import {planetTone,planetColor} from './PlanetPalette'
+import {advanceCity,chapterCount,cityChange,cityKey,cityLevel,gameDirty,previewLevel,ride} from './gameStorage'
 import './LegacyCity.css'
 
 const Rescue=lazy(()=>import('./CityGame'))
-const updates='pulse:aurora'
-const fallback=new Map<string,number>()
-export const chapterCount=10
+export {chapterCount,cityLevel}
 
-// Each local showcase URL has its own save, separate from the learner's world.
-const query=new URLSearchParams(location.search)
-const ride=location.hostname==='127.0.0.1'&&window.parent!==window&&query.get('design')==='plan'?query.get('ride'):null
-const previewLevel=ride==='show'?chapterCount:ride==='next'?4:ride==='start'?0:undefined
-const storage=()=>demoStudent||previewLevel!==undefined?sessionStorage:localStorage
-
-function progress(key:string){
-  let n=0
-  try{n=Number(storage().getItem(key))}catch{/* Storage may be disabled. */}
-  return Math.max(key.startsWith('pulse.preview.')?previewLevel??0:0,fallback.get(key)??0,Number.isInteger(n)&&n>=0&&n<=chapterCount?n:0)
-}
-
-function cityKey(tone:number,seed:string){
-  const prefix=demoStudent?'pulse.demo.':'pulse.'
-  return tone!==14?prefix+'aurora.career.v1.'+seed+'.'+tone:
-    previewLevel!==undefined?'pulse.preview.aurora.v1.'+ride:prefix+'aurora.v1.'+seed
-}
-export function cityLevel(tone:number,seed:string){
-  return tone?progress(cityKey(tone,seed)):0
-}
-
-// Local practice belongs to the same planet across the course and profile.
-// It never changes signed plan progress, course results or the leaderboard.
+// Only locally completed missions earn study credit. A remote advance
+// refreshes the world and unlocks tasks without replaying that event.
 export function useLegacyCity(track?:{id:string,title:string},profile=false){
   const seed=usePlanetSeed()
   const recordStudy=useRecordStudy()
@@ -46,25 +24,23 @@ export function useLegacyCity(track?:{id:string,title:string},profile=false){
   const [focus,center]=useState(0)
   useEffect(()=>{
     const sync=()=>refresh(n=>n+1)
-    window.addEventListener(updates,sync)
+    window.addEventListener(cityChange,sync)
     window.addEventListener('storage',sync)
     return ()=>{
-      window.removeEventListener(updates,sync)
+      window.removeEventListener(cityChange,sync)
       window.removeEventListener('storage',sync)
     }
   },[python,key])
   useEffect(()=>{play('');center(0)},[key])
   if(!track||!tone)return
   const explore=python?undefined:track.title
-  const level=ride==='show'?chapterCount:progress(key)
+  const level=ride==='show'?chapterCount:cityLevel(tone,seed)
   function finish(next:number){
     if(ride==='show')return
-    const previous=progress(key)
-    const value=Math.max(next,previous)
-    fallback.set(key,value)
-    try{storage().setItem(key,String(value))}catch{/* Keep progress in this tab. */}
-    if(previewLevel===undefined)recordStudy(undefined,next>previous?{track:track!.id,kind:'city',id:next}:undefined)
-    window.dispatchEvent(new Event(updates))
+    const advanced=advanceCity(tone,seed,next)
+    if(previewLevel===undefined)recordStudy(undefined,advanced?{track:track!.id,kind:'city',id:next}:undefined)
+    window.dispatchEvent(new Event(cityChange))
+    if(!demoStudent&&previewLevel===undefined)window.dispatchEvent(new Event(gameDirty))
   }
   function entry(id='legacy-open'){
     return <button type="button" className="legacyEntry" data-testid={id} onClick={open}>

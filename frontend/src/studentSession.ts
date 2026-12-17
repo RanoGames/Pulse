@@ -125,6 +125,29 @@ window.addEventListener('pulse:map-saved',event=>{
 
 let queued:Journey|undefined
 let saving:Promise<void>|undefined
+// The game poll also carries the latest signed map revision. Do not disturb
+// an active questionnaire, unsent map, or private conversations on this device.
+export async function remoteMap(version:number,local:Session,live:()=>boolean){
+  const me=student,token=session(),old=local.journey
+  if(!me||local.sampleMode||!registered(token)||!Number.isInteger(version))return
+  if(local.step!=='contact'&&(local.step!=='results'||!old?.selected||snapshot(old)!==saved))return
+  const clean=()=>live()&&me===student&&token===session()&&me.id===getStudentId()
+    &&version>me.version&&!saving&&!queued&&pendingBase()===null
+  if(!clean())return
+  const map=await request<Journey>('/versions/'+version,token)
+  if(!clean())return
+  const restored=restoredMap(map,me)
+  if(old&&local.step==='results'){
+    const updated=restored.journey!
+    // Keep an open direction in view, even if the other device chose another one.
+    if(old.selected&&payload(updated).started.includes(old.selected))updated.selected=old.selected
+    restored.journey={...updated,history:old.history,chats:old.chats,openChat:old.openChat}
+  }
+  baseVersion=me.version=version
+  saved=snapshot(restored.journey!)
+  return old?.plan.signature===map.plan.signature?{...local,journey:restored.journey}:restored
+}
+
 // Collapse consecutive progress updates, keeping at most one write in flight.
 export function queueMap(j:Journey){
   if(!student||!registered()||!j.selected||student.share||student.id!==getStudentId())return

@@ -209,7 +209,7 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
         <h3>{preview.item.title}</h3>
         <GitReport report={preview.item.review} choice={cloudChoice}/>
         {preview.item.review.control_verified&&!!preview.item.review.points&&!saved&&<small>{proof?.replaces?'Новый результат заменит предыдущий в общем рейтинге.':'Сохрани проект в портфолио, чтобы Пульс добавил баллы в общий рейтинг.'}</small>}
-        {saved?<p className="gitDone" data-testid="git-saved" role="status"><Check size={18}/>Сохранено в портфолио{preview.item.review.control_verified&&preview.item.review.points?' · Баллы учтены в общем рейтинге':' · Только для тебя'}</p>:
+        {saved?<p className="gitDone" data-testid="git-saved" role="status"><Check size={18}/>Сохранено в портфолио{preview.item.review.control_verified&&preview.item.review.points?' · Баллы сохранены для общего рейтинга':' · Только для тебя'}</p>:
           <button type="button" className="gitPrimary" data-testid="git-save" disabled={busy} onClick={save}><LockKeyhole size={16}/>{proof?.replaces?'Обновить работу в портфолио':'Сохранить в портфолио'}</button>}
         <div className="gitLine">
           {!saved&&<button type="button" disabled={busy} onClick={()=>{show(undefined);warn('');clearProof()

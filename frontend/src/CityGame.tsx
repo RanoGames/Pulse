@@ -303,6 +303,7 @@ export default function CityGame({seed,tone,explore,level,finish,profile,close,b
             </dl>
           </details>}
         </section>:<section className="lcPanel" key={stage}>
+          {level>stage&&level<missions.length&&!result?.ok&&<button type="button" className="lcReplay" onClick={()=>choose(level)}>Продолжить с задания {level+1}<ArrowRight size={16}/></button>}
           <div className="lcEyebrow">Задание {stage+1} из {missions.length}</div>
           <h2>{current.title}</h2>
           <p>{current.task}</p>

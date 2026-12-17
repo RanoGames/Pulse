@@ -16,6 +16,8 @@ import {demoStudent,partnerId,studentPath,type Partner} from './demoStudent'
 import {clearEvent,payload,remember,request,session} from './cabinetClient'
 import StudentAuth from './StudentAuth'
 import {authenticate,enter,flushMap,forget,isUnauthorized,logout,registered,student,updateStudentState} from './studentSession'
+import {flushGame,type useGameSync} from './gameSync'
+import {RankingWithdrawal} from './Leaderboard'
 export {request,payload,session,clearCabinetSession} from './cabinetClient'
 import {RoomEntry} from './RoomCheckin'
 import {Portfolio,SavedChats,type Evidence} from './Portfolio'
@@ -255,8 +257,8 @@ function ProfileOverview({stage,year,step,sampleMode,journey}:OverviewProps){
  </section>
 }
 
-type CabinetNav={ref:Ref<{open:()=>void}>,inNav:boolean,onPending:(count:number)=>void,openPlan:(j:Journey)=>void}
-export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourney,openJobs,still,journey,stage,year,step,sampleMode,onRestore,onAccess,minor=false,guardian=false,sber=false,onGuardian,onSber,phoneProfile}:Props&CabinetNav){
+type CabinetNav={gameStatus:ReturnType<typeof useGameSync>,ref:Ref<{open:()=>void}>,inNav:boolean,onPending:(count:number)=>void,openPlan:(j:Journey)=>void}
+export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlanet,saveJourney,openJobs,still,journey,stage,year,step,sampleMode,onRestore,onAccess,minor=false,guardian=false,sber=false,onGuardian,onSber,phoneProfile}:Props&CabinetNav){
  const currentPlanet=usePlanetSeed()
  const [locked,lock]=useState(false)
  const [confirmGuardian,allowGuardian]=useState(false)
@@ -377,6 +379,9 @@ export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourn
          throw Error('Карта не сохранилась. При повторном выходе несохранённые изменения пропадут.')
        }
      }
+     // Progress is already on this device and will be retried on next login.
+     // A temporary sync failure must not prevent signing out on a shared device.
+     if(!locked)await flushGame().catch(()=>{})
      await logout(key)
    })
  }
@@ -385,7 +390,11 @@ export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourn
      <ProfileAvatar/>
      <div><h3>{account?.login??student?.login}</h3>
        <small>{account?.share?'Профиль открыт для HR. Сохраняй изменения карты вручную.':
-         sampleMode?'Учебный пример. Изменения не сохраняются автоматически.':'Карта сохраняется автоматически после выбора направления.'}</small></div>
+         sampleMode?'Учебный пример. Изменения не сохраняются автоматически.':'Карта сохраняется автоматически после выбора направления.'}</small>
+       {!sampleMode&&gameStatus!=='idle'&&<small data-testid="game-sync" data-status={gameStatus} role="status">
+         {gameStatus==='saved'?'Игра и практика синхронизированы.':gameStatus==='saving'?'Синхронизируем игру и практику…':
+           'Игра и практика пока на этом устройстве. Повторим синхронизацию при подключении.'}
+       </small>}</div>
      <button type="button" className="cbLink" data-testid="account-logout" disabled={busy} onClick={signOut}><LogOut size={16}/>Выйти</button>
    </section>
  }
@@ -588,6 +597,7 @@ export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourn
     </details>}
     {account?.planet_seed===null&&<p role="status" className="cbNotice">Рельеф пока сохранён только на этом устройстве. Нажми «Обновить», чтобы повторить синхронизацию.</p>}
    {profileOpen&&!locked&&!attendance&&!studying&&tab==='Карта'&&(registered(key)?identity():test&&<DemoIdentity expanded={!overview&&!account}/>)}
+   {profileOpen&&!locked&&!attendance&&!studying&&tab==='Карта'&&registered(key)&&<RankingWithdrawal/>}
     {locked?<div className="cbGroup">
       <h3>Кабинет приостановлен</h3>
       <p>Профиль скрыт. Чтобы снова открыть карту, нужно согласие законного представителя.</p>
