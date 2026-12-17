@@ -595,7 +595,9 @@ class Charge:
     async def __aenter__(self):
         if self.turn is None:
             return self
-        if self.turn.calls and not automatic_generation():
+        # An explicitly requested project review can contain several batches.
+        # Each still reserves real provider tokens and goes through dispatch.
+        if self.turn.calls and self.turn.event != "git_review" and not automatic_generation():
             return None
         try:
             self.ticket = await run_in_threadpool(_reserve, self.turn,self.maximum,self.cloud)

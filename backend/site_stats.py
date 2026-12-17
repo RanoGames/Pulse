@@ -1,4 +1,4 @@
-"""Anonymous visits and the site-wide, permanent per-IP model allowance."""
+"""Anonymous visits and the permanent per-IP model allowance, excluding Git reviews."""
 import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -23,8 +23,9 @@ from interview import Strict
 from method_api import editor
 
 LIMIT = 5
+GIT_REVIEW = "/api/v1/cabinet/repositories/review"
 HARD_LIMIT = ("/api/v1/plan/ask", "/api/v1/cabinet/hr/catalog/draft", "/api/v1/cabinet/hr/review")
-EXHAUSTED = "Для этого IP-адреса использованы все 5 запросов к ИИ. Лимит не обновляется. Обучение и игра доступны."
+EXHAUSTED = "Для этого IP-адреса использованы все 5 запросов к ИИ. Лимит не обновляется. Разбор Git-проектов, обучение и игра доступны."
 UNAVAILABLE = "Не удалось проверить лимит ИИ. Попробуй позже."
 ZONE = timezone(timedelta(hours=5))
 router = APIRouter(prefix="/api/v1", tags=["statistics"], dependencies=[Depends(no_store)])
@@ -139,6 +140,7 @@ class Call:
     path: str
     remaining: int | None = None
     refused: int = 0
+    review_batches: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -154,6 +156,13 @@ async def admit_ai():
     if call is None:
         return True  # Non-HTTP workers have no visitor.
     async with call.lock:
+        # A Git review is one portfolio operation with up to three pairs of
+        # fragments. Do not reserve a chat message or emit a remaining header.
+        if call.path == GIT_REVIEW:
+            if call.review_batches >= 3:
+                return False
+            call.review_batches += 1
+            return True
         if call.remaining is not None or call.refused:
             return False  # At most one generation per user action, including retries.
         try:

@@ -87,8 +87,10 @@ class Assessment(Strict):
             raise ValueError("Для расширенного обзора нужно согласие на анализ кода.")
         if self.control_file and (self.local is not None or not self.url):
             raise ValueError("Подтверждение доступно только для открытого репозитория.")
-        if self.include_code and not (self.url and not self.local and self.use_model and self.compose_cloud and self.control_file):
-            raise ValueError("Для разбора кода подтверди доступ на запись и разреши передачу кода в GigaChat.")
+        # A challenge proves write access for scoring. It never grants or replaces
+        # permission to share public snippets from the linked profile.
+        if self.include_code and not (self.url and self.local is None and self.use_model and self.compose_cloud):
+            raise ValueError("Выбери открытый репозиторий и разреши передачу фрагментов кода в GigaChat.")
         return self
 
 

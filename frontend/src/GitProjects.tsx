@@ -1,7 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,Check,ChevronDown,ChevronRight,CircleAlert,FolderGit2,GitBranch,Link2,LoaderCircle,LockKeyhole,Unlink} from 'lucide-react'
 import {request,useAction} from './Cabinet'
-import {useAiAllowance} from './useAiAllowance'
 import {portfolioChanged} from './projectPoints'
 import type {PortfolioState} from './Portfolio'
 import {localInventory,type Inventory} from './localGit'
@@ -134,10 +133,8 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
   const canBrowse=loaded&&!!parsed&&!linkIssue
   const localModel=engine==='qwen'
   const cloudModel=engine==='gigachat'&&!!chosen&&!chosen.local
-  const remaining=useAiAllowance(cloudModel&&opened)
-  const useModel=cloudModel?cloudChoice!=='off'&&remaining!==0:localModel&&form.use_model
-  const includeCode=cloudModel&&useModel&&!!proof&&cloudChoice==='code'
-  const clearProof=()=>{setProof(undefined);if(cloudChoice==='code')consent('summary')}
+  const useModel=cloudModel?cloudChoice!=='off':localModel&&form.use_model
+  const includeCode=cloudModel&&!chosen.fork&&cloudChoice==='code'
   function reset(){
     clear();pick(undefined);set(empty);consent('off')
   }
@@ -189,7 +186,6 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
     if(!chosen?.url||chosen.fork)return
     message('Готовлю код для проверки…')
     const challenge=await request<Challenge>(base+'/challenge',token,{url:chosen.url})
-    if(cloudChoice==='code')consent('summary')
     setCopied(false);setProof(challenge)
   })
   async function copyName(){
@@ -199,8 +195,6 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
   }
   const check=()=>run(async()=>{
     if(!chosen||!form.ai)return
-    // Another tab may have used the last request after the user opted in.
-    if(!useModel)consent('off')
     message(includeCode?'Проверяю проект и отбираю код для GigaChat…':'Проверяю структуру и готовность проекта…')
     const result=await request<Ticket>(base+'/review',token,{...form,url:chosen.url,local:chosen.local,
       use_model:useModel,compose_local:useModel&&localModel&&!chosen.local,compose_cloud:useModel&&cloudModel,
@@ -230,8 +224,9 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
         {saved?<p className="gitDone" data-testid="git-saved" role="status"><Check size={18}/>Сохранено в портфолио{preview.item.review.control_verified&&preview.item.review.points?' · Баллы сохранены для общего рейтинга':' · Только для тебя'}</p>:
           <button type="button" className="gitPrimary" data-testid="git-save" disabled={busy} onClick={save}><LockKeyhole size={16}/>{proof?.replaces?'Обновить работу в портфолио':'Сохранить в портфолио'}</button>}
         <div className="gitLine">
-          {!saved&&<button type="button" disabled={busy} onClick={()=>{show(undefined);warn('');clearProof()
-            if(proof)info('Для обновления баллов или повторной передачи кода нужен новый проверочный файл.') }}>Уточнить вклад</button>}
+          {!saved&&<button type="button" disabled={busy} onClick={()=>{show(undefined);warn('');setProof(undefined)
+            if(cloudChoice==='code')consent('summary')
+            if(proof)info('Для обновления баллов нужен новый проверочный файл.') }}>Уточнить вклад</button>}
           <button type="button" onClick={reset} disabled={busy}>Другой проект<ChevronRight size={16}/></button>
         </div>
       </div>:<form className="gitStack" onSubmit={e=>{e.preventDefault();check()}}>
@@ -243,16 +238,16 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
           {chosen.fork&&<small>Форк · расскажи, что изменил в своей копии.</small>}
         </div>
         {chosen.url&&!chosen.fork&&<section className="gitControl" aria-label="Подтверждение доступа">
-          <strong>Доступ на запись</strong>
+          <strong>Баллы в рейтинге · необязательно</strong>
           {proof?<><small>Добавь в корень основной ветки пустой файл с этим именем и опубликуй коммит. Затем запусти разбор.</small>
             <code data-testid="git-control-file" dir="ltr">{proof.file}</code>
             <div className="gitLine"><button type="button" onClick={copyName}>{copied?'Имя скопировано':'Скопировать имя'}</button>
               <button type="button" data-testid="git-challenge" disabled={busy} onClick={issueProof}>Новый код</button></div>
             <small>Код действует 15 минут, до {new Date(proof.expires*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}. После проверки файл можно убрать.</small>
             {proof.replaces&&<small>При сохранении обновится существующая работа. Она снова станет видна только тебе. Вложения сохранятся.</small>}
-            <button type="button" disabled={busy} data-testid="git-control-skip" onClick={()=>{clearProof();warn('')}}>Без баллов и отправки кода</button>
-          </>:<><small>Для обычного разбора достаточно заполнить форму ниже. Проверочный файл нужен для баллов и отправки кода в GigaChat.</small>
-            <button type="button" data-testid="git-challenge" disabled={busy} onClick={issueProof}>Получить код для проверки</button></>}
+            <button type="button" disabled={busy} data-testid="git-control-skip" onClick={()=>{setProof(undefined);warn('')}}>Продолжить без баллов</button>
+          </>:<><small>Для разбора кода файл не нужен. Подтверди доступ на запись, если хочешь получить баллы.</small>
+            <button type="button" data-testid="git-challenge" disabled={busy} onClick={issueProof}>Получить имя проверочного файла</button></>}
         </section>}
         <label>Название для портфолио<input data-testid="git-title" value={form.title} onChange={e=>set({...form,title:e.target.value})} minLength={2} maxLength={100} required/></label>
         <label>Что ты сделал сам?<textarea data-testid="git-contribution" value={form.contribution} onChange={e=>set({...form,contribution:e.target.value})}
@@ -264,22 +259,21 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
         {form.ai&&form.ai!=='none'&&<label>Что поручил ИИ и как проверил?<textarea data-testid="git-help" required minLength={4} maxLength={140} value={form.assistance}
           placeholder="Агент добавил тесты, я сверил результаты вручную" onChange={e=>set({...form,assistance:e.target.value})}/></label>}
         {!chosen.local&&<small>Пульс проверит структуру, README и до {includeCode?'восьми':'двух'} открытых файлов. Исходники не запускаются и не сохраняются.</small>}
-        {cloudModel&&remaining===0?<small role="status" data-testid="git-limit">С этого IP уже использованы все 5 запросов к ИИ. Можно проверить проект по правилам Пульса и сохранить результат.</small>:
-        localModel||cloudModel?<label className="gitCheck">
+        {localModel||cloudModel?<label className="gitCheck">
           <input type="checkbox" disabled={busy} data-testid="git-use-model" checked={useModel}
             onChange={e=>cloudModel?consent(e.target.checked?'summary':'off'):set({...form,use_model:e.target.checked})}/>
           <span>{cloudModel?'Разрешаю разбор в GigaChat':'Разбор с локальной Qwen'}
-          {cloudModel&&remaining!==undefined&&<small>Осталось запросов с этого IP — {remaining} из 5</small>}
-          <small>{cloudModel?'Передадим сводку о структуре и технологиях без ссылки, текста README и твоих ответов. Для передачи кода нужно отдельное разрешение.':
+          {cloudModel&&<small>Разбор проекта не расходует 5 сообщений в чате.</small>}
+          <small>{cloudModel?'Передадим сводку о структуре и технологиях без ссылки, текста README и твоих ответов.':
             chosen.local?'Qwen выберет рекомендации по сводке. Содержимое папки не читается.':'Модель учтёт описание проекта, фрагмент README и твои ответы.'}</small></span></label>:
           <small>{engine==='checking'?'Проверяю доступность ИИ…':engine==='offline'?'Связь с ИИ недоступна. Разбор пройдёт по правилам.':
             engine==='gigachat'?'Папка разбирается по правилам. Для GigaChat выбери открытый проект по ссылке.':'Разбор по правилам Пульса, без модели.'}</small>}
-        {cloudModel&&useModel&&<label className="gitCheck gitCode">
-          <input type="checkbox" disabled={busy||!proof} data-testid="git-include-code" checked={includeCode}
+        {cloudModel&&useModel&&chosen.fork&&<small>Для форков доступна только сводка.</small>}
+        {cloudModel&&useModel&&!chosen.fork&&<label className="gitCheck gitCode">
+          <input type="checkbox" disabled={busy} data-testid="git-include-code" checked={includeCode}
             onChange={e=>consent(e.target.checked?'code':'summary')}/>
           <span>Разрешаю отправить фрагменты кода в GigaChat
-            {!proof&&<small>{chosen.fork?'Для форков доступна только сводка.':'Сначала получи код для проверки выше. Пульс проверит файл до передачи исходников.'}</small>}
-            <small>За один запрос отправим до двух фрагментов. Проверь, что в коде нет ключей и личных данных. Автоматический фильтр может их пропустить.</small>
+            <small>При запуске разбора отправим до 6 фрагментов открытого кода, по 2 за запрос. Убедись, что можешь делиться кодом и в нём нет ключей или личных данных.</small>
           </span>
         </label>}
         {!form.ai&&<small>Выбери вариант участия ИИ в разработке, чтобы начать разбор.</small>}
