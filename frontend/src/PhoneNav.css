@@ -129,7 +129,3 @@ html:has(.gallery)::-webkit-scrollbar,html:has(.gallery) body::-webkit-scrollbar
 @media(min-height:636px) and (max-width:710px){
   .welcome .practicePreview .previewArt{inset:0 0 42px}
 }
-@media(max-height:460px){
-  .gallery.hasPhoneNav[data-page=chat]{--head-height:0px}
-  .gallery.hasPhoneNav[data-page=chat] .gHeader{display:none}
-}
