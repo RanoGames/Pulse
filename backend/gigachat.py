@@ -258,6 +258,9 @@ class GigaChat:
             return self.token
 
     async def rewrite(self, req: Interview, q: Question) -> str | None:
+        if not economy.automatic_generation():
+            record("local","dialogue","local")
+            return None
         candidates, _, _ = rank(req)
         # Neither free text, answers, profile fields nor test scores leave the app.
         subject = BY_ID[candidates[0]].title if candidates else "Выбор профессии"
@@ -366,7 +369,6 @@ class GigaChat:
         try:
             async with _client() as client:
                 token = await self.authorize(client)
-                bill.dispatched = True
                 model=economy.mentor_model() if system in (MENTOR_SYSTEM,CHAT_SYSTEM,PYTHON_SYSTEM) else economy.cloud_model()
                 packet = {"model": model,
                           "messages": [{"role": "system", "content": system},
@@ -376,6 +378,9 @@ class GigaChat:
                     packet.update(model="GigaChat-2", response_format={
                         "type": "json_schema", "schema": schema, "strict": True,
                     })
+                if not await bill.dispatch():
+                    failure.set("quota")
+                    return None
                 response = await self._post_chat(client, token, packet)
                 if 400 <= response.status_code < 500:
                     bill.dispatched = False

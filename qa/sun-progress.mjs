@@ -1,21 +1,26 @@
 import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
 import {launchBrowser} from './browser.mjs'
 import {makeSession,url} from './checks.mjs'
 
 // node qa/isolated.mjs sun-progress
 assert.equal(process.env.PULSE_QA_DISPOSABLE,'1')
 assert.equal(url.hostname,'127.0.0.1')
-const response=await fetch(new URL('/api/v1/plan',url),{
-  method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({minor:false,answers:[{id:'interest',text:'Анализ данных, SQL, статистика и дизайн интерфейсов'}]})
-})
-assert.equal(response.status,200)
-const plan=await response.json()
-const [first,second]=plan.tracks.filter(track=>track.steps.length)
-assert.ok(first&&second)
+async function post(path,data,token){
+  const response=await fetch(new URL('/api/v1/'+path,url),{method:'POST',redirect:'error',
+    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(data)})
+  assert.equal(response.status,200,path)
+  return response.json()
+}
 const browser=await launchBrowser()
 try{
   for(const width of [390,1280]){
+    const {token}=await post('cabinet/register',{login:'Sun'+randomBytes(6).toString('hex'),
+      password:randomBytes(12).toString('hex'),consent:true,planet_seed:randomBytes(16).toString('hex')})
+    const plan=await post('plan',{minor:false,answers:[{id:'interest',text:'Анализ данных, SQL, статистика и дизайн интерфейсов'}]},token)
+    const [first,second]=plan.tracks.filter(track=>track.steps.length)
+    assert.ok(first&&second)
+    await post('cabinet/versions',{version:0,journey:{plan,selected:first.id,started:[first.id],done:{},played:{}}},token)
     const mobile=width<920
     const {context,page,checkResults}=await makeSession(browser,{width,height:840,mobile,name:'sun-progress-'+width})
     try{
@@ -68,13 +73,9 @@ try{
         }else assert.equal(await flight.count(),0)
       }
       await page.goto(url.href)
-      await by('stage-student').waitFor()
-      await page.evaluate(({plan,selected})=>{
-        sessionStorage.setItem('pulse.gallery.v1',JSON.stringify({
-          step:'results',restored:true,person:{minor:false,year:'1'},answers:[],
-          journey:{plan,selected,started:[selected],done:{},played:{}}
-        }))
-      },{plan,selected:first.id})
+      await by('auth-consent').waitFor()
+      assert.equal(await by('stage-student').count(),0)
+      await page.evaluate(key=>sessionStorage.setItem('pulse.cabinet.session',key),token)
       await page.reload()
       await press(by('all-roles'))
       assert.equal(await summary('paths',0,[first]),0)
@@ -112,8 +113,11 @@ try{
       assert.equal(await by('paths-solar').locator('canvas[data-energy]').count(),0)
       await press(by('paths-sun'))
       await press(overview.locator('.sunRecords>button'))
+      await press(by('ranking-join'))
       await by('ranking-training').waitFor()
       assert.equal(await by('ranking-training').innerText(),'1')
+      await press(by('ranking-leave'))
+      await by('ranking-join').waitFor()
       await press(by('ranking-close'))
       await by('paths-sun').waitFor()
       await checkResults()

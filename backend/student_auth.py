@@ -91,7 +91,8 @@ def reserve(request: Request, data: Credentials, *, registering: bool):
     # Do not trust a client-supplied forwarding header or store usernames/IPs.
     scope = tenant()
     identity = _digest(scope + "\n" + data.login.casefold())
-    host = request.client.host if request.client else ""
+    from site_stats import client_ip
+    host = client_ip(request) or ""
     action = "new:" if registering else "in:"
     now = int(time.time())
     with archive() as db:

@@ -19,16 +19,15 @@ async function api(route,body,key){
   assert.equal(res.status,200,route+' '+res.status)
   return res.json()
 }
-const plan=await api('plan',{minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]})
+const {token:desktopKey}=await api('cabinet/register',{...pair,planet_seed:seed,consent:true})
+const plan=await api('plan',{minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]},desktopKey)
 const track=plan.tracks.find(t=>t.id==='14')
 assert.ok(track?.steps.length>=3)
-async function create(login,planet_seed,n){
-  const {token}=await api('cabinet/register',{...pair,login,planet_seed,consent:true})
+async function save(token,n){
   const journey={plan,selected:'14',started:['14'],done:{14:track.steps.slice(0,n).map(s=>s.id)},played:{}}
   await api('cabinet/versions',{version:0,journey},token)
-  return token
 }
-const desktopKey=await create(pair.login,seed,0)
+await save(desktopKey,0)
 const phoneKey=(await api('cabinet/login',pair)).token
 const browser=await launchBrowser()
 const errors=[]
@@ -39,6 +38,8 @@ async function device(width,token,existing=false){
   await p.route('**/*',r=>new URL(r.request().url()).origin===url.origin||r.request().url().startsWith('data:')?r.continue():r.abort())
   p.on('pageerror',e=>{errors.push(e.message);console.log('Page error',e.message)})
   await p.goto(url.href)
+  await p.getByTestId('auth-consent').waitFor()
+  assert.equal(await p.getByTestId('stage-student').count(),0)
   await p.evaluate(({token,seed,existing})=>{
     sessionStorage.setItem('pulse.cabinet.session',token)
     localStorage.setItem('pulse.sun.exercises.v1.'+seed,JSON.stringify({14:existing?['quiz-0']:['lab-1']}))
@@ -116,8 +117,11 @@ try{
   await by('ranking-open').click()
   await by('ranking-join').click()
   await by('ranking-leave').waitFor()
+  const peers=[]
   for(const n of [2,3]){
-    const token=await create('QA_'+hex().slice(0,12),hex(),n)
+    const {token}=await api('cabinet/register',{login:'QA_'+hex().slice(0,12),password:hex(),planet_seed:hex(),consent:true})
+    peers.push(token)
+    await save(token,n)
     await api('cabinet/leaderboard',{enabled:true,track:'14'},token)
   }
   await sync(pc)
@@ -139,6 +143,7 @@ try{
   const other=await api('cabinet/leaderboard',undefined,desktopKey)
   assert.equal(other.mine,null)
   assert.equal(other.total,2)
+  for(const token of peers)await api('cabinet/leaderboard',{enabled:false},token)
   assert.deepEqual(errors,[])
   console.log('Three distinct planets, accurate points, privacy and cross-device withdrawal OK')
 }finally{await browser.close()}

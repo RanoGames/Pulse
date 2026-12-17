@@ -1,8 +1,10 @@
-import {useEffect,useState} from 'react'
+import {useCallback,useEffect,useState} from 'react'
 import {ArrowLeft,ArrowRight,Check,ChevronDown,History,LogOut,RotateCcw,ShieldCheck,Type} from 'lucide-react'
 import {Access,Logo,Sheet,useAccess} from './GalleryUI'
 import Sculpture from './Sculpture'
 import {useAction} from './Cabinet'
+import Visits,{type VisitReport} from './Visits'
+import type {LoadReport} from './ServerLoad'
 import './Method.css'
 
 type Rule={first:string,note:string,archived:boolean}
@@ -11,7 +13,7 @@ type Position={id:string,title:string,skills:string[],jobs:number,courses:number
 type Data={current:Policy,history:Policy[],roles:Position[]}
 type Snap={steps:string[],note:string,archived:boolean}
 type CheckResult={issues:{where:string,why:string,fragment:string}[],examples:{label:string,before:Snap,after:Snap}[]}
-const tabs=['Правила','Покрытие каталога','История'] as const
+const tabs=['Правила','Покрытие каталога','История','Посещения'] as const
 const labels=(s:Snap)=>s.archived?'В архиве':s.steps.join(' → ')
 const base:Policy={instruction:'',version:0,paths:{},when:'',author:'Базовый каталог'}
 const version=(p:Policy)=>p.version?'Версия '+p.version:'Исходные настройки'
@@ -34,6 +36,8 @@ export default function Method(){
  const [report,check]=useState<CheckResult>()
  const {run,info,warn,busy,feedback}=useAction()
  const [missing,filter]=useState('jobs' as 'jobs'|'courses'|'events'|'gaps'|'all')
+ const loadVisits=useCallback((days:number)=>api<VisitReport>(token.trim(),'/visits?days='+days),[token])
+ const loadServer=useCallback((minutes:number,end?:number)=>api<LoadReport>(token.trim(),'/load?minutes='+minutes+(end?'&end='+end:'')),[token])
  useEffect(()=>{document.title='Пульс · Методика подбора'},[])
  function load(){
    run(async()=>{const r=await api<Data>(token.trim());set(r);edit(r.current);check(undefined)})
@@ -75,8 +79,8 @@ export default function Method(){
    </form>
   </div>:<section className="methodPage">
     <div className="methodHead"><h1>{section==='Правила'?'Методика подбора':section}</h1>
-     <small>{version(data.current)} · {data.roles.length} направлений</small></div>
-    {feedback}
+     <small>{section==='Посещения'?'Весь сайт · Время Екатеринбурга (UTC+5)':version(data.current)+' · '+data.roles.length+' направлений'}</small></div>
+    {section==='Посещения'?<Visits load={loadVisits} loadServer={loadServer}/>:feedback}
     {section==='Правила'&&<div className="methodColumns">
       <fieldset className="methodBlock" disabled={busy}>
         <h2>Правила для ассистента</h2>

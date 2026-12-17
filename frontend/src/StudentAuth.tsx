@@ -7,12 +7,12 @@ type Mode='register'|'login'
 type Props={
   initialMode?:Mode, compact?:boolean, linking?:boolean, minor?:boolean, guardian?:boolean, partner?:string
   onSubmit:(mode:Mode,login:string,password:string,guardian:boolean)=>Promise<void>
-  onGuest?:()=>void, onLegacy?:()=>void, onModeChange?:(mode:Mode)=>void
+  onLegacy?:()=>void, onModeChange?:(mode:Mode)=>void, onCancelLink?:()=>void
 }
 type Problem={field?:'login'|'password'|'consent'|'guardian',message:string}
 const username=/^[а-яёА-ЯЁa-zA-Z0-9._-]{3,32}$/
 
-export default function StudentAuth({initialMode='register',compact,linking,minor,guardian,partner,onSubmit,onGuest,onLegacy,onModeChange}:Props){
+export default function StudentAuth({initialMode='register',compact,linking,minor,guardian,partner,onSubmit,onLegacy,onModeChange,onCancelLink}:Props){
   const id=useId()
   const [selected,select]=useState<Mode>(initialMode)
   const [visible,reveal]=useState(false)
@@ -101,10 +101,13 @@ export default function StudentAuth({initialMode='register',compact,linking,mino
             <>{linking?'Привязать логин':registering?'Создать аккаунт':'Войти'}<ArrowRight size={19}/></>}
         </button>
       </form>
-      {(!registering&&onLegacy||onGuest)&&<div className="authOptions">
-        {!registering&&onLegacy&&<button type="button" data-testid="auth-legacy" onClick={onLegacy} disabled={busy}><KeyRound size={16}/>Войти по ключу</button>}
-        {onGuest&&<button type="button" data-testid="auth-guest" onClick={onGuest} disabled={busy}>Продолжить без аккаунта</button>}
+      {!registering&&onLegacy&&<div className="authOptions">
+        <button type="button" data-testid="auth-legacy" onClick={onLegacy} disabled={busy}><KeyRound size={16}/>Привязать старый ключ</button>
       </div>}
+      {linking&&onCancelLink&&<div className="authOptions">
+        <button type="button" onClick={onCancelLink} disabled={busy}>Войти в другой аккаунт</button>
+      </div>}
+      {!compact&&<p className="authPrivacy">Для статистики Пульс записывает IP-адрес, время и длительность визита. С одного IP доступно 5 запросов к ИИ без сброса.</p>}
     </div>
     {!compact&&<div className="authArt"><Planet orbit/></div>}
   </section>

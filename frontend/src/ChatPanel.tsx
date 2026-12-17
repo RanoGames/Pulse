@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ComponentPropsWithRef,typ
 import {createPortal} from 'react-dom'
 import {Check,ChevronRight,FolderGit2,History,LockKeyhole,MessageCircle,PanelLeft,Search,SlidersHorizontal,SquarePen,Trash2,X} from 'lucide-react'
 import type {Journey,Track} from './api'
+import {studentHeaders} from './api'
 import {chatBook,threadName,type ChatScope,type ChatThread} from './chatThreads'
 import {startedTracks} from './Pathways'
 import {Planet,planetTone} from './Planet'
@@ -65,6 +66,22 @@ export function ChatPanel({j,scope,used,busy,header,onScope,onPick,onRemove,clos
   const overlay=useRef<HTMLDialogElement>(null)
   const book=chatBook(j)
   const others=book.threads.filter(x=>x.id!==book.active)
+  const [left,setLeft]=useState<number>()
+  useEffect(()=>{
+    let revision=0
+    const get=()=>{
+      const read=++revision
+      void fetch('/api/v1/ai/allowance',{headers:studentHeaders(),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})
+        .then(async r=>r.ok?await r.json():undefined)
+        .then(info=>{if(read===revision&&Number.isInteger(info?.remaining))setLeft(info.remaining)})
+        .catch(()=>{})
+    }
+    const change=(e:Event)=>{revision++;setLeft((e as CustomEvent<number>).detail)}
+    get()
+    window.addEventListener('focus',get)
+    window.addEventListener('pulse:ai-left',change)
+    return ()=>{revision++;window.removeEventListener('focus',get);window.removeEventListener('pulse:ai-left',change)}
+  },[])
   const current=book.threads.find(x=>x.id===book.active)
   const tracks=scopeTracks(j,scope)
   const [query,search]=useState('')
@@ -107,7 +124,9 @@ export function ChatPanel({j,scope,used,busy,header,onScope,onPick,onRemove,clos
     <button type="button" className="aiIcon" aria-label="История чатов" data-testid="chat-history" title="История чатов" disabled={busy} onClick={()=>show('history')}><PanelLeft size={21}/></button>
     <div className="aiHeading">
       <h1 tabIndex={-1}>{current?threadName(current):'Пульс ИИ'}</h1>
-      <span>{status}</span>
+      <span data-testid="chat-allowance" title="На один IP-адрес доступно 5 запросов к ИИ за всё время. Анкета и обучение лимит не расходуют.">
+        {left===0?'Лимит ИИ исчерпан':status+(left===undefined?'':' · Осталось '+left+' из 5')}
+      </span>
     </div>
     <button type="button" className="aiIcon" aria-label="Новый чат" title="Новый чат" disabled={busy} data-testid="chat-new" onClick={()=>pick()}><SquarePen size={21}/></button>
     {close&&<button type="button" className="aiIcon" aria-label="Закрыть панель" onClick={close}><X size={21}/></button>}

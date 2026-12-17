@@ -12,11 +12,24 @@ await mkdir(reports,{recursive:true})
 const name='Марс_'+randomBytes(4).toString('hex')
 const pass=randomBytes(17).toString('hex')
 const errors=[]
-async function device(width){
+async function visitCount(){
+ const response=await fetch(new URL('/api/v1/method/visits',url),{
+   headers:{Authorization:'Bearer '+process.env.PULSE_METHOD_TOKEN},redirect:'error'
+ })
+ assert.equal(response.status,200)
+ return (await response.json()).visits
+}
+async function device(width,visits){
  const p=await browser.newPage({viewport:{width,height:width>600?860:844},locale:'ru-RU',serviceWorkers:'block',reducedMotion:'reduce'})
  p.setDefaultTimeout(13000)
  await p.route('**/*',r=>new URL(r.request().url()).origin===url.origin||r.request().url().startsWith('data:')?r.continue():r.abort())
  p.on('pageerror',e=>{errors.push(e.message);console.log('Page error',e.message)})
+ if(visits)p.on('response',response=>{
+   const r=response.request()
+   if(r.method()==='POST'&&r.url().endsWith('/api/v1/visits')){
+     visits.push({status:response.status(),data:r.postDataJSON(),headers:r.headers()})
+   }
+ })
  await p.goto(url.href)
  return p
 }
@@ -39,19 +52,51 @@ async function submit(p,action,login,password,expected=200){
  await p.waitForFunction(()=>!location.hash&&document.querySelector('.studentAuth')===null)
 }
 try{
- const p=await device(1366)
+ const before=await visitCount(),visits=[]
+ const p=await device(1366,visits)
  const by=id=>p.getByTestId(id)
  const hit=async target=>{const el=typeof target==='string'?by(target):target;await el.waitFor();await el.evaluate(n=>n.click())}
- await by('register-open').waitFor()
- await shot(p,'welcome')
- await by('register-open').click()
- await by('auth-submit').waitFor()
+ async function requiresAccount(){
+   await by('auth-consent').waitFor()
+   assert.equal(await by('auth-guest').count(),0)
+   assert.equal(await by('stage-student').count(),0)
+   assert.equal(await by('stage-school').count(),0)
+   assert.equal(await by('interview').count(),0)
+   await p.getByText(/IP-адрес/).waitFor()
+ }
+ await requiresAccount()
  await shot(p,'register')
+ for(const path of ['#profile','#start','#paths','#ranking/all','?study=1','?assistant=1','/embed']){
+   await p.goto(new URL(path,url).href)
+   await requiresAccount()
+ }
+ await p.evaluate(()=>sessionStorage.setItem('pulse.demo.access',String(Math.floor(Date.now()/1000)+3600)+'.'+'0'.repeat(64)))
+ await p.goto(new URL('?hr-demo=1',url).href)
+ await p.getByText('Нужна новая тестовая анкета').waitFor()
+ assert.equal(await by('stage-student').count(),0)
+ await p.goto(new URL('/partner.html',url).href)
+ const frame=p.frameLocator('iframe[title="Карьерный помощник"]')
+ await frame.getByRole('link',{name:'Открыть Пульс'}).waitFor()
+ assert.equal(await frame.locator('input').count(),0)
+ assert.equal(await frame.getByTestId('interview').count(),0)
+ await p.goto(url.href)
+ await requiresAccount()
+ console.log('PASS registration required for direct URLs, unknown hashes, widget and unauthorized demo')
  await submit(p,'register',name,pass)
  await by('stage-student').waitFor()
  assert.equal(await by('student-login').innerText(),name)
  await p.reload()
  await by('student-login').waitFor()
+ assert.ok(visits.length>=2)
+ assert.equal(new Set(visits.map(v=>v.data.id)).size,1)
+ for(const {data,status,headers} of visits){
+   assert.equal(status,204)
+   assert.deepEqual(Object.keys(data).sort(),['id','seconds'])
+   assert.equal(headers.authorization,undefined)
+   assert.equal(headers.referer,undefined)
+ }
+ assert.equal(await visitCount(),before+1)
+ console.log('PASS one visit across registration and reloads, no credentials or URL sent')
  await hit('stage-student')
  await hit(p.getByRole('combobox'))
  await hit(p.getByRole('option').nth(1))
@@ -61,7 +106,7 @@ try{
  for(let i=0;i<8;i++){
    await p.locator('[data-testid="review"],[data-testid="example"]:not(:disabled)').first().waitFor()
    if(await by('review').count())break
-   const [r]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&r.url().startsWith(url.href+'api/')),hit(by('example').first())])
+   const [r]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/interview')),hit(by('example').first())])
    await r.finished()
  }
  await hit('match-5')
@@ -76,9 +121,13 @@ try{
  assert.equal(await p.evaluate(x=>[...Object.values(sessionStorage),...Object.values(localStorage)].some(v=>v.includes(x)),pass),false)
  console.log('PASS registration, interview, signed map, autosave')
  const phone=await device(390)
- await phone.getByTestId('register-open').click()
- await phone.getByTestId('auth-login').waitFor()
+ await phone.getByTestId('auth-consent').waitFor()
+ await phone.getByRole('link',{name:'Работодателям'}).waitFor()
+ assert.equal(await phone.getByTestId('stage-student').count(),0)
  await shot(phone,'register-mobile')
+ await phone.setViewportSize({width:320,height:568})
+ await shot(phone,'register-compact')
+ await phone.setViewportSize({width:390,height:844})
  await submit(phone,'register',name.toLowerCase(),pass,409)
  await phone.getByTestId('auth-switch').click()
  await phone.waitForURL(/#login$/)
@@ -106,11 +155,14 @@ try{
  const legacyBy=id=>legacy.getByTestId(id)
  const resp=await legacy.request.post(new URL('/api/v1/cabinet/create',url).href,{data:{consent:true}})
  const oldCabinet=await resp.json()
- await legacyBy('login-open').click()
+ await legacyBy('auth-switch').click()
  await legacyBy('auth-legacy').click()
  await legacyBy('legacy-key').fill(oldCabinet.token)
  await legacyBy('legacy-enter').click()
- await legacyBy('link-account').locator('summary').click()
+ await legacy.getByRole('heading',{name:'Привяжи логин'}).waitFor()
+ await legacy.goto(new URL('#profile',url).href)
+ await legacy.getByRole('heading',{name:'Привяжи логин'}).waitFor()
+ assert.equal(await legacyBy('stage-school').count(),0)
  await submit(legacy,'register','old_'+name,pass)
  await legacyBy('student-login').waitFor()
  const bearer=await legacy.evaluate(()=>sessionStorage.getItem('pulse.cabinet.session'))

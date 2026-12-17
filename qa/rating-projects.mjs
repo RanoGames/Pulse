@@ -13,10 +13,6 @@ async function post(path,data,token){
   assert.equal(res.status,200,path)
   return res.json()
 }
-const plan=await post('plan',{minor:false,answers:[{id:'interest',text:'Анализ данных, SQL, статистика и дизайн интерфейсов'}]})
-const [first,second]=plan.tracks.filter(t=>t.steps.length)
-const journey={plan,selected:first.id,started:[first.id,second.id],played:{},
-  done:{[first.id]:[first.steps[0].id],[second.id]:[second.steps[0].id]}}
 const browser=await launchBrowser()
 try{
   for(const width of [390,1280]){
@@ -25,6 +21,10 @@ try{
       const seed=randomBytes(16).toString('hex')
       const {token,state}=await post('cabinet/register',{consent:true,login:'Reader'+randomBytes(6).toString('hex'),
         password:randomBytes(12).toString('hex'),planet_seed:seed})
+      const plan=await post('plan',{minor:false,answers:[{id:'interest',text:'Анализ данных, SQL, статистика и дизайн интерфейсов'}]},token)
+      const [first,second]=plan.tracks.filter(t=>t.steps.length)
+      const journey={plan,selected:first.id,started:[first.id,second.id],played:{},
+        done:{[first.id]:[first.steps[0].id],[second.id]:[second.steps[0].id]}}
       await post('cabinet/versions',{version:state.version,journey},token)
       const by=id=>page.getByTestId(id)
       const mine=by('ranking-entry').and(page.locator('[data-self=true]'))
@@ -58,7 +58,8 @@ try{
         return route.fulfill({json:{total:outside?32:entries.length,enabled:true,mine:me,entries}})
       })
       await page.goto(url.href)
-      await by('stage-student').waitFor()
+      await by('auth-consent').waitFor()
+      assert.equal(await by('stage-student').count(),0)
       await page.evaluate(token=>sessionStorage.setItem('pulse.cabinet.session',token),token)
       await page.reload()
       await by('cabinet-open').click()
@@ -103,11 +104,10 @@ try{
       assert.equal(await mine.count(),0)
       await by('ranking-mine').click()
       assert.equal(await by('ranking-viewer').getAttribute('data-place'),'32')
-      await page.evaluate(()=>{
-        sessionStorage.setItem('pulse.cabinet.session','')
-        window.dispatchEvent(new Event('pulse:progress-changed'))
-      })
-      await by('ranking-guest').waitFor()
+      await page.evaluate(()=>sessionStorage.removeItem('pulse.cabinet.session'))
+      await page.reload()
+      await by('auth-consent').waitFor()
+      assert.equal(await by('ranking').count(),0)
       assert.equal(await by('ranking-entry').count(),0)
       assert.equal(await by('ranking-viewer').count(),0)
       await checkResults()

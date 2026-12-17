@@ -120,6 +120,13 @@ def simple_language():
     return bool(turn and turn.simple)
 
 
+def automatic_generation():
+    # A browser's finite allowance is for explicit requests. Offline tools
+    # without a site context keep their original generation policy.
+    from site_stats import ai_automatic_disabled
+    return not ai_automatic_disabled()
+
+
 def interview_stage(req, question):
     turn = current.get()
     if turn is None:
@@ -544,12 +551,19 @@ def _reserve(turn, maximum, cloud):
         return ticket
 
 
-def _settle(turn,ticket,used,actual,cloud):
+def _settle(turn,ticket,used,actual,cloud,denied=False):
     with tx() as db:
         reservation = db.execute("SELECT * FROM pending_calls WHERE ticket=? AND sid=?", (ticket,turn.sid)).fetchone()
         if not reservation:
             return
-        _hour(db,turn,tokens=used)
+        if denied:
+            # Reverse the call counters reserved before the IP check. The
+            # normal zero-usage settlement also releases the pending budget.
+            if reservation["later"]:
+                db.execute("UPDATE dialogs SET later_calls=later_calls-1 WHERE sid=?", (turn.sid,))
+            else:
+                db.execute("UPDATE dialogs SET calls=calls-1 WHERE sid=?", (turn.sid,))
+        _hour(db,turn,calls=-int(denied),tokens=used)
         _account(db,reservation,used,actual)
         db.execute("DELETE FROM pending_calls WHERE ticket=?", (ticket,))
 
@@ -576,10 +590,13 @@ class Charge:
         self.ticket = ""
         self.actual = None
         self.dispatched = False
+        self.denied = False
 
     async def __aenter__(self):
         if self.turn is None:
             return self
+        if self.turn.calls and not automatic_generation():
+            return None
         try:
             self.ticket = await run_in_threadpool(_reserve, self.turn,self.maximum,self.cloud)
         except DB_ERRORS:
@@ -592,22 +609,37 @@ class Charge:
         self.turn.calls += 1
         return self
 
+    async def dispatch(self):
+        """Check the lifetime quota only after local filters, cache and budget."""
+        from site_stats import admit_ai
+        # A denial may raise HTTP 429 or leave a local-only feature available.
+        # Both outcomes, including cancellation, must release the reservation.
+        self.denied = True
+        if not await admit_ai():
+            return False
+        self.denied = False
+        self.dispatched = True
+        return True
+
     def usage(self, data):
         if isinstance(data, dict):
             self.actual = _usage(data)
 
     def failed(self):
-        if self.turn:
+        if self.turn and not self.denied:
             self.turn.failed = True
 
     async def __aexit__(self, kind, value, trace):
         if not self.turn or not self.ticket:
             return
-        if kind is not None or not self.dispatched:
+        if self.denied:
+            self.turn.calls -= 1
+            self.turn.limited += 1
+        elif kind is not None or not self.dispatched:
             self.failed()
         used = self.actual if self.actual is not None else (self.maximum if self.dispatched else 0)
         try:
-            await asyncio.shield(run_in_threadpool(_settle,self.turn,self.ticket,used,self.actual is not None,self.cloud))
+            await asyncio.shield(run_in_threadpool(_settle,self.turn,self.ticket,used,self.actual is not None,self.cloud,self.denied))
         except DB_ERRORS:
             self.turn.unavailable = True
 

@@ -63,7 +63,9 @@ class Coach:
             async with httpx.AsyncClient(timeout=timeout,trust_env=False) as client:
                 if self._local_key:
                     client.headers['Authorization']='Bearer '+self._local_key
-                bill.dispatched = True
+                if not await bill.dispatch():
+                    failure.set("quota")
+                    return None
                 res=await client.post(self.local+"/completion",json={"prompt":chat,**settings})
                 res.raise_for_status()
                 data=res.json()
@@ -179,6 +181,7 @@ class Coach:
             # One concise reformulation for an opted-in question. Never feed an
             # unsafe output back to the model. Each generation is metered.
             if (not accepted and engine=="gigachat" and mode=="direct" and "текст вопроса" in context
+                    and economy.automatic_generation()
                     and (text or failure.get()=="validation")):
                 retried=True
                 short={k:context[k] for k in ("текст вопроса","предыдущая тема","роль","стиль","способ","определение") if k in context}
@@ -189,7 +192,7 @@ class Coach:
                 accepted=validate(text)
             if accepted:
                 invalid=find_invalid_entities(accepted,extra=context)
-                if invalid and not retried:
+                if invalid and not retried and economy.automatic_generation():
                     retried=True
                     retry_prompt=prompt+"\n"+retry_instruction(invalid)
                     try:
@@ -221,7 +224,7 @@ class Coach:
 
     async def choose(self, task, options, facts, count, purpose="mentor"):
         """Generate one index per list, reject unsupported answers and fall back."""
-        if self.engine=="local":
+        if self.engine=="local" or (purpose in {"steps","followup"} and not economy.automatic_generation()):
             record("local",purpose,"local")
             return None
         context={"profile":facts,"options":options}
