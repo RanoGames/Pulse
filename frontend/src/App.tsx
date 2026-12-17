@@ -18,6 +18,7 @@ import Course from './Course'
 import {Planet,planetTone} from './Planet'
 import {orbitState} from './Orbit'
 import {PhoneNav,usePhoneLayout,usePhonePages} from './PhoneNav'
+import {StudentAppearance} from './LiquidGlass'
 import PracticePreview from './PracticePreview'
 import {Sheet,Audit,AxisList,Logo,useAccess,Access,Progress,StageArt} from './GalleryUI'
 import {makePlan,initial,interview,restore,sample,sensitive,stash,withProject} from './api'
@@ -72,7 +73,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  useEffect(()=>{
    window.scrollTo({top:0,behavior:'instant'})
    title.current?.focus({preventScroll:true})
-   if(page!=='ranking'&&(!phone||(!mapTrack&&!inProfile)))document.title='Пульс · '+names[step]
+   if(page!=='ranking'&&!mapTrack&&!inProfile)document.title='Пульс · '+names[step]
  },[step,question?.id])
  useEffect(()=>{document.documentElement.toggleAttribute('data-simulation',isPlaying)
   document.documentElement.dataset.theme=access.contrast?'a11y-high-contrast':isPlaying?'simulation-dark':'gallery-light'
@@ -280,21 +281,22 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  const result=step==='results'&&journey
  const phone=usePhoneLayout()
  const mapTrack=result&&result.plan.tracks.find(track=>track.id===result.selected)
- const {page,go:visit,back:phoneBack,direction,openDirection}=usePhonePages(phone&&!isPlaying,!!mapTrack)
+ const {page,go:visit,back:phoneBack,direction,openDirection,general,openRanking}=usePhonePages(!embedded&&!isPlaying,!!mapTrack)
  const [profileTarget,setProfileTarget]=useState<HTMLDivElement|null>(null)
  const profileRef=useRef<{open:()=>void}>(null)
  const [profilePending,setProfilePending]=useState(0)
  const [panel,panelShow]=useState<CoursePanel>(()=>location.hash==='#materials'?'materials':'plan')
  const [chatHeader,setChatHeader]=useState<HTMLDivElement|null>(null)
- const dock=phone&&mapTrack&&!isPlaying&&!embedded?{page,go:visit,chatHeader,profilePending}:undefined
+ const dock=mapTrack&&!isPlaying&&!embedded?{page,go:visit,chatHeader:phone?chatHeader:null,profilePending}:undefined
  const inProfile=page==='profile'&&!embedded
  const openJobs=()=>dock?visit('jobs'):open('jobs')
- useEffect(()=>{if(phone&&modal)close()},[page])
+ useEffect(()=>{if(modal)close()},[page])
  const profileButton=embedded
    ?<button className="gRound" data-testid="access" aria-label="Доступность" title="Доступность" onClick={()=>open('access')}><Type size={20}/></button>
    :<Cabinet ref={profileRef} inNav={!!mapTrack&&!isPlaying} onPending={setProfilePending}
       openPlan={next=>{panelShow('plan');update({journey:next});window.scrollTo({top:0,behavior:'instant'})}}
-      phoneProfile={phone&&!isPlaying?{map:()=>visit('map'),target:profileTarget,active:inProfile,open:()=>visit('profile'),back:phoneBack,direction,openDirection}:undefined}
+      phoneProfile={!isPlaying?{map:()=>visit('map'),target:profileTarget,active:inProfile,open:()=>visit('profile'),back:phoneBack,direction,openDirection,
+        ranking:mapTrack?()=>openRanking(true):undefined}:undefined}
       still={access.still||access.contrast} saveJourney={journey=>update({journey})} openJobs={openJobs} onPlanet={setPlanetSeed}
       key={String(s.restored)} journey={journey} stage={p.stage} year={p.year} step={step} sampleMode={s.sampleMode}
       minor={minor} guardian={p.guardian} sber={p.sber} onRestore={loadCabinet} onAccess={()=>open('access')}
@@ -313,9 +315,11 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
     </div>
  const section=mapTrack?(mapTrack.school_area?'План до поступления':'Карта развития'):undefined
  return <PlanetOwner.Provider value={planetSeed}><StreakProvider enabled={!embedded&&!demoStudent&&!s.sampleMode}>
- <div className={'shell gallery'+(embedded?' embedded':'')+(isPlaying?' night':'')+(stage?' welcome':'')+(dock?' hasPhoneNav':'')+(inProfile?' phoneProfileOpen':'')} data-page={phone?page:undefined}>
+ <StudentAppearance desktop={!!dock&&!phone} disabled={embedded||!!demoStudent||access.contrast||isPlaying}>
+ <div className={'shell gallery'+(embedded?' embedded':'')+(isPlaying?' night':'')+(stage?' welcome':'')+(dock?(phone?' hasPhoneNav':' hasDeskNav'):'')+(inProfile?' phoneProfileOpen':'')} data-page={page}>
    {!isPlaying&&<header className={section?'gHeader mapHeader':'gHeader'}>
-     {dock?.page==='chat'?<div className="chatHeaderSlot" ref={setChatHeader}/>:demoStudent?<div className="demoIdentity" title="Используй вымышленные ответы. Выбери направление и разреши просмотр в личном кабинете."><Logo section={section}/><small>Тестовый студент</small></div>:stage?<div className="welcomeBrand"><Logo/><span>Карьерный навигатор</span></div>:<Logo section={section}/>}
+     {phone&&dock?.page==='chat'?<div className="chatHeaderSlot" ref={setChatHeader}/>:demoStudent?<div className="demoIdentity" title="Используй вымышленные ответы. Выбери направление и разреши просмотр в личном кабинете."><Logo section={section}/><small>Тестовый студент</small></div>:stage?<div className="welcomeBrand"><Logo/><span>Карьерный навигатор</span></div>:<Logo section={section}/>}
+     {dock&&!phone&&<PhoneNav {...dock} desktop/>}
      {!dock&&<div className="gNavSlot" ref={setNav}/>}
      <div className="gToolbar">
        {profileButton}
@@ -327,7 +331,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    <main className="gMain" aria-busy={busy}>
      {result?<><Career embedded={embedded} panel={panel} panelShow={panelShow} nav={{bar:dock?null:nav,menu:mapMenu,closeMenu:close,dock,jobs:embedded?undefined:openJobs,
         profilePending,openProfile:embedded?undefined:()=>profileRef.current?.open()}} journey={result} save={journey=>update({journey})} restored={s.restored}
-        ranking={embedded?undefined:{active:page==='ranking',open:()=>visit('ranking'),back:phoneBack}}
+        ranking={embedded?undefined:{active:page==='ranking',open:()=>openRanking(false),back:phoneBack,general,scope:openRanking}}
         notify={notify} onChoice={onChoice} edit={()=>{if(!s.restored){showAll(true);go('review')}}} reset={()=>open('reset')} refresh={()=>s.restored?open('reset'):request(answers,true,()=>({step:'results'}))}
         still={access.still||access.contrast} onPlaying={play} settings={profileButton}/>{alert}</>:
         <div className={'gGrid '+(stage?'start':'')+' '+step}>
@@ -342,9 +346,9 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
      {dock?.page==='more'&&<section className="phoneSection morePage" data-testid="more-page">
        <h1 tabIndex={-1}>Ещё</h1>{menuContent}
      </section>}
-     {phone&&!embedded&&<div className="phoneProfileTarget" ref={setProfileTarget}/>}
+     {!embedded&&<div className="phoneProfileTarget" ref={setProfileTarget}/>}
    </main>
-   {dock&&<PhoneNav {...dock}/>}
+   {dock&&phone&&<PhoneNav {...dock}/>}
    {modal==='menu'&&<Sheet title="Меню" close={close}>{menuContent}</Sheet>}
    {modal==='jobs'&&result&&<Sheet title="Вакансии и стажировки" close={close} wide>
      <JobsPage journey={result} started={startedIds(result)} openProfile={()=>{
@@ -411,5 +415,5 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
          </select></label>}
       <div className="actions"><button type="button" className="primary" disabled={busy} onClick={reset}>Начать заново</button><button type="button" className="link" onClick={close}>Отмена</button></div>
    </Sheet>}
- </div></StreakProvider></PlanetOwner.Provider>
+ </div></StudentAppearance></StreakProvider></PlanetOwner.Provider>
 }

@@ -4,6 +4,7 @@ import {ArrowRight, Bell, BriefcaseBusiness, CalendarDays, Camera, ChevronDown, 
 import type {Axis, Journey, Profile, ScheduleEvent, Step} from './api'
 import {roleTitle} from './Insight'
 import {Planet, planetScore, planetTone} from './Planet'
+import {GlassSwitch} from './LiquidGlass'
 import {guestPlanet,switchPlanet,usePlanetSeed,validSeed} from './PlanetIdentity'
 import {previewStudy} from './previewStudy'
 import {startedIds} from './Pathways'
@@ -11,7 +12,7 @@ import StudyProfile from './StudyProfile'
 import type {PlanetFlight,PlanetReturn} from './PlanetArrival'
 import './Cabinet.css'
 import './CabinetVisibility.css'
-import {demoStudent,demoHeaders} from './demoStudent'
+import {demoStudent,demoHeaders,partnerId,partnerSuffix,studentPath,type Partner} from './demoStudent'
 import {RoomEntry} from './RoomCheckin'
 import {Portfolio,SavedChats,type Evidence} from './Portfolio'
 import './StudentCabinet.css'
@@ -23,6 +24,7 @@ type Application = Card & {letter?:string,status:'pending'|'accepted'|'declined'
 type Invite = {id:string,topic:string,title?:string,url?:string,offer?:string,demo_contact?:string,status:'pending'|'accepted'|'declined'}
 type Version = {version:number, when:string, role:string, done:number, total:number}
 type Account = {
+ partner?:Partner,
  planet_seed?:string|null,
  selected?:string|null,demo?:boolean,
  pilot?:boolean,pilot_available?:boolean,
@@ -38,10 +40,10 @@ export type Candidate = Omit<Version,"when"|"version"> & {
  roles?:{id:string,title:string,done:number,total:number}[],completed_skills?:string[],example_skills?:string[],
  job_status?:Journey['job_status'],job_since?:string,experience_months?:number,id:string,shared_at?:string,work_format:string,skills:string[],studying:string[],shortlisted:boolean,artSeed?:string,axes:{id:string,value:number}[], visits:number, progress:Version[], invites:Invite[], applications:Application[],portfolio?:Evidence[]}
 type OverviewProps = {stage?:Profile['stage'], year?:string, step?:Step, sampleMode?:boolean, journey?:Journey}
-type PhoneProfile={map:()=>void,target:HTMLDivElement|null,active:boolean,open:()=>void,back:()=>void,direction?:string,openDirection:(id:string)=>void}
+type PhoneProfile={map:()=>void,target:HTMLDivElement|null,active:boolean,open:()=>void,back:()=>void,direction?:string,openDirection:(id:string)=>void,ranking?:()=>void}
 type Props = OverviewProps & {onPlanet:(seed:string)=>void,saveJourney:(j:Journey)=>void,openJobs:()=>void,still:boolean,phoneProfile?:PhoneProfile,minor?:boolean,guardian?:boolean,sber?:boolean,onGuardian?:(v:boolean)=>void,onSber?:(v:boolean)=>void, onRestore:(j:Journey)=>void,onAccess:()=>void}
 const path='/api/v1/cabinet'
-const keyName=demoStudent?'pulse.demo.cabinet.session':'pulse.cabinet.session'
+const keyName=demoStudent?'pulse.demo.cabinet.session':'pulse.cabinet.session'+partnerSuffix
 const clearEvent='pulse:cabinet-clear'
 const pageSize=3
 const waiting=(a?:Account)=>(a?.invites.filter(i=>i.status==='pending').length??0)+(a?.news?.filter(n=>n.unread).length??0)
@@ -294,10 +296,20 @@ export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourn
  const page=useRef<HTMLElement>(null)
  const target=phoneProfile?.active?phoneProfile.target:null
  const [profileOpen,setProfileOpen]=useState(false)
+ const [partners,setPartners]=useState<Partner[]>([])
+ useEffect(()=>{
+   if(!profileOpen||demoStudent)return
+   let live=true
+   request<{partners:Partner[]}>('/partners','').then(data=>{
+     if(live)setPartners(data.partners)
+   }).catch(()=>{if(live)setPartners([])})
+   return ()=>{live=false}
+ },[profileOpen])
  const [view,setView]=useState<{id:string,flight?:PlanetFlight}>()
  const returnTrip=useRef<PlanetReturn|undefined>(undefined)
  const content=useRef<HTMLDivElement>(null)
  const [account,setAccount]=useState<Account>()
+ const employer=account?.partner??partners.find(p=>p.id===partnerId)
  const [key,store]=useState(session)
  const restoredKey=useRef(key)
  const [pending,setPending]=useState(0)
@@ -351,7 +363,7 @@ export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourn
    if(content.current)content.current.scrollTop=0
    if(phoneProfile)window.scrollTo({top:0,behavior:'instant'})
  },[detail?.id,profileOpen])
- const overview=studying&&journey?profileOpen&&<StudyProfile journey={journey} still={still} save={saveJourney} openJobs={openJobs}
+ const overview=studying&&journey?profileOpen&&<StudyProfile journey={journey} still={still} save={saveJourney} openJobs={openJobs} openRanking={phoneProfile?.ranking}
    direction={detail?.id} flight={view?.id===detail?.id?view?.flight:undefined} inspect={inspect} returnTrip={returnTrip}
    identity={<DemoIdentity expanded={false}/>}
    openMap={id=>{
@@ -558,12 +570,22 @@ export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourn
        phoneProfile?<>{!inNav&&<button className="iconBtn" type="button" aria-label="Назад" onClick={closeProfile}><ChevronLeft size={24}/></button>}
        <h1 tabIndex={-1}>Профиль{account&&<span>{account.id.slice(0,6)}</span>}</h1></>:
        <h2>{account?<small className="cbAccountTitle">Профиль <span>{account.id.slice(0,6)}</span></small>:'Профиль'}</h2>}
+     {!detail&&<GlassSwitch/>}
      <button className="cbAccessibility" type="button" data-testid="access" aria-haspopup="dialog" aria-label="Доступность" title="Доступность" onClick={onAccess}><Type size={19}/><span>Доступность</span></button>
      {account&&!detail&&<button className="iconBtn" type="button" aria-label="Обновить" title="Обновить" disabled={busy} onClick={()=>{show(undefined);login(key)}}><RefreshCw size={18}/></button>}
      {!phoneProfile&&<button className="iconBtn" type="button" aria-label="Закрыть профиль" onClick={closeProfile}><X size={21}/></button>}
     </div>
     <div className="cbContent" ref={content}>
     {detail?overview:<>
+    {!test&&(account?.partner||partners.length>1||partnerId)&&<details className="cbFold" data-testid="partner-selector">
+     <summary>Работодатель · {employer?.name??'Проверь ссылку'}<ChevronDown size={16}/></summary>
+     <div className="cbGroup">
+      <small>У каждого работодателя свой кабинет, ключ и разрешение на просмотр. Другая площадка откроется в новой вкладке. Эта вкладка останется открытой.</small>
+      {partners.filter(p=>p.id!==partnerId).map(p=>
+       <a key={p.id} className="cbLink" target="_blank" rel="noopener noreferrer" href={studentPath(p.id)}>{p.name}<ArrowRight size={16}/></a>)}
+      {!partners.length&&partnerId&&<a className="cbLink" href="/">Открыть основную площадку</a>}
+     </div>
+    </details>}
     {account?.planet_seed===null&&<p role="status" className="cbNotice">Рельеф пока сохранён только на этом устройстве. Нажми «Обновить», чтобы повторить синхронизацию.</p>}
    {profileOpen&&!locked&&!attendance&&!studying&&(!account||tab==='Карта')&&<DemoIdentity expanded={!overview&&!account}/>}
     {locked?<div className="cbGroup">
@@ -624,7 +646,7 @@ export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourn
        </button>
      </div>}
      {tab==='Портфолио'&&<div className="cbGroup">
-       <Portfolio token={key}/>
+       <Portfolio token={key} openRanking={phoneProfile?.ranking}/>
        <details className="cbFold"><summary>Личный учебный проект<ChevronDown size={16}/></summary><Project token={key}/></details>
      </div>}
      {tab==='События'&&<div className="cbGroup">
@@ -718,6 +740,7 @@ export default function Cabinet({ref,inNav,onPending,openPlan,onPlanet,saveJourn
      {tab==='Доступ'&&<div className="cbGroup">
        <section className="cbGroup cbSharePanel" aria-label="Видимость для HR" data-testid="hr-access">
         <h3>{visibility}</h3>
+        {account.partner&&<strong>Работодатель · {account.partner.name}</strong>}
         {account.share?<>
           {journey&&chosen&&<button className="cbLink" disabled={busy} onClick={saveMap}>{account.selected===chosen.id?'Обновить прогресс':`Сменить направление на «${chosen.title}»`}</button>}
           <button className="cbAction" disabled={busy} onClick={()=>update('/preferences',{share:false},'Профиль скрыт.')}>Скрыть профиль и закрыть приглашения</button>

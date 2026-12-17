@@ -12,7 +12,7 @@ import {Tuning} from './Career'
 import {useLegacyCity} from './LegacyCity'
 import StudyStreak from './StudyStreak'
 
-type Props={journey:Journey,save:(next:Journey)=>void,openJobs:()=>void,openMap:(id:string)=>void,still:boolean,identity:ReactNode,
+type Props={journey:Journey,save:(next:Journey)=>void,openJobs:()=>void,openRanking?:()=>void,openMap:(id:string)=>void,still:boolean,identity:ReactNode,
   direction?:string,flight?:PlanetFlight,inspect:(id:string,flight?:PlanetFlight)=>void,returnTrip:RefObject<PlanetReturn|undefined>}
 export const searchLabels={looking:'Ищу работу',open:'Рассмотрю предложения',inactive:'Не ищу работу'}
 export function duration(months:number){
@@ -52,7 +52,7 @@ function SearchSettings({journey:j,save,close}:{journey:Journey,save:Props['save
   </Sheet>
 }
 
-export default function StudyProfile({journey:j,save,openJobs,openMap,still,identity,direction,flight,inspect,returnTrip}:Props){
+export default function StudyProfile({journey:j,save,openJobs,openRanking,openMap,still,identity,direction,flight,inspect,returnTrip}:Props){
   const [edit,show]=useState<'search'|'interests'>()
   const [axis,pick]=useState<Axis>()
   const [query,search]=useState('')
@@ -119,7 +119,8 @@ export default function StudyProfile({journey:j,save,openJobs,openMap,still,iden
       <button className="gPrimary" type="button" data-testid="profile-map"
         onClick={()=>openMap(focus.track.id)}>{started.includes(focus.track)?'Открыть план':'Начать обучение'}<ArrowRight size={17}/></button>
       {city?.explore&&city.entry('profile-city')}
-    </section>:<DirectionSky mode="profile" tracks={started} query={query} search={search} scores={scores} returnTrip={returnTrip}
+    </section>:<DirectionSky mode="profile" journey={j} rows={rows} query={query} search={search} scores={scores} returnTrip={returnTrip}
+      resume={t=>openMap(t.id)} openRanking={openRanking}
       open={(t,arrival)=>inspect(t.id,arrival)}/>}
     <StudyStreak profile/>
     <section className="profileReport profileSection" data-testid="profile-achievements">
@@ -131,6 +132,7 @@ export default function StudyProfile({journey:j,save,openJobs,openMap,still,iden
         <div><b>{completed}</b>Шаги</div>
         <div><b>{topicsDone.size}</b>Темы</div>
       </div>}
+      {!focus&&openRanking&&<button type="button" className="profileLink profileOffers" data-testid="profile-ranking" onClick={openRanking}>Общий рейтинг<ChevronRight size={17}/></button>}
       {finished>0&&<p className="profileFinish"><Check size={17}/>{focus?'План выполнен':'Завершено планов — '+finished}</p>}
       {topicsDone.size>0?<div className="profileTopics" aria-label="Изученные темы">
         {Array.from(topicsDone).slice(0,5).map(topic=><span key={topic}>{topic}</span>)}

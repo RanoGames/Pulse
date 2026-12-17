@@ -27,12 +27,22 @@
   font-size:.94rem;font-weight:530;justify-content:flex-start
 }
 .gallery .ranking .rankBack:hover{text-decoration:underline}
-.rankHeading{display:flex;align-items:center;gap:14px;margin-top:3px}
+.rankHeading{display:flex;align-items:center;gap:14px;margin-top:3px;flex-wrap:wrap}
 .gallery .rankHeading h1{font-size:clamp(1.84rem,3vw,2.6rem)}
 .rankHeading span{
   padding:4px 10px;border-radius:10px;color:var(--green);background:var(--accent-soft);
   font-size:.83rem;font-weight:580;letter-spacing:0
 }
+.ranking .rankScope{
+  display:grid;grid-template-columns:1fr 1fr;width:min(100%,360px);margin:16px 0 10px;
+  background:var(--accent-soft);border:1px solid var(--edge);padding:3px;border-radius:16px
+}
+.gallery .ranking .rankScope button{
+  min-height:42px;border-radius:13px;font-size:clamp(.81rem,3.8vw,.94rem);padding:6px;
+  background:transparent;color:var(--fg);font-weight:550;white-space:normal
+}
+.gallery .ranking .rankScope button[aria-pressed=true]{background:var(--green);color:white}
+.gallery .ranking .rankScope button[aria-pressed=false]:hover{color:var(--green)}
 .ranking .rankProfession{font-size:1.08rem;line-height:1.3;color:var(--muted);margin:6px 0 22px}
 .rankLayout{display:grid;grid-template-columns:1fr 1.07fr;gap:clamp(20px,3vw,44px);align-items:start}
 .rankOverview,.rankTable{min-width:0}
@@ -78,6 +88,8 @@
 .rankSummary strong{font-weight:620;white-space:nowrap;margin-left:4px}
 .rankSummary b{font-weight:610}
 .rankSummary svg{flex:none}
+.rankBreakdown{display:flex;justify-content:center;flex-wrap:wrap;gap:5px 18px;font-size:.88rem;color:var(--muted);padding:0 10px 15px}
+.rankBreakdown b{color:var(--green);font-weight:650;margin-left:3px}
 .rankRules{margin:8px 10px}
 .rankRules summary{
   display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;

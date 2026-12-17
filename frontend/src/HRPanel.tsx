@@ -3,7 +3,7 @@ import {ArrowLeft,ArrowRight,ArrowUpRight,Bookmark,Check,ChevronDown,ChevronRigh
 import {useAccess,Access,Logo,Sheet as Settings} from './GalleryUI'
 import {request,useAction,type Candidate} from './Cabinet'
 import {duration,searchLabels} from './StudyProfile'
-import {openDemoStudent} from './demoStudent'
+import {openDemoStudent,studentPath,type Partner} from './demoStudent'
 import {RoomDisplay} from './RoomCheckin'
 import Voice from './Voice'
 import Sculpture from './Sculpture'
@@ -15,7 +15,7 @@ import {ChartColumn} from 'lucide-react'
 const types={vacancy:'Вакансия',internship:'Стажировка',course:'Курс',event:'Событие',article:'Статья',video:'Видео',audio:'Аудио'}
 type Category=keyof typeof types
 type Post={id?:string,version:number,active:boolean,kind:Category,title:string,url:string,description:string,city?:string,deadline?:string,start?:string,end?:string,roles:string[],skills:string[],accept_partial?:boolean}
-type Catalog={roles:{id:string,title:string}[],skills:string[],items:Post[],demo?:boolean}
+type Catalog={roles:{id:string,title:string}[],skills:string[],items:Post[],demo?:boolean,partner?:Partner}
 type Results={skills:string[],candidates:Candidate[]}
 type Topic='Каталог'|'Кандидаты'|'Приглашения'|'Аналитика'
 const sections=[['Кандидаты',UsersRound],['Каталог',ClipboardList],['Приглашения',Mail],['Аналитика',ChartColumn]] as const
@@ -266,12 +266,12 @@ export function HRPanel(){
  }
  return <main className="cbScope cbHR" aria-busy={busy}>
   {settings&&<Settings title="Доступность" close={()=>openSettings(false)}><Access access={access} toggle={toggle}/></Settings>}
-  <header className="hrTop">{catalog?.demo?<div>{mark}<small>Тестовый кабинет</small></div>:mark}
+  <header className="hrTop">{catalog?.demo||catalog?.partner?<div>{mark}<small>{catalog.demo?'Тестовый кабинет':catalog.partner?.name}</small></div>:mark}
    {catalog&&<div className="cbTabs" role="group" aria-label="Рабочее место">{sections.map(([title,Icon])=>
      <button key={title} type="button" aria-pressed={section===title} onClick={()=>enter(title)}><Icon size={16}/>{title}</button>)}</div>}
    <div className="cbLine">
     <button className="hrStar" data-testid="access" aria-label="Доступность" title="Доступность" onClick={()=>openSettings(true)}><Type size={20}/></button>
-    {catalog?<button className="cbLink" disabled={busy} onClick={()=>{store('');change(undefined);scan('');showScanner(false);enter('Кандидаты');set({skills:[],candidates:[]})}}><LogOut size={16}/>Выйти</button>:<a href="/" className="cbLink"><ArrowLeft size={16}/>Студентам</a>}
+    {catalog?<button className="cbLink" disabled={busy} onClick={()=>{store('');change(undefined);edit(undefined);setRoom(undefined);scan('');showScanner(false);searchFailed('');enter('Кандидаты');set({skills:[],candidates:[]})}}><LogOut size={16}/>Выйти</button>:<a href="/" className="cbLink"><ArrowLeft size={16}/>Студентам</a>}
    </div>
   </header>
   {!catalog?<div className="hrGate">
@@ -287,6 +287,8 @@ export function HRPanel(){
   </div>:section==='Аналитика'?<Economy token={token}/>:<>
    <div className="hrBody">
     <aside className="hrSide">
+     {catalog.partner&&<a className="cbLink" href={studentPath(catalog.partner.id)} target="_blank" rel="noopener noreferrer">
+      Страница для студентов <ArrowUpRight size={16}/></a>}
      <div className="cbLine"><h1>{section}</h1>
       <button type="button" className="hrStar" aria-label="Обновить" title="Обновить" disabled={busy} onClick={reload}><RefreshCw size={17}/></button>
      </div>

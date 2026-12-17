@@ -1,11 +1,13 @@
 import {useRef, useState} from 'react'
 import {Check, ChevronDown, ChevronUp, LockKeyhole, Send, Sparkles} from 'lucide-react'
 import {request, useAction, type Candidate} from './Cabinet'
+import {useReviewEngine} from './GitProjects'
 import './HRAssistant.css'
 
 type Engine='local'|'gigachat'|'qwen'
-const mode=(engine:Engine,generated?:boolean)=>engine==='local'?'По правилам, без модели':generated?'Написано локальной Qwen':
-  engine==='qwen'?'Qwen выбрала формулировки':'GigaChat выбрал формулировки'
+const mode=(engine:Engine,generated?:boolean)=>engine==='local'?'По правилам, без модели':
+  engine==='qwen'?(generated?'Написано локальной Qwen':'Qwen выбрала формулировки'):
+  generated?'Написано GigaChat':'GigaChat выбрал формулировки'
 type Copy={title:string,description:string,skills:string[]}
 type Source={title:string,description:string,skills:string[]|null,style?:string}
 type Answer={draft:Copy|null,source:Source,reply:string,engine:Engine,generated?:boolean}
@@ -16,6 +18,9 @@ export function DraftAssistant({token,item,manual,locked,apply,dirty}:{
  apply:(copy:Copy)=>void,dirty:(value:boolean)=>void
 }){
  const [open,toggle]=useState(false)
+ const engine=useReviewEngine(true,'hr')
+ const [allowCloud,consent]=useState(false)
+ const cloud=engine==='gigachat'&&allowCloud
  const [message,write]=useState('')
  const [turns,remember]=useState<Turn[]>([])
  const [base,setBase]=useState('')
@@ -28,7 +33,7 @@ export function DraftAssistant({token,item,manual,locked,apply,dirty}:{
  const form:Source={title:item.title,description:item.description,skills:manual?item.skills:null}
  const snapshot=JSON.stringify({...form,kind:item.kind})
  const changed=!!last&&base!==snapshot
- const disabled=busy||locked
+ const disabled=busy||locked||engine==='checking'
  function submit(text:string,reset=false){
    if(disabled)return
    const source=reset||!last?form:last.source
@@ -38,7 +43,8 @@ export function DraftAssistant({token,item,manual,locked,apply,dirty}:{
    void run(async()=>{
      let answer:Answer
      try{
-       answer=await request<Answer>('/hr/catalog/draft',token,{...source,kind:item.kind,message:body,compose_local:true})
+       answer=await request<Answer>('/hr/catalog/draft',token,{...source,kind:item.kind,message:body,
+         compose_local:engine==='qwen',compose_cloud:cloud})
      }catch(e){dirty(!!last||!!message);throw e}
      if(!last||reset)setBase(snapshot)
      remember([...(reset?[]:turns.slice(-5)),{message:body||'Сделать черновик по полям формы',answer}])
@@ -52,6 +58,7 @@ export function DraftAssistant({token,item,manual,locked,apply,dirty}:{
    apply(draft)
    dirty(false)
    remember([])
+   consent(false)
    setConfirm('')
    showApplied(true)
    toggle(false)
@@ -59,13 +66,14 @@ export function DraftAssistant({token,item,manual,locked,apply,dirty}:{
  return <section className={'hrAssist'+(open?' isOpen':'')}>
    <button type="button" className="cbLink hrAssistHead" data-testid="hr-draft-open" aria-expanded={open}
      onClick={()=>{toggle(!open);showApplied(false)}}>
-     <Sparkles size={17}/>Черновик с ИИ{open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}
+     <Sparkles size={17}/>{engine==='local'||engine==='offline'?'Помощник по вакансии':'Черновик с ИИ'}{open?<ChevronUp size={16}/>:<ChevronDown size={16}/>}
    </button>
    {applied&&<small role="status"><Check size={14}/> Черновик перенесён в форму. Можно править до публикации.</small>}
    {!open&&(!!last||!!message||busy)&&<small>Откройте помощника, чтобы применить черновик или продолжить вручную.</small>}
    {open&&<>
     <p>Опишите, кто вам нужен и чем предстоит заниматься. Проверьте текст и навыки перед публикацией.</p>
-    {!last&&<small>Локальная Qwen использует текст вакансии и ваши правки. В облако исходный текст не уходит. Без модели сработают правила.</small>}
+    {!last&&<small>{engine==='checking'?'Проверяем доступность ИИ…':engine==='qwen'?'Локальная Qwen использует текст вакансии и ваши правки.':
+      engine==='gigachat'?'Не указывайте контакты, имена и секреты.':'Помощник работает по правилам. Укажите название и задачи в двух строках.'}</small>}
     {turns.length>1&&<details className="hrPrevious">
       <summary>Предыдущие сообщения · {turns.length-1}</summary>
       {turns.slice(0,-1).map((t,i)=><div key={i}>
@@ -101,13 +109,19 @@ export function DraftAssistant({token,item,manual,locked,apply,dirty}:{
        placeholder={draft?'Например, добавь гибкий график':last?'Напишите ответ…':'Аналитик данных\nСверять продажи в SQL и Excel'}
        onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!last||message.trim())submit(message)}}}/>
     </label>
+    {engine==='gigachat'&&<label className="cbConsent">
+      <input type="checkbox" checked={allowCloud} disabled={disabled} data-testid="hr-draft-cloud" onChange={e=>consent(e.target.checked)}/>
+      <span>Разрешаю подготовить черновик в GigaChat
+        <small>Передадим название, описание, тип, стиль и правки этой вакансии. Без разрешения сработают правила Пульса.</small>
+      </span>
+    </label>}
     {feedback}
     <div className="cbLine">
      <button className="cbLink" data-testid="hr-draft-send" type="button" disabled={disabled||!!last&&!message.trim()} onClick={()=>submit(message)}>
-       <Send size={15}/>{busy?'Готовим ответ…':last?'Отправить':'Сделать черновик'}
+       <Send size={15}/>{busy?'Готовим ответ…':cloud?'Отправить в GigaChat':last?'Отправить':'Сделать черновик'}
      </button>
      {(last||message)&&<button type="button" className="cbLink" disabled={disabled} onClick={()=>{
-       write('');remember([]);warn('');dirty(false);setConfirm('');toggle(false)
+       write('');remember([]);warn('');dirty(false);setConfirm('');toggle(false);consent(false)
      }}>Отменить черновик</button>}
     </div>
    </>}
@@ -135,12 +149,13 @@ export function CandidateReview({token,candidate,offers,current}:{
  ]
  const [value,select]=useState(()=>current?.id?(applications.find(a=>a.id===current.id)?.submission??current.id):applications[0]?.submission??'')
  const [report,set]=useState<Review>()
+ const engine=useReviewEngine(true,'hr')
  const {busy,run,warn,feedback}=useAction()
  function review(){
    set(undefined)
    void run(async()=>{
      const context=value.startsWith('partner-')?{offer:value}:value?{submission:value}:{}
-     set(await request<Review>('/hr/review',token,{candidate:candidate.id,...context}))
+     set(await request<Review>('/hr/review',token,{candidate:candidate.id,...context,compose_cloud:engine==='gigachat'}))
    })
  }
  return <section className="hrAssist hrReport">
@@ -150,9 +165,11 @@ export function CandidateReview({token,candidate,offers,current}:{
       {contexts.map(c=><option key={c.value} value={c.value}>{c.title}</option>)}
     </select>
    </label>}
-   <button type="button" className="cbLink hrAssistHead" data-testid="hr-review-open" aria-expanded={!!report} disabled={busy}
+   {engine==='gigachat'&&!report&&<small>При нажатии передадим GigaChat требования, названия навыков и типы подтверждений без имени, ссылок, контактов и текста отклика.</small>}
+   <button type="button" className="cbLink hrAssistHead" data-testid="hr-review-open" aria-expanded={!!report} disabled={busy||engine==='checking'}
      onClick={()=>report?set(undefined):review()}><Sparkles size={17}/>
-     {busy?'Разбираем навыки…':report?'Свернуть разбор':'Разобрать навыки с ИИ'}
+     {busy?'Разбираем навыки…':report?'Свернуть разбор':engine==='gigachat'?'Разобрать навыки в GigaChat':
+       engine==='qwen'?'Разобрать навыки с ИИ':engine==='checking'?'Проверяем доступность ИИ…':'Разобрать навыки по правилам'}
      {report?<ChevronUp size={16}/>:<ChevronDown size={16}/>}
    </button>
    {feedback}

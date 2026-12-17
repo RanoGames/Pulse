@@ -1,4 +1,4 @@
-"""Opt-in student archives and a private organizer desk for one partner."""
+"""Opt-in student archives and partner-specific organizer desks."""
 import hashlib
 import hmac
 import json
@@ -15,13 +15,14 @@ from pydantic import Field, StrictBool, StrictInt, StrictStr, StringConstraints
 
 import events
 import hr_catalog
+import hr_partners
 import hr_assistant
 import hr_review
 import opportunities
 import pilot
 import student_jobs
 import trajectory
-from cabinet_store import archive, chosen, demo_address, hr_allowed, issue_demo_pass, latest, owner_id, profile, summary, test_hr_session
+from cabinet_store import archive, chosen, demo_address, issue_demo_pass, latest, organizer_scope, owner_id, profile, summary, test_hr_session
 from interview import Strict
 from routes import DIRECTION_LIMIT, base, sign
 
@@ -51,14 +52,16 @@ def student(token: str = Depends(auth)):
 
 async def organizer(token: str = Depends(auth)):
     # Bind the workspace to this request before FastAPI dispatches sync endpoints.
-    demo = not hr_allowed(token)
-    if demo and not hr_allowed(token, demo=True):
+    desk = organizer_scope(token)
+    if desk is None:
         raise HTTPException(403, "Проверь ключ организатора или настройки сервера.")
-    context = test_hr_session.set(demo)
+    partner = hr_partners.current.set(desk[0])
+    context = test_hr_session.set(desk[1])
     try:
         yield
     finally:
         test_hr_session.reset(context)
+        hr_partners.current.reset(partner)
 
 
 def account(db, owner, *, allow_locked=False):
@@ -257,6 +260,7 @@ def view(a, db=None):
     offers = student_jobs.offers(latest(a), db=db, minor=a.get("minor"),
                                  include_courses=True, recommendations=True) if track else []
     return {"id": a["id"], "share": a["share"], "notify": a["notify"],
+            **({"partner": hr_partners.identity()} if not test_hr_session.get() and hr_partners.registry() else {}),
             "planet_seed": a.get("planet_seed"),
             "pilot": "pilot" in a, "pilot_available": pilot.eligible(a),
             "work_format":a.get("work_format",""),
@@ -289,6 +293,11 @@ def sandbox():
             or Path(configured).resolve() not in (test_db, test_db.with_name("cabinet-offers-qa.sqlite3"))):
         raise HTTPException(404)
     return {"isolated": True}
+
+
+@router.get("/partners")
+def partners():
+    return {"partners": [] if test_hr_session.get() else hr_partners.directory()}
 
 
 @router.post("/create")
@@ -646,6 +655,8 @@ def list_catalog():
     catalog = hr_catalog.catalog()
     if test_hr_session.get():
         catalog["demo"] = True
+    elif hr_partners.registry():
+        catalog["partner"] = hr_partners.identity()
     return catalog
 
 
@@ -709,12 +720,14 @@ def detect(data:hr_catalog.Extract):
 
 @router.post("/hr/catalog/draft", dependencies=[Depends(organizer)])
 async def draft_vacancy(data: hr_assistant.Draft, request: Request):
-    return await hr_assistant.draft(data, getattr(request.app.state, "coach", None))
+    state = request.app.state
+    return await hr_assistant.draft(data, getattr(state, "hr_coach", getattr(state, "coach", None)))
 
 
 @router.post("/hr/review", dependencies=[Depends(organizer)])
 async def review_candidate(data: hr_review.Review, request: Request):
-    return await hr_review.review(data, getattr(request.app.state, "coach", None))
+    state = request.app.state
+    return await hr_review.review(data, getattr(state, "hr_coach", getattr(state, "coach", None)))
 
 
 @router.post("/hr/shortlist", dependencies=[Depends(organizer)])

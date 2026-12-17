@@ -4,7 +4,7 @@ import unicodedata
 
 import httpx
 from fastapi import HTTPException
-from pydantic import Field
+from pydantic import Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 import ai_audit
@@ -19,6 +19,7 @@ from trajectory import PRACTICE
 
 class Review(Strict):
     candidate: str = Field(pattern=r"^[a-f0-9]{16}$")
+    compose_cloud: StrictBool = False
     offer: str | None = Field(default=None, pattern=r"^partner-[a-f0-9]{16}$")
     submission: str | None = Field(default=None, pattern=r"^[a-f0-9]{16}$")
 
@@ -66,6 +67,10 @@ def _evidence(card, application, offer):
                           else "Есть признаки в репозитории")
                 if review.get("fork"):
                     source += " (форк)"
+                elif review.get("control_verified") is True:
+                    source += " (подтверждена запись в репозиторий)"
+                elif review.get("control_verified") is False:
+                    source += " (доступ на запись не подтверждён)"
                 if review.get("partial"):
                     source += " (частичный обзор)"
             portfolio.setdefault(skill, []).append(f"{source} · работа №{n}")
@@ -231,16 +236,17 @@ def _checked_answers(reply, fields, skills, related=()):
     return answers
 
 
-async def _compose(coach, rows, selected):
+async def _compose(coach, rows, selected, *, cloud):
     facts = _brief_facts(rows, selected)
     fields = {"overview": 440, **{key: 250 for key in facts["вопросы"]}}
     try:
         if not (await run_in_threadpool(economy.policy))["cap"]:
             ai_audit.record("local", "hr_review", "local")
             return None
-        reply = await coach.compose("hr_review", _BRIEF, facts, fields)
+        write = coach.compose_cloud if cloud else coach.compose
+        reply = await write("hr_review", _BRIEF, facts, fields)
     except DB_ERRORS + (ValueError, KeyError, TypeError, OSError, httpx.HTTPError):
-        ai_audit.record("qwen", "hr_review", "fallback")
+        ai_audit.record(coach.engine, "hr_review", "fallback")
         return None
     if reply is None:
         return None
@@ -253,7 +259,7 @@ async def _compose(coach, rows, selected):
         gap = next((r["skill"] for r in selected if r["level"]=="check" and r["skill"]!=topic), None)
         pending = f" По теме «{gap}» пока нет подтверждённой практики." if gap else ""
         answers[0] = f"{topic} — {source[0].lower()}{source[1:]}.{pending} {answers[0]}"
-    ai_audit.record("qwen", "hr_review", "used" if answers else "unsafe")
+    ai_audit.record(coach.engine, "hr_review", "used" if answers else "unsafe")
     return answers
 
 
@@ -265,16 +271,18 @@ async def review(data: Review, coach):
                 "overview": "Пока нет открытых сведений о навыках.", "questions": []}
     alternatives = [_observations(result["rows"]), *options]
     generated = False
-    if getattr(coach, "local", "") and hasattr(coach, "compose"):
-        answers = await _compose(coach, result["rows"], selected)
+    cloud = bool(coach and coach.engine == "gigachat" and data.compose_cloud and hasattr(coach, "compose_cloud"))
+    if cloud or (getattr(coach, "local", "") and hasattr(coach, "compose")):
+        answers = await _compose(coach, result["rows"], selected, cloud=cloud)
         generated = bool(answers)
-        engine = "qwen" if generated else "local"
+        engine = coach.engine if generated else "local"
         if not answers:
             answers = [group[0] for group in alternatives]
     else:
         # Preserve constrained cloud selection, without sending the local evidence.
         facts = [{"навык": row["skill"], "в фильтре": row["required"], "данные": row["level"]} for row in selected]
-        engine, answers = await choose(coach, "hr_review",
+        legacy = None if coach and coach.engine == "gigachat" and "compose_cloud" in data.model_fields_set else coach
+        engine, answers = await choose(legacy, "hr_review",
             "В первом списке выбери самый полезный вывод для беседы с кандидатом, в остальных — вопрос "
             "для проверки каждого навыка. practice — есть решение учебной задачи, example — заявлен пример, "
             "check — практика не подтверждена. Не решай вопрос о найме.",

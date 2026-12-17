@@ -11,6 +11,13 @@
 !frontend/src/*.tsx
 !frontend/src/*.ts
 !frontend/src/*.css
+!frontend/src/*.webp
+!frontend/src/window/*.ts
+!frontend/src/window/*.tsx
+!frontend/src/window/*.css
+!frontend/src/crystal/*.tsx
+!frontend/src/crystal/*.ts
+!frontend/src/crystal/*.css
 !frontend/src/quests/*.ts
 !frontend/src/quests/*.tsx
 !frontend/src/quests/*.css
@@ -87,6 +94,8 @@
 !backend/hr_catalog.py
 !backend/hr_assistant.py
 !backend/hr_review.py
+!backend/hr_partners.py
+!backend/study_steps.py
 !backend/telegram-avatar.jpg
 !backend/sber_events.json
 !backend/events-document-demo.json

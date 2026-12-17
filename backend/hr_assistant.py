@@ -1,5 +1,4 @@
-"""Stateless drafting. Only an on-device model may rewrite a checked HR brief.
-Cloud providers only get catalogue labels and pre-approved wording choices."""
+"""Stateless drafting. A checked HR brief can reach GigaChat only by explicit opt-in."""
 import asyncio
 import re
 import unicodedata
@@ -41,6 +40,7 @@ async def choose(coach, purpose, task, options, facts):
 
 class Draft(hr_catalog.Extract):
     compose_local: StrictBool = False
+    compose_cloud: StrictBool = False
     title: str = Field(default="", max_length=180)
     description: str = Field(default="", max_length=1000)
     kind: Literal["vacancy", "internship"] = "vacancy"
@@ -206,7 +206,18 @@ def _grounded(text, original):
     return True
 
 
-async def _compose(coach, source, kind, tags, revision):
+def _validate_cloud_text(text):
+    """Block common names, contacts and credentials before the explicit cloud path."""
+    text = unicodedata.normalize("NFKC", text)
+    if re.search(r"(?i:\b(?:контакт(?:ное лицо|ы)?|рекрутер|связаться|телефон|адрес|почта|e-?mail|фио|"
+                 r"телеграм|telegram|whatsapp|вконтакте|skype|куратор)\s*[:=—-]\s*\S|"
+                 r"\b[\w-]+\.(?:ru|рф|com|net|org|io|me|biz|dev|pro|app|su|by|kz|рус)\b|"
+                 r"\b(?:пароль|secret|токен|token|password|api[_ -]?key)\b\s+\S{5,})|"
+                 r"\b[А-ЯЁ][а-яё]{2,}[ \t]+[А-ЯЁ][а-яё]{2,}\b", text):
+        raise HTTPException(422,"Уберите из текста имена людей, контакты, ссылки и ключи перед отправкой в GigaChat.")
+
+
+async def _compose(coach, source, kind, tags, revision, *, cloud):
     title, body = source["title"], source["description"]
     facts = {"тип": kind, "название": title, "описание": body, "стиль": _STYLE[source["style"]]}
     if revision:
@@ -214,22 +225,24 @@ async def _compose(coach, source, kind, tags, revision):
     try:
         if not (await run_in_threadpool(economy.policy))["cap"]:
             return None
-        result = await coach.compose("hr_draft", _COMPOSE, facts, {"title": 180, "description": 1000})
+        write = coach.compose_cloud if cloud else coach.compose
+        result = await write("hr_draft", _COMPOSE, facts, {"title": 180, "description": 1000})
     except DB_ERRORS + (TimeoutError, ValueError, KeyError, TypeError, OSError, httpx.HTTPError):
+        ai_audit.record(coach.engine, "hr_draft", "fallback")
         return None
     if result is None:
         return None
     if not isinstance(result, dict) or not all(isinstance(result.get(k), str) for k in ("title", "description")):
-        ai_audit.record("qwen", "hr_draft", "unsafe")
+        ai_audit.record(coach.engine, "hr_draft", "unsafe")
         return None
     name = hr_catalog.compact(result["title"])
     description = result["description"].strip()
     original = "\n".join((title, body, revision))
     if (not 3 <= len(name) <= 180 or len(hr_catalog.compact(description)) < 8 or len(description) > 1000
             or not _grounded(name + "\n" + description, original)):
-        ai_audit.record("qwen", "hr_draft", "unsafe")
+        ai_audit.record(coach.engine, "hr_draft", "unsafe")
         return None
-    ai_audit.record("qwen", "hr_draft", "used")
+    ai_audit.record(coach.engine, "hr_draft", "used")
     # Do not infer new mandatory filters from the model's paraphrase on the next turn.
     copy = {"title": name, "description": description, "skills": tags}
     return {"source": {**source, **copy}, "engine": coach.engine, "generated": True,
@@ -237,11 +250,15 @@ async def _compose(coach, source, kind, tags, revision):
 
 
 async def draft(data: Draft, coach):
-    _validate("\n".join((data.title, data.description, data.message)))
-    can_write = bool(data.compose_local and getattr(coach, "local", "") and hasattr(coach, "compose"))
+    content = "\n".join((data.title, data.description, data.message))
+    _validate(content)
+    cloud = bool(coach and coach.engine == "gigachat" and data.compose_cloud and hasattr(coach, "compose_cloud"))
+    if cloud:
+        _validate_cloud_text(content)
+    can_write = cloud or bool(data.compose_local and getattr(coach, "local", "") and hasattr(coach, "compose"))
     revision = ""
     try:
-        source, changed = _edit(_brief(data) if can_write else data)
+        source, changed = _edit(_brief(data) if can_write or data.compose_cloud else data)
     except HTTPException as error:
         if not (can_write and error.detail == _HELP and data.title and data.description):
             raise
@@ -251,12 +268,12 @@ async def draft(data: Draft, coach):
     if len(title) < 3 or len(hr_catalog.compact(body)) < 8:
         ask = ("Как называется позиция? Укажите от 3 до 180 знаков." if len(title) < 3
                else "Какие задачи предстоит решать? Напишите хотя бы одну. Условия и требования добавьте, если они уже известны.")
-        return {"source": source, "draft": None, "reply": ask, "engine": "local"}
+        return {"source": source, "draft": None, "reply": ask, "engine": "local", "generated": False}
 
     tags = _tags(title, body) if source["skills"] is None else source["skills"]
     kind = "Стажировка" if data.kind == "internship" else "Вакансия"
     if can_write:
-        composed = await _compose(coach, source, kind, tags, revision)
+        composed = await _compose(coach, source, kind, tags, revision, cloud=cloud)
         if composed:
             return composed
         if revision:
@@ -264,6 +281,10 @@ async def draft(data: Draft, coach):
         # A failed composition must not trigger a second, misleading model call.
         coach = None
         changed = changed or "Модель не выдала проверяемый ответ. Собрал вариант по правилам."
+    # Older clients omit the field and still use the fixed vocabulary. An explicit
+    # refusal suppresses all requests to the cloud, including those choices.
+    if coach and coach.engine=="gigachat" and "compose_cloud" in data.model_fields_set:
+        coach = None
     options = [
         [kind + " «{title}».", "Открыта позиция «{title}».", "Приглашаем на позицию «{title}»."],
         ["В отклике расскажите, как вы решали похожую задачу.",

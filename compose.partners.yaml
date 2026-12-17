@@ -1,0 +1,11 @@
+# Optional. Mount only into the API process, never into the bot or web bundle.
+services:
+  app:
+    secrets:
+      - hr_partners
+    environment:
+      PULSE_HR_NAME: "${PULSE_HR_NAME:-}"
+
+secrets:
+  hr_partners:
+    environment: PULSE_HR_PARTNERS

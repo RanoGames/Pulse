@@ -1,0 +1,164 @@
+/* The comparison switch changes the material only, never layout or text opacity. */
+@media (forced-colors:none) {
+  /* Portalled dialogs inherit the same material from the document. */
+  html[data-glass=desktop],
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] {
+    --clear-body:linear-gradient(123deg,
+      rgb(234 255 251 / calc(var(--panel-ink) * 1.36)),
+      rgb(229 248 255 / calc(var(--panel-ink) * .32)) 53%,
+      rgb(240 255 255 / calc(var(--panel-ink) * .84)));
+    --clear-gleam:linear-gradient(124deg,#ffffff19 0%,#ffffff04 28%,transparent 55%,#c6fff908 89%,#ffffff1c);
+    --clear-depth:
+      inset 0 0 0 .75px #f7ffff76,
+      inset 0 2px 3px -1.7px #ffffffed,
+      inset 1.5px -2px 4px -2px #ffffffad,
+      inset -2px 1.5px 5px -2px #102f492e,
+      inset 0 -7px 10px -8px #f0ffff52,
+      -1px 2px 3px #1020330d,-5px 9px 16px -10px #101e3f73;
+    --clear-button:
+      inset 0 .8px 1px #ffffffda,
+      inset .8px 0 1.5px #ffffff9e,
+      inset 0 -1.2px 1.8px #f1ffff9c,
+      inset -1px 1px 4px -2px #12334c4a,
+      -2px 4px 7px -4px #11223962;
+    --window-mint:linear-gradient(125deg,#2ce1a3b8,#43e5b68f 60%,#96ffde91);
+    --window-glow:inset 1px 1.5px 2px #d6fff3ed,inset -1px -1px 2px #e6fffec7,inset 0 -4px 8px -5px #27b58096,-1px 4px 9px -5px #04795866;
+    --lens:var(--clear-button);
+    --bevel:var(--clear-depth);
+    --sheen:var(--clear-gleam),var(--clear-body);
+  }
+  /* The rim is a cached highlight. A static wash lifts the dark side of the
+     pane without sampling every animated layer behind the cards. */
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] :is(
+    .desktopSlot .gNav,.planPane>.gTabs,.planPane>.gRoad,.planPane>.gAside,
+    .planPane>.courseEvent,.learningPlanet>.rankingOpen,.learningPlanet>.legacyEntry
+  ){
+    --facet:initial;
+    --light-wash:linear-gradient(125deg,#ddebff45,#ffffff0e 45%,transparent 80%);
+    background:
+      var(--facet,linear-gradient(transparent,transparent)) center/100% 100% no-repeat,
+      var(--light-wash),var(--clear-gleam),var(--clear-body) !important;
+    box-shadow:var(--clear-depth) !important;
+    backdrop-filter:none !important;
+    border-color:transparent;
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] :is(.rankingOpen,.legacyEntry) {
+    --light-wash:linear-gradient(125deg,#0d254629,#0d254633);
+    --clear-body:linear-gradient(123deg,rgb(32 58 86 / var(--panel-ink)),rgb(14 35 50 / var(--panel-ink)));
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .windowSurface .gallery
+  :is(.desktopSlot .phoneTrack>button:not([aria-current]),.planPane>.gTabs button:not([aria-pressed=true]),.gRoad h2,.gAsideBody h2){
+    color:#0a1e26;text-shadow:0 1px 3px #ffffff38
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] :is(
+    .studyStreak,.gExport,.windowControls button,.windowControls a,
+    .gNow .softAction,.gStep:not(.active,.done) .gCheck,
+    .courseMaterials [role=group],.courseMaterials .softAction,.mapPractice .actionTile,
+    .skySearch,.skyPanel,.aiHeader,.mCompose.gComposer,.cbTabs,.jobSwitch,.cbAccessibility,
+    .cbHeading .iconBtn,.profileSection,.cbIdentity,.cbLatest,.cbContent>.cbGroup:not(.cbHome,.cbWelcome),
+    .jobCard,.profileMenu .gMenu,.rankHero,.rankTable,.pathOptions,.pathSearch,.fitOrder
+  ){
+    --light-wash:linear-gradient(transparent,transparent);
+    background:var(--light-wash),var(--clear-gleam),var(--clear-body) !important;
+    backdrop-filter:none !important;
+    box-shadow:var(--clear-button) !important;
+    border-color:transparent;
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .gallery.hasDeskNav .gMain :is(
+    .cbTabs,.aiHeader,.mCompose.gComposer,.skyPanel,.skySearch,.jobSwitch,.cbPage .studyStreak,
+    .profileSection,.cbIdentity,.cbLatest,.cbContent>.cbGroup:not(.cbHome,.cbWelcome),
+    .jobCard,.profileMenu .gMenu,.rankHero,.rankTable,.pathOptions,.pathSearch,.fitOrder
+  ){
+    --light-wash:linear-gradient(125deg,#e1f1ff51,#f4fbff14 62%,#ffffff40);
+    --muted:#273e46;
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .gallery.hasDeskNav .gMain :is(
+    .cbTabs button:not([aria-pressed=true]),.profileSection small,.aiHeading small,.gMenu a,.gMenu button,.studyStreak p
+  ){color:#152f39}
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .windowSurface .gallery
+  :is(.gNow a,.gNow .gPrimary,.gStep.done .gCheck,.cbPage .cbAction:not(.cbDanger)){
+    color:#033d32;background:var(--glint),var(--window-mint);box-shadow:var(--window-glow);
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .cbPage .cbIdentity{
+    border:0;border-radius:23px;--edge:rgb(24 57 70 / .15);color:var(--ink);
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .cbIdentity .cbIdentityTop small{
+    background:linear-gradient(120deg,#65e6bb75,#acffe44a);
+    box-shadow:inset 0 1px 1px #fff9,inset 0 -1px 1px #fcffff91;
+    color:#064834;
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .cbIdentity .cbDemoAction button{
+    min-height:36px;border-radius:22px;padding-inline:12px;
+    background:var(--clear-gleam),var(--clear-body);color:#063e31;box-shadow:var(--clear-button);
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .cbIdentity .cbDemoAction button:hover{
+    background:var(--window-mint);box-shadow:var(--window-glow)
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .cbIdentity .cbAvatarEdit span{
+    border:1px solid #ffffffa1;color:#effffc;background:#083a39cc;
+    box-shadow:var(--clear-button);
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .cbIdentity .cbDemoHint{
+    color:#0e4637;
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .windowSurface .gallery .planPane
+  :is(.courseMaterials .mPills>button[aria-pressed=true],.gAsideBody .softAction){
+    color:#033d32;background:var(--window-mint);box-shadow:var(--window-glow);
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .studyStreak .streakIce{
+    background:linear-gradient(125deg,#d9f5ff70,#81c5ff30);
+    box-shadow:inset 0 1px 1.5px #fff9,inset 0 -1px 2px #c2e9ffad;color:#124c78;
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .windowSurface .gallery .desktopSlot .phoneTrack>button[aria-current],
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .windowSurface .gallery [data-flow]>button[aria-pressed=true]{
+    color:#062f26 !important;
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .windowSurface .gallery .planPane .gRoad{
+    box-shadow:var(--clear-depth),-6px 12px 22px -16px #132a4861 !important;
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .windowSurface .gallery .learningPlanet
+  :is(.rankingOpen,.legacyEntry,.rankingOpen strong,.legacyEntry strong,.rankingPlace,.legacyEntry small){
+    color:white;text-shadow:0 1px 4px #10223895
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .windowSurface .gallery .learningPlanet .rankingCup{
+    text-shadow:none
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] .gallery .gMain :is(.skySearch,.mCompose.gComposer):focus-within{
+    box-shadow:var(--clear-button),0 0 0 1.5px #007b59 !important
+  }
+  html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] :is(.gExport,.windowControls button,.gNow .softAction,.legacyEntry,.rankingOpen):hover{
+    background-color:#f4fffe1a !important;
+  }
+}
+/* The orbit stays alongside personal details while the right column opens. */
+@media (min-height:690px) {
+  .windowFrame[data-clear] .gallery.hasDeskNav .cbPage .studyProfile>.directionSky{
+    position:sticky;top:18px;
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  html:not([data-window-still],[data-still],[data-contrast],[data-simulation]) .windowFrame[data-clear] .cbPage {
+    & details>summary>svg:last-child{
+      transition:transform .34s var(--curve),color .2s;
+    }
+    & :is(.cbAvatarEdit,.cbAvatarEdit span,.cbDemoAction button,.cbAction,.profileLink>svg,.cbIdentity summary){
+      transition:translate .28s var(--curve),scale .28s var(--curve),color .2s,box-shadow .24s;
+    }
+    & .cbIdentity summary:hover{color:#005843}
+    & .cbAvatarEdit:hover span{scale:1.12;translate:1px -2px}
+    & :is(.cbDemoAction button,.cbAction):enabled:hover{translate:0 -2px}
+    & :is(.cbAvatarEdit,.cbDemoAction button,.cbAction):active{scale:.95;translate:0 0}
+    & .profileLink:hover>svg:last-child{translate:3px 0}
+    & .cbIdentity .cbFold[open] dl>div{
+      animation:pulseField .15s var(--curve) backwards;
+    }
+    & .cbIdentity .cbFold[open] dl>div:nth-child(2){animation-delay:15ms}
+    & .cbIdentity .cbFold[open] dl>div:nth-child(3){animation-delay:30ms}
+    & .cbIdentity .cbFold[open] dl>div:nth-child(4){animation-delay:45ms}
+    & .cbIdentity .cbDemoHint{display:block;animation:pulseField .24s var(--curve) backwards}
+  }
+}
+@keyframes pulseField{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
+@media (prefers-reduced-transparency:reduce){
+  .windowFrame[data-clear]{--panel-ink:.76 !important}
+}

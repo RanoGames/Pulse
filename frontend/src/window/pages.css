@@ -1,0 +1,138 @@
+/* Inner surfaces in the desktop-only preview */
+.windowSurface .gallery :is(.gMenu,.jobCard,.profileSection,.cbGroup:not(.cbHome),.skyPanel,.aiHeader,.mCompose){
+  background:var(--glint),linear-gradient(130deg,#ffffffb3,#ffffff57);
+  border:0;box-shadow:var(--bevel);backdrop-filter:blur(15px) saturate(115%);
+}
+.windowSurface .gallery :is(.gPrimary,.softAction,.courseEvent,.rankingOpen,.legacyEntry,.gExport,.gRound){
+  transition:translate .28s var(--curve),scale .27s var(--curve),box-shadow .3s,background-color .25s;
+}
+.windowSurface .gallery :is(.gPrimary,.softAction,.rankingOpen,.legacyEntry,.gExport,.gRound):hover{translate:0 -2px}
+.windowSurface .gallery :is(.gPrimary,.softAction,.rankingOpen,.legacyEntry,.gExport,.gRound):active{scale:.96;translate:0 0}
+.windowSurface .gallery .gCheck:hover{scale:1.09}
+.windowSurface .gallery .gMap .phoneSection,.windowSurface .gallery .cbPage{margin:0 auto;padding-top:22px}
+.windowSurface .gallery .gMap .mentorPage.aiPanel{height:var(--phone-content-height);min-height:0;margin:14px auto 0}
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-window-still],[data-still],[data-contrast]) .windowSurface details{
+    interpolate-size:allow-keywords
+  }
+  html:not([data-window-still],[data-still],[data-contrast]) .windowSurface details::details-content{
+    height:0;overflow:clip;opacity:0;
+    transition:height .18s var(--curve),opacity .14s,content-visibility .18s allow-discrete;
+  }
+  html:not([data-window-still],[data-still],[data-contrast]) .windowSurface details[open]::details-content{height:auto;opacity:1}
+}
+
+/* Reflected light follows the angle of the large pane. The dark pools keep
+   unboxed headings readable when the pane is moved across the background. */
+.windowFrame>.plate::after{
+  background:radial-gradient(ellipse 52% 39% at 3% 18%,#20334b7d 15%,#2537524d 50%,transparent 85%);
+}
+.windowFrame:has(.gallery[data-page=map])>.plate::after{
+  background:radial-gradient(ellipse 50% 34% at 4% 18%,#23344868 24%,#2537523d 57%,transparent 85%),
+    radial-gradient(ellipse 35% 29% at 76% 79%,#2335508a 20%,#2c3c5540 53%,transparent 88%);
+}
+.windowSurface .gallery.hasDeskNav .gMain :is(.phoneSection,.cbPage){
+  width:min(100%,1020px);max-width:1020px;padding:22px 0 14px;
+}
+.windowSurface .gallery.hasDeskNav .gMain .cbPage{width:min(calc(100% - var(--pad)*2),1020px)}
+.windowSurface .gallery.hasDeskNav .gMain :is(.phoneSection>h1,.cbHeading h1,.cbBackToProfile,.rankHeading h1){
+  color:white;text-shadow:0 2px 6px #19344a55,0 1px 14px #2b3a4b70;
+}
+.windowSurface .gallery.hasDeskNav .gMain :is(.cbHeading h1 span,.pathCount,.jobIntro){
+  color:#fff;text-shadow:0 1px 5px #1428379e;font-weight:510;
+}
+.windowSurface .gallery.hasDeskNav .gMain .phoneSection>h1{margin-bottom:6px}
+.windowSurface .gallery.hasDeskNav .gMain .pathCount{margin:0 0 14px}
+.windowSurface .gallery .gMain :is(.skySearch,.cbTabs,.jobSwitch,.cbAccessibility,.cbHeading .iconBtn,.courseMaterials [role=group],.courseMaterials .softAction){
+  border-radius:28px;border:none;box-shadow:var(--lens);color:var(--ink);
+  background:var(--glint),linear-gradient(134deg,#ffffffca,#faffff60);
+  backdrop-filter:blur(16px) saturate(115%);
+}
+.windowSurface .gallery .gMain .skySearch{padding-block:0;min-height:44px}
+.windowSurface .gallery .gMain .skySearch input{height:44px;min-height:0}
+.windowSurface .gallery .gMain .skySearch:focus-within{box-shadow:var(--lens),0 0 0 2px #007b59}
+.windowSurface .gallery .gMain :is(.cbTabs,.jobSwitch,.courseMaterials [role=group]) button{border-radius:26px}
+.windowSurface .gallery .gMain :is(.cbTabs,.jobSwitch) button:not([aria-pressed=true]):hover{background:#ffffff69}
+.windowSurface .gallery .gMain :is(.profileMenu>.gMenu,.cbPage .studyStreak,.cbPage .profileSection,.jobCard,.cbPage .cbGroup:not(.cbHome,.cbWelcome)){
+  background:var(--glint),linear-gradient(130deg,#ffffffc2,#ffffff80);
+  box-shadow:var(--bevel);border:none;backdrop-filter:blur(15px);border-radius:23px
+}
+.windowSurface .gallery .gMain .profileMenu .gMenu{margin-top:14px}
+.windowSurface .gallery .gMain .gMenu :is(a,button){border-radius:14px;transition:background .22s}
+.windowSurface .gallery .gMain .gMenu :is(a,button):hover{background:#ffffff8a}
+.windowSurface .gallery .gMain .gMenu :is(a,button)>svg:first-child{transition:translate .24s var(--curve),rotate .24s var(--curve)}
+.windowSurface .gallery .gMain .gMenu :is(a,button):hover>svg:first-child{translate:2px -1px;rotate:-6deg}
+.windowSurface .gallery .gMain :is(.pathsPage,.jobCard,.gAside,.cbPage) .gPrimary,
+.windowSurface .gallery dialog.gSheet .gPrimary{
+  background:var(--glint),var(--window-mint);color:#063c30;font-weight:620;box-shadow:var(--window-glow),var(--lens);
+  border:none;border-radius:26px
+}
+.windowSurface .gallery.hasDeskNav .gMain .jobsPage:has(.jobGroup+.jobGroup){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;
+}
+.windowSurface .gallery.hasDeskNav .gMain .jobsPage>:not(.jobGroup){grid-column:1/-1}
+.windowSurface .gallery.hasDeskNav .gMain .jobsPage .jobGroup{grid-template-columns:minmax(0,1fr);align-content:start}
+.windowSurface .gallery .gMain .jobGroup:has(.jobCard){
+  border-radius:24px;padding:19px;background:linear-gradient(145deg,#eef8ff98,#f0ffff38);
+  box-shadow:inset 1px 1px 2px #fff9,inset -1px -1px 2px #fff6;
+}
+.windowSurface .gallery .gMain .jobGroup:has(.jobCard) .jobCard{
+  background:linear-gradient(130deg,#ffffffb8,#fff9);
+}
+.windowSurface .gallery .gMain .jobGroup:has(.jobCard) h2{margin:0}
+.windowSurface .gallery .gMain .jobGroup>h2,.windowSurface .gallery .gMain .jobGroup>p{
+  color:#193139;text-shadow:0 1px 4px #ffffff90;
+}
+.windowSurface .gallery .gMain :is(.rankBack,.rankProfession,.pathsPage .phoneParent){
+  color:#edfffc;text-shadow:0 1px 5px #0f172a70;
+}
+.windowSurface .gallery .gMain :is(.rankHero,.rankTable,.pathOptions,.pathSearch,.fitOrder){
+  background:var(--glint),linear-gradient(128deg,#eff9ffd1,#ffffff89);
+  backdrop-filter:blur(16px);box-shadow:var(--bevel);border:none;
+}
+.windowSurface .gallery .gMain .pathOptions button{border-radius:16px;padding-inline:12px;transition:background .22s}
+.windowSurface .gallery .gMain .pathOptions button:hover{background:#ffffff87}
+.windowSurface .gallery .gMain .pathDirectory .fitHelp{
+  background:#f6fffca1;width:fit-content;border-radius:20px;padding:2px 12px;color:#213e42
+}
+.windowSurface .gallery .gMain .fitOrder::before{background:var(--window-mint);box-shadow:var(--window-glow)}
+.windowSurface .gallery .gMain .pathTools :is(.fitOrder,.fitOrder::before,.pathSearch){border-radius:24px}
+.windowSurface .gallery .gMain .rankSummary{background:var(--window-mint);box-shadow:var(--window-glow)}
+.windowSurface .gallery .gMain .pathsPage .pathAdd{width:fit-content;justify-self:center;min-height:44px;padding-inline:24px;margin-inline:auto}
+.windowSurface .gallery.hasDeskNav .gMain .pathsPage .directionOrbits{
+  width:min(100%,clamp(270px,calc(var(--win-h)*1.03 - 311px),550px))
+}
+.windowSurface .gallery.hasDeskNav[data-page=chat] .gMain{padding-bottom:0}
+.windowSurface .gallery.hasDeskNav .gMain .gMap .mentorPage.aiPanel{
+  height:var(--phone-content-height);margin:14px auto 0;max-width:920px;--chat-inset:3px;
+}
+.windowSurface .gallery.hasDeskNav .mentorPage .mScroll .aiSolar{
+  width:min(96%,clamp(220px,calc(var(--win-h)*1.28 - 463px),570px))
+}
+.windowSurface .gallery.hasDeskNav .gMain .mentorPage .mCompose.gComposer{
+  background:var(--glint),linear-gradient(126deg,#f9ffffce,#efffff8c);box-shadow:var(--bevel);
+  border:0;border-radius:27px;margin-bottom:0;transition:box-shadow .3s
+}
+.windowSurface .gallery.hasDeskNav .gMain .mentorPage .mCompose.gComposer:focus-within{
+  box-shadow:var(--bevel),0 0 0 1.5px #29a083bd,0 6px 26px -8px #61eab48a
+}
+.windowSurface .gallery.hasDeskNav .gMain .mentorPage .mCompose.gComposer .gSend:not(:disabled){
+  background:var(--window-mint);box-shadow:var(--window-glow);color:#073a2d
+}
+.windowSurface .gallery.hasDeskNav .gMain .mentorPage .mCompose.gComposer .gSend:disabled{background:#ffffff8f;color:#3a525c;opacity:.85}
+.windowSurface .gallery dialog.gSheet{
+  border-radius:28px;background:linear-gradient(125deg,#f4fbfff9,#effbfaf0);
+  box-shadow:var(--bevel),-12px 25px 48px -12px #20324960;border:0;
+}
+.windowSurface .gallery dialog.gSheet .dialogBody{background:none}
+.windowSurface .gallery dialog.gSheet::backdrop{background:#10223665;backdrop-filter:none}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-window-still],[data-still],[data-contrast]) .windowSurface .gallery dialog.gSheet[open]{
+    animation:paneIn .18s cubic-bezier(.16,.88,.25,1.08) backwards;
+  }
+  html:not([data-window-still],[data-still],[data-contrast]) .windowSurface .gallery dialog.gSheet[open]::backdrop{
+    animation:shadeIn .16s ease-out backwards;
+  }
+}
+@keyframes paneIn{from{opacity:0;scale:.86;translate:var(--sheet-x,0) var(--sheet-y,24px)}to{opacity:1;scale:1;translate:0}}
+@keyframes shadeIn{from{opacity:0}to{opacity:1}}

@@ -1,4 +1,4 @@
-import {demoStudent} from './demoStudent'
+import {demoStudent,partnerId} from './demoStudent'
 import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,type ReactNode} from 'react'
 import {flyToGlobe,type PlanetFlight} from './PlanetArrival'
 import {FitBadge} from './DirectionFit'
@@ -29,7 +29,7 @@ import {Leaderboard,RankingButton,standings} from './Leaderboard'
 import {useLegacyCity} from './LegacyCity'
 
 export type CoursePanel='plan'|'skills'|'extra'|'materials'
-type Props={panel:CoursePanel,panelShow:(panel:CoursePanel)=>void,embedded?:boolean,nav:MapNavigation,ranking?:{active:boolean,open:()=>void,back:()=>void},journey:Journey,save:(v:Journey)=>void,edit:()=>void,reset:()=>void,onChoice?:(role:string)=>void,notify?:(r:Track)=>void,refresh:()=>void,restored?:boolean,still:boolean,onPlaying:(v:boolean)=>void,settings:ReactNode}
+type Props={panel:CoursePanel,panelShow:(panel:CoursePanel)=>void,embedded?:boolean,nav:MapNavigation,ranking?:{active:boolean,open:()=>void,back:()=>void,general:boolean,scope:(all:boolean)=>void},journey:Journey,save:(v:Journey)=>void,edit:()=>void,reset:()=>void,onChoice?:(role:string)=>void,notify?:(r:Track)=>void,refresh:()=>void,restored?:boolean,still:boolean,onPlaying:(v:boolean)=>void,settings:ReactNode}
 type Adjustment={proposal:{plan:Plan,track_id:string,reason:string},reason:string}
 const CalendarView=lazy(()=>import('./CalendarView'))
 const noStepsDone:string[]=[]
@@ -257,6 +257,19 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
    }else{save({...j,started:startedIds(j),selected:undefined});playing(undefined)}
  }
  const openItem=(s:Item)=>{selectItem(s);show('material')}
+ const latestJourney=useRef(j)
+ latestJourney.current=j
+ async function extendMap(t:Track){
+   if(busy||progress.busy)return
+   working('extend');error('')
+   try{
+     const result=await planRequest<{plan:Plan}>('extend',plan,t.id,j.done[t.id]??[])
+     const current=latestJourney.current
+     if(current.plan.signature!==plan.signature||current.selected!==t.id)throw Error('Карта изменилась. Попробуй ещё раз.')
+     update({...current,plan:result.plan})
+   }catch(e){error(e instanceof Error?e.message:'Не удалось дополнить карту. Попробуй ещё раз.')}
+   finally{working('')}
+ }
  const update=(next:Journey)=>{
    if(next.plan.signature!==plan.signature)undo(j)
    else undo(undefined)
@@ -281,7 +294,8 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
  function begin(t:Track){setPosition(Math.min(j.played[t.id]?.length??0,t.scene.length-1));if(j.played[t.id]?.length===t.scene.length)setPosition(0);playing(t.id);undo(undefined)}
  async function commitScene(t:Track,played:number[]){
     if(busy)return
-    if(played.length===answers.length+1&&t.scene[position].choices[played[position]]?.correct)recordStudy()
+    if(played.length===answers.length+1&&t.scene[position].choices[played[position]]?.correct)
+      recordStudy(undefined,{track:t.id,kind:'scene',id:position})
     const draft={...j,played:{...j.played,[t.id]:played}}
     save(draft)
     working('scene');error('')
@@ -340,7 +354,7 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
    <button className="gPrimary" data-testid="tune" onClick={()=>tune()}><PenLine size={18}/>Уточнить профиль</button>
    {!restored&&<button className="gText" onClick={()=>{close();edit()}}>К ответам</button>}
  </div>
- const paths=<Pathways journey={j} busy={!!busy} select={choose} add={next=>{
+ const paths=<Pathways journey={j} busy={!!busy} select={choose} openRanking={ranking?()=>ranking.scope(true):undefined} add={next=>{
     if(!next.selected)return
     save(next);close();undo(undefined);panelShow('plan')
     const added=next.plan.tracks.find(t=>t.id===next.selected)
@@ -374,7 +388,7 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
         <button type="button" disabled={!!busy} data-testid="share-pdf" onClick={async()=>{if(await file('share'))close()}}><Share2/>{busy==='share'?'Готовим файл…':'Поделиться картой · PDF'}</button>}
        {([['map.pdf','pdf','Карта для консультанта · PDF'],['map.pptx','map-pptx','Презентация · PPTX'],['resume.pdf','map-resume','Резюме без контактов · PDF']] as const).map(([type,id,label])=>
        <button key={id} disabled={!!busy} data-testid={id} onClick={async()=>{if(await file(type))close()}}><Download/>{type===busy?'Готовим файл…':label}</button>)}</div>
-     {track&&!demoStudent&&<TelegramLink plan={plan} trackId={track.id} done={done} canSync={!!progress.state?.matched} linked={progress.state?.telegram}/>}
+     {track&&!demoStudent&&!partnerId&&<TelegramLink plan={plan} trackId={track.id} done={done} canSync={!!progress.state?.matched} linked={progress.state?.telegram}/>}
      {alert}
    </Sheet>}
    {dial==='material'&&selectedItem&&<Sheet title={selectedItem.kind} close={close} wide>
@@ -396,13 +410,14 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
    const preview=study?.toggle?.(s.id)
    const checked=!(study?.done??done).includes(s.id)
    const step=track.id+'/'+s.id
+   const credit=()=>recordStudy(step,{track:track.id,kind:'step',id:s.id})
    if(!preview&&progress.state?.telegram){
-     void progress.toggle(s.id,checked).then(saved=>{if(checked&&saved)recordStudy(step)})
+     void progress.toggle(s.id,checked).then(saved=>{if(checked&&saved)credit()})
      return
    }
    const next=checked?[...done,s.id]:done.filter(id=>id!==s.id)
    update(preview??{...j,done:{...j.done,[track.id]:next}})
-   if(checked)recordStudy(step)
+   if(checked)credit()
  }
  if(play&&track?.scene.length){
    const moment=track.scene[position]
@@ -451,7 +466,8 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
        materials={panel==='materials'&&section==='map'} materialsTarget={materialsTarget}
        onTopic={setTopicId} onEstimate={(s,level,role)=>clarify(role,s,false,level)} onFocus={skill=>clarify(track,skill,true)} onScene={begin} onPractice={r=>{setPracticeRole(r.id);show('interview')}} onLife={embedded?undefined:()=>show('life')} overview={overview} profile={profile} journey={j} track={track} save={update} download={type=>file(type)} refresh={refresh}/>
      {section==='paths'&&<>{paths}{!dial&&alert}</>}
-     {ranking?.active&&board&&<Leaderboard key={track.id} title={roleTitle(track,plan.tracks)} board={board} close={ranking.back} still={still}/>}
+     {ranking?.active&&board&&<Leaderboard key={track.id} title={roleTitle(track,plan.tracks)} board={board} close={ranking.back} still={still}
+       journey={j} general={ranking.general} scope={ranking.scope}/>}
      {section==='jobs'&&<JobsPage journey={j} started={startedIds(j)} openProfile={()=>nav.dock?.go('profile')}/>}
      <div className="planView" ref={mapView} hidden={section!=='map'}>
      <div className="gMapTop"><div>
@@ -494,6 +510,13 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
             </div>
           </article>
          })}
+         {!plan.stepLimit&&total===3&&<div className="gTip">
+           <button type="button" className="softAction" data-testid="extend-plan" disabled={!!busy||progress.busy} onClick={()=>extendMap(track)}>
+             {busy==='extend'?'Подбираю материалы…':'Продолжить до 10 шагов'}<ChevronRight size={16}/>
+           </button>
+           <p>Добавим задания ко всем направлениям. Твои отметки сохранятся.</p>
+         </div>}
+         {!!plan.stepLimit&&total>=3&&total<plan.stepLimit&&<p className="gTip" role="status">Доступно шагов по этой теме — {total} из {plan.stepLimit}.</p>}
          {track.steps.length<3&&<div className="gTip" data-testid="catalog-gap">
            <strong>{track.steps.length?'Не все темы есть в каталоге':'В каталоге пока нет подходящих материалов'}</strong>
            {!!track.gaps?.length&&<p>Искали по темам «{track.gaps.join('», «')}».</p>}

@@ -118,7 +118,17 @@ def totals():
         "hr_review": ["навыки и требования", "обезличенные основания для проверки", "темы вопросов"],
         "git_review": ["признаки проекта", "для публичной ссылки с разрешения — описание, отрывок README и ответы о вкладе"],
     }
-    rows = [{"provider":p,"task":_FIELDS[t][0],"fields":(on_device.get(t,_FIELDS[t][1]) if p=="qwen" else _FIELDS[t][1] if p!="local" else []),
+    cloud_fields = {
+        "hr_draft": ["тип, стиль и навыки", "при согласии на генерацию — название, текст вакансии и правка"],
+        "hr_review": ["навыки, требования и темы вопросов", "при согласии на генерацию — виды подтверждений без личных данных"],
+        "git_review": ["языки и инструменты", "при согласии на генерацию — сводка файлов, признаки архитектуры, темы README, сложность и основания для баллов"],
+    }
+    def fields(provider, task):
+        if provider == "local":
+            return []
+        overrides = on_device if provider == "qwen" else cloud_fields
+        return overrides.get(task, _FIELDS[task][1])
+    rows = [{"provider":p,"task":_FIELDS[t][0],"fields":fields(p,t),
              "status":_STATUS[s],"count":n} for (p,t,s),n in sorted(counts.items())]
     return {"total":sum(counts.values()),"rows":rows,
             "policy":"Счётчики всего сервиса. В журнале нет текстов, записей голоса, контактов и идентификаторов. Вызовы диктовки здесь не учитываются."}

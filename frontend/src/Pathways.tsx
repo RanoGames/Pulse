@@ -22,8 +22,8 @@ export function summaryFor(j:Journey,t:Track){
 }
 
 type Directory={directions:{id:string,title:string,skills:string[]}[],limit:number}
-type Props={journey:Journey,select:(t:Track,flight?:PlanetFlight)=>void,add:(j:Journey)=>void,busy:boolean}
-export default function Pathways({journey:j,select,add,busy}:Props){
+type Props={journey:Journey,select:(t:Track,flight?:PlanetFlight)=>void,add:(j:Journey)=>void,busy:boolean,openRanking?:()=>void}
+export default function Pathways({journey:j,select,add,busy,openRanking}:Props){
   const [directory,show]=useState(false)
   const [catalog,store]=useState<Directory>()
   const [query,search]=useState('')
@@ -77,7 +77,8 @@ export default function Pathways({journey:j,select,add,busy}:Props){
   return <section className="phoneSection pathsPage" data-testid="paths-page">
     {!directory?<><h1 tabIndex={-1}>Мои направления</h1>
     <p className="pathCount">В обучении — {started.length} · Пройдено шагов — {count}</p>
-    <DirectionSky mode="paths" tracks={started} current={j.selected} open={select} scores={scoresById}
+    <DirectionSky mode="paths" journey={j} rows={scores} current={j.selected} open={select} scores={scoresById}
+      resume={select} openRanking={openRanking}
       query={filter} search={filterBy} disabled={blocked}/>
     <SuggestedTracks tracks={suggested} all={tracks} select={select} blocked={blocked} scores={scoresById}/>
     <button className="gPrimary pathAdd" data-testid="path-add" disabled={blocked} type="button"

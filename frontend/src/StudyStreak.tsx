@@ -1,6 +1,8 @@
 import {createContext,useContext,useEffect,useMemo,useState} from 'react'
 import {ChevronDown,Flame,Snowflake} from 'lucide-react'
 import {creditDay,initialFreezes,localDay,readStreak,streakFor,type StreakLog} from './streak'
+import {usePlanetSeed} from './PlanetIdentity'
+import {energize,type SunActivity} from './sunActivity'
 import './StudyStreak.css'
 
 // The local design viewer has a tab-only calendar and no cabinet access.
@@ -26,7 +28,9 @@ export function saveStreak(key:string,log:StreakLog){
 
 export function useRecordStudy(){
   const key=useContext(StreakOwner)
-  return (step?:string)=>{
+  const seed=usePlanetSeed()
+  return (step?:string,activity?:SunActivity)=>{
+    if(activity)energize(seed,activity)
     if(!key)return
     const log=loadStreak(key)
     const next=creditDay(log,localDay(),step)
@@ -38,16 +42,20 @@ export function useRecordStudy(){
 
 const weekdays=['Вс','Пн','Вт','Ср','Чт','Пт','Сб']
 const labels={earned:'задание выполнено',frozen:'заморозка',today:'сегодня',missed:'пропуск',empty:'до начала серии'}
-function dayCount(n:number){
+export function dayCount(n:number){
   const word=n%100>=11&&n%100<=14?'дней':n%10===1?'день':n%10>=2&&n%10<=4?'дня':'дней'
   return n+' '+word
 }
 
-export default function StudyStreak({profile=false}:{profile?:boolean}){
+export function useStudyCalendar(){
   const key=useContext(StreakOwner)
   const [revision,refresh]=useState(0)
   const today=localDay()
-  const current=useMemo(()=>streakFor(loadStreak(key),today),[key,today,revision])
+  const current=useMemo(()=>{
+    const log=loadStreak(key)
+    const active=(n:number)=>log.days.filter(d=>d<=today&&Date.parse(today)-Date.parse(d)<n*86400000).length
+    return {...streakFor(log,today),lastWeek:active(7),lastMonth:active(30)}
+  },[key,today,revision])
   useEffect(()=>{
     if(!key)return
     let timer:number
@@ -70,6 +78,12 @@ export default function StudyStreak({profile=false}:{profile?:boolean}){
       document.removeEventListener('visibilitychange',sync)
     }
   },[key])
+  return {key,current}
+}
+
+export default function StudyStreak({profile=false}:{profile?:boolean}){
+  const {key,current}=useStudyCalendar()
+  const today=localDay()
   if(!key)return null
   const {length,earned,freezes,week}=current
   const reserve='Заморозки · '+freezes+' из '+initialFreezes

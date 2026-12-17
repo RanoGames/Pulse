@@ -136,7 +136,7 @@ export function ChatPanel({j,scope,used,busy,header,onScope,onPick,onRemove,clos
         </div>
         {panel==='history'?<ChatList j={j} onPick={pick} onDelete={remove}/>:panel==='git'?<>
           <div className="aiOptionList">
-            {session()?<GitProjects token={session()} inline initialUrl={gitRequest?.url}/>:<p>Открой «Профиль» и сохрани карту или войди по ключу кабинета. Там в «Портфолио» можно подключить GitHub, GitVerse, GitLab или выбрать папку проекта.</p>}
+            {session()?<GitProjects key={session()} token={session()} inline initialUrl={gitRequest?.url}/>:<p>Открой «Профиль» и сохрани карту или войди по ключу кабинета. В «Портфолио» подключи свой GitHub, GitVerse или GitLab. По ссылке доступны только открытые проекты из подключённого профиля.</p>}
           </div>
           <button type="button" className="aiBack" onClick={back}>К настройкам чата</button>
         </>:<>

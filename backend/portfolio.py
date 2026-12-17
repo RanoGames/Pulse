@@ -94,7 +94,15 @@ def checked_link(value):
 
 
 def result(a):
-    return {"items": a.get("portfolio", []), "skills": hr_catalog.skill_bank(), "sharing": a["share"]}
+    # Normalize historical scores on read without mutating archived reviews.
+    items = []
+    for row in a.get("portfolio", []):
+        review = row.get("review")
+        if review and review.get("points") and (review.get("control_verified") is not True or review.get("fork")):
+            row = {**row, "review": {**review, "points": 0, "control_verified": False,
+                                     "score_reason": "Разбор по старым правилам. Для баллов повтори проверку доступа."}}
+        items.append(row)
+    return {"items": items, "skills": hr_catalog.skill_bank(), "sharing": a["share"]}
 
 
 @router.get("/portfolio")

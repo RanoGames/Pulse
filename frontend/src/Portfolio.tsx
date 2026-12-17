@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {ChevronDown,Download,FileText,FolderOpen,LockKeyhole,Paperclip,Plus} from 'lucide-react'
 import {request,useAction} from './Cabinet'
 import {GitProjects,GitReport,type Review} from './GitProjects'
+import {portfolioChanged,projectPoints} from './projectPoints'
 import {demoHeaders} from './demoStudent'
 import type {Dialogue,Journey} from './api'
 import {activeThread,chatBook,chatId,updatedBook} from './chatThreads'
@@ -43,7 +44,7 @@ export function Work({item:e}:{item:Evidence}){
    {e.url&&<a href={e.url} target="_blank" rel="noopener noreferrer">Открыть проект ↗</a>}
  </div>
 }
-export function Portfolio({token}:{token:string}){
+export function Portfolio({token,openRanking}:{token:string,openRanking?:()=>void}){
  const [state,set]=useState<State>()
  const [draft,edit]=useState<Draft>()
  const [file,select]=useState<File>()
@@ -55,6 +56,7 @@ export function Portfolio({token}:{token:string}){
  function change(item:Entry,action:'share'|'hide'|'delete'|'remove_file'){
    run(async()=>{
     set(await request<State>('/portfolio/change',token,{id:item.id,revision:item.revision,action}))
+    if(action==='delete'&&item.review)portfolioChanged()
     approve('');info(({share:'Запись видна работодателю.',hide:'Запись скрыта.',delete:'Запись удалена.',remove_file:'Вложение удалено.'})[action])
    })
  }
@@ -70,6 +72,7 @@ export function Portfolio({token}:{token:string}){
     let data=await request<State>('/portfolio',token,draft)
     const saved=data.items.find(e=>e.id===data.saved)
     set(data);edit(undefined)
+    if(draft.id)portfolioChanged()
     if(saved&&file){
       try{data=await (await attachment(saved,token,file)).json();set(data)}
       catch(e){throw Error('Запись сохранена. Файл не добавлен. '+(e instanceof Error?e.message:'Повтори загрузку.'))}
@@ -86,7 +89,10 @@ export function Portfolio({token}:{token:string}){
   {!state&&busy&&<p role="status">Открываю работы…</p>}
   {state&&!draft&&<>
     <GitProjects key={token} token={token} onSaved={s=>{set(s);approve('');warn('');info('')}}/>
-    {state.items.some(i=>i.review)&&<small data-testid="git-total">Личные баллы за проекты · {state.items.reduce((n,i)=>n+(i.review?.points??0),0)}</small>}
+    {state.items.some(i=>i.review)&&<div className="cbLine">
+      <small data-testid="git-total">Баллы за проекты · {projectPoints(state)}</small>
+      {openRanking&&<button type="button" className="cbLink" data-testid="portfolio-ranking" onClick={openRanking}>Общий рейтинг</button>}
+    </div>}
   </>}
   {draft&&<form className="cbGroup" onSubmit={e=>{e.preventDefault();save()}}>
     {state?.items.find(i=>i.id===draft.id)?.review&&<p>После ручной правки разбор и баллы этой работы сбросятся.</p>}
@@ -126,7 +132,7 @@ export function Portfolio({token}:{token:string}){
        <button className="cbLink" disabled={busy} onClick={()=>approve('file'+e.id)}>Убрать файл</button>
      </div>}
      {confirm==='share'+e.id?<div className="cbKey">
-      <small>Работодатель увидит эту запись и ссылку на проект. Ссылка может раскрыть имя автора. Файл останется личным.{e.review&&' HR также увидит признаки структуры, навыки и способ работы с ИИ. Детали помощи ИИ, личные баллы и советы останутся у тебя.'}</small>
+      <small>Работодатель увидит эту запись и ссылку на проект. Ссылка может раскрыть имя автора. Файл останется личным.{e.review&&(e.review.control_verified||e.review.source==='Локальная папка'?' HR также увидит признаки структуры, навыки и способ работы с ИИ. Детали помощи ИИ, личные баллы и советы останутся у тебя.':' Разбор неподтверждённого репозитория останется личным. Работодатель увидит навыки со слов студента.')}</small>
       <div className="workActions"><button className="cbAction" disabled={busy} onClick={()=>change(e,'share')}>Разрешить показ</button><button className="cbLink" onClick={()=>approve('')}>Отмена</button></div>
      </div>:confirm==='delete'+e.id||confirm==='file'+e.id?<div className="workActions">
       <button className="cbDanger" disabled={busy} onClick={()=>change(e,confirm==='file'+e.id?'remove_file':'delete')}>{confirm==='file'+e.id?'Удалить файл?':'Удалить запись вместе с файлом?'}</button>

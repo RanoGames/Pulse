@@ -36,7 +36,7 @@ class Export(Strict):
     plan: dict[str, Any]
     program_id: str | None = Field(default=None, max_length=64)
     track_id: str = Field(max_length=30)
-    done: list[str] = Field(default_factory=list, max_length=3)
+    done: list[str] = Field(default_factory=list, max_length=trajectory.STEP_LIMIT)
 
 
 # Shared cap for explicit choices, saved progress, job matching and chat context.
@@ -80,7 +80,7 @@ def resolve(request, data):
     if not isinstance(signature,str) or not hmac.compare_digest(signature.encode(),sign(plan).encode()):
         raise HTTPException(409,"Карта устарела. Обнови подбор.")
     track=next((t for t in plan["tracks"] if t["id"]==data.track_id),None)
-    if not track or set(data.done)-{s["id"] for s in track["steps"]}:
+    if not track or len(set(data.done)) != len(data.done) or set(data.done)-{s["id"] for s in track["steps"]}:
         raise HTTPException(422,"Проверь выбранный трек и шаги.")
     if any(not (live:=catalog_item(s["id"])) or any(s[field]!=live[field] for field in ("title","kind","url"))
            for t in plan["tracks"] for s in (*t["steps"],*t.get("continuation",[]))):
@@ -101,6 +101,11 @@ def upcoming(track=None):
 
 
 def signed(snapshot):
+    # Expand only after the interview and initial prioritisation. All later
+    # changes (including a new direction via chat) inherit the signed limit.
+    if snapshot.get("stepLimit") == trajectory.STEP_LIMIT:
+        for track in snapshot["tracks"]:
+            trajectory.extend_track(track)
     # Recalculate from the signed evidence, including for previously saved
     # plans without directionFit. Only the server can issue an updated score.
     if portrait := snapshot.get("portrait"):
@@ -146,9 +151,40 @@ def decorate(snapshot,portrait_data):
 
 @router.post("/plan")
 async def plan(payload: Interview,request:Request):
-    result=signed(await build_snapshot(payload,request))
+    lengths = request.headers.getlist("X-Pulse-Steps")
+    if lengths and lengths not in (["3"], [str(trajectory.STEP_LIMIT)]):
+        raise HTTPException(422, "Выбери план из 3 или 10 шагов.")
+    snapshot = await build_snapshot(payload,request)
+    if lengths == [str(trajectory.STEP_LIMIT)]:
+        snapshot["stepLimit"] = trajectory.STEP_LIMIT
+    result=signed(snapshot)
     economy.proposed(result["portrait"]["artSeed"],payload.answers)
     return result
+
+
+@router.post("/plan/extend")
+def extend(data: Export, request: Request):
+    """Opt in a previously signed map without changing any existing step IDs."""
+    snapshot, _, _ = resolve(request, data)
+    if snapshot.get("stepLimit") == trajectory.STEP_LIMIT:
+        return {"plan": data.plan}
+    snapshot["stepLimit"] = trajectory.STEP_LIMIT
+    snapshot["version"] = snapshot.get("version", 1) + 1
+    for track in snapshot["tracks"]:
+        old_count = len(track["steps"])
+        trajectory.extend_track(track)
+        if track.get("hours") and not track.get("paused") and len(track["steps"]) > old_count:
+            # Keep all old due dates. Begin the new group after the current
+            # schedule, even when a student returns after a long break.
+            hours = track["hours"]
+            original = track["steps"][:old_count]
+            last = max([events.today() - events.timedelta(days=1)] +
+                       [date.fromisoformat(s["due"]) for s in original if s.get("due")])
+            week = max((s.get("week", 0) for s in original), default=0)
+            for i, step in enumerate(track["steps"][old_count:]):
+                block = 1 + i // hours
+                step.update(week=week + block, due=(last + events.timedelta(weeks=block)).isoformat())
+    return {"plan": signed(snapshot)}
 
 
 def _available_directions(policy):
@@ -236,7 +272,7 @@ def web_calendar(data:Export,request:Request):
 
 @router.post("/exports/next.ics",response_class=Response,responses={200:{"content":{"text/calendar":{}}}})
 def calendar(data:Export,request:Request):
-    """Export the nearest verified date and the three steps in the selected order."""
+    """Export the nearest verified date and the steps in the selected order."""
     ev,track,url=calendar_data(data,request)
     return Response(events.make_calendar(ev,track,url,data.done),media_type="text/calendar; charset=utf-8",headers={
         "Content-Disposition":'attachment; filename="pulse-next.ics"', "Cache-Control":"no-store"})

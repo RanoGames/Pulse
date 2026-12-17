@@ -391,7 +391,9 @@ export default function Mentor({ref,nav,materials,materialsTarget,onScene,onPrac
  function adjust(softAnswers:number[]=[],hours?:number){
    void request(async()=>{
      const r=await planRequest<Feedback>('adjust',plan,t.id,done,{soft:softAnswers,played,hours})
-     if(softAnswers.length&&r.feedback.some(item=>item.correct))recordStudy()
+     if(softAnswers.length)r.feedback.forEach((item,id)=>{
+       if(item.correct)recordStudy(undefined,{track:t.id,kind:'quiz',id})
+     })
      grade(r);setPending(r.proposal)
    })
  }
@@ -401,7 +403,12 @@ export default function Mentor({ref,nav,materials,materialsTarget,onScene,onPrac
    const message=value.trim()
    // A Git assessment is opt-in. Keep the link out of chat history and
    // model prompts and ask for confirmation in the project picker.
-   const repo=message.match(/(?:^|\s)((?:https:\/\/)?(?:www\.)?(?:github\.com|gitverse\.ru|gitlab\.com)\/[a-z\d][a-z\d_.-]*(?:\/[a-z\d_.-]+)?\/?(?:\?tab=repositories)?)(?=$|\s|[,!])/i)
+   const repo=message.match(/(?:^|[\s(«"\[])(?:\s*)((?:https:\/\/)?(?:www\.)?(?:github\.com|gitverse\.ru|gitlab\.com)\/[a-z\d][a-z\d_.-]*(?:\/[a-z\d_.-]+)?\/?(?:\?tab=repositories)?)(?=$|\s|[,!)»"\];])/i)
+   if(!repo&&/(?:github\.com|gitverse\.ru|gitlab\.com)\//i.test(message)){
+     setFilterHint('Для разбора пришли прямую ссылку на профиль или репозиторий без дополнительных параметров.')
+     setConsentDraft('');warn('')
+     return
+   }
    if(repo||/(?:оцени|посмотри|разбери|проверь|проанализируй).{0,26}(?:мои проекты|мой репозиторий|профиль на (?:github|gitlab|gitverse|гитхаб))/i.test(message)){
      reviewGit({url:repo?.[1].replace(/\.$/,'')??''})
      write('');setConsentDraft('');warn('')

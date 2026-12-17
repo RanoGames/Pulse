@@ -13,6 +13,7 @@ from gigachat import GigaChat
 from interview import Interview, Result, interview, is_school, prepare
 import ai_audit
 import economy
+import hr_partners
 from economy_api import router as economy_api
 from admission import router as admission
 from rehearsal import router as rehearsal_router
@@ -31,7 +32,7 @@ from streaks import router as streaks_router
 from method_api import router as method_router
 import methodology
 from starlette.concurrency import run_in_threadpool
-from cabinet_store import _postgres, test_hr_session, valid_demo_pass
+from cabinet_store import _postgres, organizer_scope, test_hr_session, valid_demo_pass
 from pulse_bot_link import router as telegram
 from progress import router as progress_router
 from legacy_scores import router as scores
@@ -78,7 +79,35 @@ async def framing(request:Request, call_next):
             return JSONResponse(status_code=403,content={"detail":"Открой новую тестовую анкету из кабинета работодателя."})
         if request.url.path.startswith(("/api/v1/method","/api/v1/cabinet/hr","/api/v1/hr/","/api/v1/cabinet/life/worker","/api/v1/telegram/")):
             return JSONResponse(status_code=403,content={"detail":"В тестовой анкете этот раздел недоступен."})
-    scope=test_hr_session.set(bool(demo))
+    # Bind before metering and model caches. The public workspace selector is
+    # only accepted on student routes. HR identity is derived from the key.
+    selector = request.headers.getlist("X-Pulse-Partner")
+    path = request.url.path
+    hr_route = path.startswith(("/api/v1/cabinet/hr", "/api/v1/hr/"))
+    code = ""
+    is_demo = bool(demo)
+    if path.startswith("/api/"):
+        try:
+            partners = hr_partners.registry()
+        except hr_partners.InvalidPartners:
+            return JSONResponse(status_code=503, content={"detail":"Проверьте конфигурацию партнёров."})
+        if selector:
+            if (len(selector) != 1 or selector[0] not in partners or demo or hr_route
+                    or path.startswith(("/api/v1/method", "/api/v1/cabinet/life/worker", "/api/v1/telegram/"))):
+                return JSONResponse(status_code=403, content={"detail":"Проверь ссылку на кабинет партнёра."})
+            code = selector[0]
+        if hr_route:
+            credentials = request.headers.getlist("Authorization")
+            if len(credentials) > 1:
+                return JSONResponse(status_code=403, content={"detail":"Укажи один ключ организатора."})
+            if path in economy.ENDPOINTS and credentials:
+                kind, _, token = credentials[0].partition(" ")
+                if kind.lower() == "bearer" and 1 <= len(token) <= 256:
+                    desk = await run_in_threadpool(organizer_scope, token)
+                    if desk is not None:
+                        code, is_demo = desk
+    partner_context = hr_partners.current.set(code)
+    scope=test_hr_session.set(is_demo)
     rules=None
     try:
         if request.url.path in economy.ENDPOINTS and request.method=="POST":
@@ -88,6 +117,7 @@ async def framing(request:Request, call_next):
         if rules is not None:
             methodology.current.reset(rules)
         test_hr_session.reset(scope)
+        hr_partners.current.reset(partner_context)
     if "text/html" in response.headers.get("content-type",""):
         trusted=[]
         for origin in os.environ.get("PULSE_EMBED_ORIGINS","").split(","):
@@ -118,7 +148,9 @@ def health():
     return {"status": "ok", "mode": app.state.coach.engine, "version": app.version,
             "database": "postgres" if os.getenv("PULSE_CABINET_POSTGRES") else "sqlite",
             "telegram_enabled": os.getenv("PULSE_TELEGRAM_ENABLED")!="0",
-            "gigachat": provider.status}
+            "gigachat": provider.status,
+            "repository_mode": getattr(app.state, "repository_coach", app.state.coach).engine,
+            "hr_mode": getattr(app.state, "hr_coach", app.state.coach).engine}
 
 
 @app.post("/api/v1/interview", response_model=Result,tags=["career"])

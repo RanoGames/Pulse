@@ -1,0 +1,140 @@
+@import './material.css';
+@import './learning.css';
+@import './pages.css';
+
+html:is([data-window-preview],[data-glass=desktop]),html:is([data-window-preview],[data-glass=desktop]) body{
+  margin:0;width:100%;height:100%;overflow:hidden;
+}
+html:is([data-window-preview],[data-glass=desktop]):not([data-large]){font-size:15px}
+.windowFrame{
+  --win-w:clamp(min(95vw,980px),min(82vw,144dvh),1410px);
+  --win-h:min(92dvh,clamp(650px,83dvh,960px));
+  --head:clamp(68px,calc(var(--win-h)*.106),92px);
+  --pad:clamp(26px,calc(var(--win-w)*.036),50px);
+  --window-mint:linear-gradient(122deg,#69e6beed,#a1f7d8ed);
+  --window-glow:inset 1px 1.5px 2px #d6fff3cc,inset -1px -1px 2px #ffffffe0,0 6px 16px -6px #07896566;
+  --lens:inset 1px 1.5px 2px #fff9,inset -1px -1px 1.5px #fff7, -4px 7px 12px -5px #20305148,0 2px 6px #2135490c;
+  --bevel:inset 1.5px 1.5px 2px #fffa,inset -1px -1px 2px #fff7,inset 0 0 15px #ffffff12,-7px 14px 20px -10px #21304d4c,0 3px 4px #26375a0a;
+  --sheen:linear-gradient(133deg,#ffffff7a,#ffffff30 52%,#ffffff48);
+  --ink:#14272e;--soft:#364e54;--green:#00694e;
+  --glint:linear-gradient(transparent,transparent);
+  --curve:cubic-bezier(.16,.84,.26,1);
+  color:var(--ink);isolation:isolate;
+}
+.windowSurface{
+  --tint:#dbf8ed;position:absolute;inset:5px;border-radius:calc(3.12rem - 5px);
+  overflow:clip;isolation:isolate;z-index:1;contain:layout;
+}
+.expanded .windowSurface{border-radius:calc(2.5rem - 5px)}
+.windowSurface .gallery.shell{
+  display:flex;flex-direction:column;align-items:stretch;min-height:0;
+  width:100%;height:100%;max-width:none;padding:0;overflow:hidden;
+  --head-height:var(--head);
+  --phone-content-height:calc(var(--win-h) - var(--head) - 52px);
+}
+html:not([data-contrast]) .windowSurface .gallery.shell:not(.night){
+  background:none;color:var(--ink);--text:var(--ink);--muted:var(--soft);--accent:var(--green);
+}
+.windowSurface .gallery:not(.night)::before,.windowSurface .gallery:not(.night)::after{display:none!important}
+.windowSurface .gallery .gMain{
+  display:block;position:relative;margin:0 auto;min-height:0;max-width:none;
+  width:100%;padding:0 0 21px;flex:1 1 0;overflow:auto;overscroll-behavior:contain;
+}
+.windowSurface .gallery .gHeader{
+  flex:0 0 var(--head);height:var(--head);min-height:0;padding:0;position:relative;inset:auto;cursor:grab;
+  width:calc(100% - var(--pad)*2);max-width:none;margin:0 auto;background:none;box-shadow:none;
+  border:none;border-bottom:1px solid #fff6;user-select:none;touch-action:none;
+}
+.windowSurface .gallery.hasDeskNav .gHeader{
+  display:grid;grid-template-columns:1fr clamp(508px,59%,644px) 1fr;align-items:center;gap:12px;
+}
+.windowSurface .gallery .gHeader:active{cursor:grabbing}
+.expanded .windowSurface .gallery .gHeader{cursor:default}
+.windowSurface .gallery .gHeader .gLogo{display:flex;align-items:center;gap:10px;font-size:1.72rem;letter-spacing:-.05em;color:white;text-shadow:0 2px 9px #13263c42}
+.windowSurface .gallery .gHeader .gLogo>svg{
+  width:36px;height:36px;padding:4px;box-sizing:border-box;flex:none;border-radius:11px;
+  color:#00855c;background:linear-gradient(145deg,#fff,#e3fdf4);box-shadow:var(--lens)
+}
+.windowSurface .gallery .gHeader .gLogo .mapWordmark{color:inherit;font-size:inherit}
+.windowSurface .gallery .desktopSlot{position:static;width:100%;min-width:0;max-width:none;transform:none;justify-self:center}
+.windowSurface .gallery.hasDeskNav .desktopSlot .gNav{
+  width:100%;height:auto;max-width:none;border-radius:32px;cursor:default;
+  padding:4px;border:0;background:var(--glint),linear-gradient(122deg,#eff9ffd1,#ffffff54 90%);
+  box-shadow:var(--lens);backdrop-filter:blur(16px);
+}
+.windowSurface .gallery .desktopSlot .phoneTrack{
+  display:grid;position:relative;width:100%;isolation:isolate;gap:0;
+  grid-template-columns:repeat(5,minmax(0,1fr));height:clamp(36px,calc(var(--head)*.51),46px)
+}
+.windowSurface .gallery.hasDeskNav .desktopSlot .phoneTrack>button{
+  display:flex;align-items:center;justify-content:center;flex-direction:row;gap:7px;
+  width:100%;height:100%;min-height:0;min-width:0;padding:0;position:relative;
+  border:none;border-radius:30px;font-size:.95rem;background:none;box-shadow:none;
+  font-weight:550;color:#23393c;transition:background .22s,color .22s,scale .25s var(--curve)
+}
+.windowSurface .gallery.hasDeskNav .desktopSlot .phoneTrack>button svg{width:18px;height:18px}
+.windowSurface .gallery.hasDeskNav .desktopSlot .phoneTrack>button[aria-current]{color:#073a2d;font-weight:650}
+.windowSurface .gallery.hasDeskNav .desktopSlot .phoneTrack>button:not([aria-current]):hover{background:#ffffff56}
+.windowSurface .gallery.hasDeskNav .desktopSlot .phoneTrack>i{
+  display:block;position:absolute;top:0;bottom:0;z-index:-1;width:20%;height:100%;border-radius:99px;
+  background:var(--window-mint);box-shadow:var(--window-glow);left:0!important;
+  transform:translateX(calc(100% * var(--nav-index)));
+  transition:transform .18s cubic-bezier(.24,.79,.21,1.055),scale .14s var(--curve);pointer-events:none;
+}
+.windowSurface .gallery.hasDeskNav .desktopSlot .phoneTrack>i::after{
+  position:absolute;content:"";inset:1px;border-radius:inherit;
+  background:linear-gradient(110deg,transparent 35%,#ffffff70,transparent 60%);background-size:320% 100%;
+  background-position:0 0
+}
+.windowSurface .gallery.hasDeskNav .desktopSlot .phoneTrack:has(button:active)>i{scale:1.04 .91}
+.windowControls{
+  position:absolute;display:flex;align-items:center;gap:9px;right:calc(var(--pad) + 5px);
+  top:calc(var(--head)/2 + 5px);transform:translateY(-50%);z-index:3
+}
+.windowFrame:has(.night,.gallery:not(.hasDeskNav)) .windowControls{display:none}
+.windowControls :is(button,a),#glassPrefs button{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  height:36px;width:36px;border:0;padding:0;border-radius:50%;color:var(--ink);cursor:pointer;
+  background:var(--glint),var(--sheen);box-shadow:var(--lens);
+  transition:scale .3s var(--curve),translate .3s var(--curve),box-shadow .3s,background-color .3s;
+}
+.windowControls :is(button,a):hover,#glassPrefs button:hover{translate:0 -2px;box-shadow:var(--bevel);background-color:#fffa}
+.windowControls :is(button,a):active,#glassPrefs button:active,.windowSurface .gallery .desktopSlot .phoneTrack>button:active{scale:.93}
+.windowControls button[data-testid=window-settings]{anchor-name:--window-settings}
+#glassPrefs{
+  margin:auto;position:fixed;inset:0;width:min(322px,85vw);height:fit-content;padding:22px;border-radius:26px;
+  color:var(--ink);background:linear-gradient(143deg,#f1fbfff8,#e1f4eff2);
+  box-shadow:var(--bevel),-12px 22px 40px -14px #25364866;border:1px solid #fff9;
+  opacity:0;transform-origin:90% top;scale:.91;translate:0 -8px;
+  transition:opacity .22s,translate .32s var(--curve),scale .32s var(--curve),display .28s allow-discrete,overlay .28s allow-discrete;
+}
+@supports (position-anchor:--window-settings){
+  #glassPrefs{position-anchor:--window-settings;inset:auto;top:calc(anchor(bottom) + 12px);right:calc(anchor(right) - 43px);margin:0}
+}
+#glassPrefs:popover-open{opacity:1;scale:1;translate:0}
+@starting-style{#glassPrefs:popover-open{opacity:0;scale:.9;translate:0 -10px}}
+#glassPrefs>div,#glassPrefs label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:9px;font-weight:550}
+#glassPrefs h2{margin:0;font-size:1.3rem}
+#glassPrefs label{margin:18px 0}
+#glassPrefs output{color:var(--green)}
+#glassPrefs input{accent-color:#00895d;cursor:pointer;margin:0}
+#glassPrefs input[type=range]{
+  width:100%;height:22px;border:0;appearance:auto;padding:0;background:transparent;
+  min-height:0;box-shadow:none
+}
+#glassPrefs input[type=checkbox]{
+  appearance:none;border-radius:20px;border:0;width:40px;height:24px;padding:3px;
+  background:#647985a3;min-height:0;box-shadow:inset 0 1px 3px #2133443b;transition:background .22s
+}
+#glassPrefs input[type=checkbox]:checked{background:#008664}
+#glassPrefs input[type=checkbox]::before{
+  content:"";display:block;width:18px;height:18px;background:white;border-radius:50%;
+  box-shadow:0 1px 4px #19344a40;transition:translate .26s var(--curve)
+}
+#glassPrefs input[type=checkbox]:checked::before{translate:16px 0}
+#glassPrefs button.restorePane{height:42px;width:100%;border-radius:28px;background:var(--window-mint);box-shadow:var(--window-glow);color:#063d31}
+html:is([data-window-still],[data-still],[data-contrast]) .windowFrame *{transition:none!important}
+@media (prefers-reduced-motion: reduce){.windowFrame *{transition:none!important}}
+@media(max-height:780px),(max-width:1180px){
+  html:is([data-window-preview],[data-glass=desktop]):not([data-large]){font-size:14px}
+}

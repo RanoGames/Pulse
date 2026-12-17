@@ -1,0 +1,136 @@
+/* Desktop only. The theme chunk stays loaded when the user turns glass off.
+   Keep every rule under the root attribute, including dialogs in document.body. */
+@media (forced-colors:none) {
+  html[data-glass=desktop] {
+    --glass-wash:linear-gradient(128deg,#e1f1ff51,#f4fbff14 62%,#fff4);
+    --glass-panel:var(--glass-wash),var(--clear-gleam),var(--clear-body);
+    --glass-field:linear-gradient(115deg,#ffffff33,#dff9ff1a),var(--clear-body);
+    --glass-text:#102d38;
+    --glass-soft:#233e48;
+    --glass-strong:#003e32;
+    --glass-hair:rgb(24 57 70 / .16);
+  }
+
+  /* Only sample pixels behind the open dialog. In particular, don't blur a
+     scrolling list of cards or a group of moving planets on every frame. */
+  html[data-glass=desktop] dialog:is(.gSheet,.aiOverlay,.sunOverview,.mDialog,.idDialog,.cbModal)[open] {
+    --fg:var(--glass-text);
+    --muted:var(--glass-soft);
+    --green:#00503d;
+    --edge:var(--glass-hair);
+    color:var(--fg);
+    background:linear-gradient(135deg,#d9e8f388,#e8effa66 56%,#b4d2e16b),var(--glass-panel);
+    border:0;border-radius:26px;
+    box-shadow:var(--clear-depth),0 20px 60px -15px #101e38a8;
+    backdrop-filter:blur(22px) saturate(115%) brightness(1.13);
+  }
+  html[data-glass=desktop] dialog:is(.gSheet,.aiOverlay,.sunOverview,.mDialog,.idDialog,.cbModal)[open]::backdrop {
+    background:linear-gradient(128deg,#12203562,#879cb737 55%,#11293965);
+    backdrop-filter:none;
+  }
+  @supports not (backdrop-filter:blur(1px)) {
+    html[data-glass=desktop] dialog:is(.gSheet,.aiOverlay,.sunOverview,.mDialog,.idDialog,.cbModal)[open] {
+      background:var(--glass-panel),linear-gradient(130deg,#c7d8e4,#dae4ef 65%,#c2d5da);
+    }
+  }
+  html[data-glass=desktop] dialog .sunTitle {
+    background:linear-gradient(118deg,#cbdbe8bf,#e1eaf2a8),var(--glass-field);
+    backdrop-filter:blur(14px);border-bottom:1px solid var(--glass-hair);
+  }
+  html[data-glass=desktop] dialog :is(.dialogBody,.mTop,.mScroll,.aiOverlayTop,.idBody) {
+    background:none;
+  }
+  html[data-glass=desktop] .windowSurface .gallery dialog .dialogBody>.gMenu{
+    border-radius:18px;padding:4px 12px;
+    background:var(--glass-field);box-shadow:var(--clear-button);backdrop-filter:none;
+  }
+
+  /* Primary surfaces. Avoid replacing the static optical lens on the study map. */
+  html[data-glass=desktop] .gallery :is(
+    .jobEmpty,.jobGroup:has(.jobCard),.profileFocus,
+    .gitFold,.rankScope,.mapPractice .legacyEntry,.profileFocus .legacyEntry,.profileSection .legacyEntry,
+    .aiPanel .mMessage.assistant,.mProposal,.mExercise,.mMessage .mentorCode
+  ){
+    color:var(--glass-text);--muted:var(--glass-soft);--edge:var(--glass-hair);
+    background:var(--glass-panel);box-shadow:var(--clear-depth);backdrop-filter:none;border-color:transparent;
+  }
+  html[data-glass=desktop] .gallery .profileFocus{border-radius:24px;padding:18px}
+  html[data-glass=desktop] .gallery .profileFocus h2:focus:not(:focus-visible){outline:none}
+  html[data-glass=desktop] .gallery .gMap .aiPanel .mMessage.assistant{
+    background:linear-gradient(125deg,#dff3ff68,transparent 58%),var(--glass-panel);
+    padding:15px 19px;border-radius:22px 22px 22px 6px;
+  }
+  html[data-glass=desktop] .gallery .gMap .aiPanel .answerSource{color:var(--glass-strong)}
+  html[data-glass=desktop] .gallery .rankHero .rankPodium{
+    background:radial-gradient(ellipse at 48% 17%,#fff3c445,transparent 62%),var(--glass-field);
+  }
+  html[data-glass=desktop] :is(.gallery,dialog) :is(
+    .rankHeading>span,.fitBadge,.fitHelp,.jobTitle i,.cbTopics button,.workSkills>span,.sunTopics span,
+    .profileTopics span,.profileSkills span
+  ) {
+    background:linear-gradient(134deg,#99f2c65c,#ddfff555),var(--clear-body);color:var(--glass-strong);
+    box-shadow:inset 0 1px 1px #fff9,inset 0 -1px 1px #fff6;
+  }
+  html[data-glass=desktop] .gallery .sunBadge:before,
+  html[data-glass=desktop] .gallery .rankingCup{
+    background:linear-gradient(125deg,#ffdf847d,#fff1bc66),var(--glass-field);box-shadow:var(--clear-button);
+  }
+  html[data-glass=desktop] .gallery .sunBadge{color:#533805}
+  html[data-glass=desktop] .gallery :is(.streakWeek,.profileProgress){--bg-muted:#f1fbff40}
+  html[data-glass=desktop] .gallery .streakWeek time:not([data-state=missed])>span{
+    box-shadow:inset 0 1px 1px #fff9,inset 0 -1px 2px #fff5,0 1px 2px #132a4814;
+  }
+  html[data-glass=desktop] .gallery .streakWeek [data-state=earned]>span{background:#ffcf936e}
+  html[data-glass=desktop] .gallery .streakWeek [data-state=frozen]>span{background:#91d6ff66}
+
+  /* Nested panes and choice controls share a shallower rim. */
+  html[data-glass=desktop] :is(.gallery,dialog) :is(
+    .aiSearch,.aiNewChat,.aiHistoryRow[data-active=true],.mentorShare,.mentorCodeBar button,
+    .cbKey,.cbEventDocument,.workCard,.gitTabs,.gitSource,.gitCheck,.gitReport,.gitCoach,
+    .gitPoints,.gitLang span,.gitResults button,.gAllAccess,.gEvidence,.pausePlan,.idCard,.idArt,
+    .labOption,.lfNav,.lfGrid>button,.mPills>button,.actionTile,.softAction,.labEntry,.mChoice,
+    .jobForm .jobSwitch,.modes,.mPrimary,.profileSkills.future span,
+    .life :where(a,summary,button):where(:not(.lfNav button)),.workSkills button,
+    .admission .adAction,.adResults button,.admission summary,.adFilters .adSearch
+  ){
+    color:var(--glass-text);background:var(--glass-field);
+    box-shadow:var(--clear-button);border-color:transparent;backdrop-filter:none;
+  }
+  html[data-glass=desktop] .windowSurface .gallery .gMain .cbPage .cbGroup:not(.cbHome,.cbWelcome){
+    color:var(--glass-text);--muted:var(--glass-soft);--edge:var(--glass-hair);
+    background:var(--glass-panel);box-shadow:var(--clear-button);backdrop-filter:none;
+  }
+  html[data-glass=desktop] :is(.cbPage,.jobForm,dialog) :is(
+    input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select
+  ):not(.skySearch input,.aiSearch input,.adSearch input,.gComposer textarea) {
+    color:var(--glass-text);border-color:var(--glass-hair);background-color:#f5fcff38;
+    background-image:var(--clear-body);box-shadow:inset 0 1px 3px #07253618,0 1px 1px #fff7;
+  }
+  html[data-glass=desktop] .workList input::file-selector-button{
+    background:var(--glass-field);color:var(--glass-strong);box-shadow:var(--clear-button);
+  }
+  html[data-glass=desktop] :is(.gallery,dialog) :is(input,textarea)::placeholder{color:#344f58;opacity:1}
+  html[data-glass=desktop] :is(.gallery,dialog) :is(input,textarea,select,button,a,summary):focus-visible {
+    outline:2px solid #00584b;outline-offset:2px;
+  }
+  html[data-glass=desktop] :is(.gallery,dialog) :is(
+    .ranking .rankScope button[aria-pressed=true],.rankTable .rankRow[data-self=true],
+    .gitTabs button[aria-pressed=true],.gitTiles button[aria-pressed=true],.lfNav button[aria-pressed=true],
+    .modes button[aria-pressed=true],.mPills>button[aria-pressed=true],.aiPanel .mMessage.user,
+    .jobForm .jobSwitch button[aria-pressed=true],.labOption.labGood,.life .lfMain,.life button[aria-pressed=true],
+    .gitBody .gitPicker,.gitBody .gitPrimary,.gPrimary,.idButtons button:last-child,.idApply,
+    .workSkills button[aria-pressed=true],.admission .adFilters [aria-pressed=true]
+  ){
+    background:var(--clear-gleam),var(--window-mint);color:var(--glass-strong);
+    box-shadow:var(--window-glow);border-color:transparent;
+  }
+  html[data-glass=desktop] .skillLab .labOption.labWrong[aria-pressed=true]{
+    color:#762f18;background:linear-gradient(120deg,#ffac8870,#ffe1ce73);border-color:#b24b32;
+  }
+  @media (hover:hover) {
+    html[data-glass=desktop] :is(.gallery,dialog) :is(
+      .lfGrid button,.rankRow,.aiHistoryRow,.aiOption,.mPills>button,.softAction,.labEntry,.actionTile,
+      .gAllAccess,.labOption,.gitResults button,.legacyEntry,.aiNewChat,.gPrimary
+    ):not(:disabled,.labWrong):hover{background-color:#ebfff757}
+  }
+}

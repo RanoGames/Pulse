@@ -42,6 +42,58 @@ def submit(plan, path="/add-direction", status=200, **options):
     return response.json()
 
 
+def test_extended_journey_keeps_ids_and_rejects_tampering():
+    plan = original()
+    initial = plan["tracks"][0]
+    done = [step["id"] for step in initial["steps"]]
+    upgraded = submit(plan, "/extend", done=done)["plan"]
+    assert upgraded["stepLimit"] == 10 and upgraded["signature"] != plan["signature"]
+    for previous, track in zip(plan["tracks"], upgraded["tracks"]):
+        assert track["steps"][:3] == previous["steps"]
+        assert len(track["steps"]) == 10
+    assert submit(upgraded, "/extend", done=done)["plan"] == upgraded
+    # Both original and extended signatures remain independently valid.
+    submit(plan, "/extend", done=[upgraded["tracks"][0]["steps"][-1]["id"]], status=422)
+    submit(upgraded, "/extend", done=done*2, status=422)
+    forged = deepcopy(upgraded)
+    forged["tracks"][0]["steps"][9]["title"] = "Подмена"
+    submit(forged, "/extend", status=409)
+    assert len(submit(upgraded, direction_id="14")["plan"]["tracks"][-1]["steps"]) == 10
+
+
+@pytest.mark.parametrize("year", ["2", "10 класс"])
+def test_extended_catalogue_roundtrip(year):
+    plan = original(education={"year":year}, minor=year!="2")
+    for record in api.get(prefix+"/directions").json()["directions"]:
+        if not any(t["id"] == record["id"] for t in plan["tracks"]):
+            plan = submit(plan, direction_id=record["id"])["plan"]
+    plan = submit(plan, "/extend")["plan"]
+    marks = {}
+    for track in plan["tracks"]:
+        ids = [step["id"] for step in track["steps"]]
+        assert len(ids) == len(set(ids)) == 10, track["id"]
+        assert not set(ids).intersection(s["id"] for s in track["continuation"])
+        for step in track["steps"]:
+            card = trajectory.catalog_item(step["id"])
+            assert step["description"] and step["skill"]
+            assert all(card[k] == step[k] for k in ("title", "kind", "url", "source"))
+        marks[track["id"]] = ids
+    assert len(marks) == 36
+    journey = cabinet.Journey(plan=plan, selected=next(iter(marks)), started=list(marks), done=marks)
+    assert cabinet.validate(journey)["done"] == marks
+
+
+def test_extended_catalogue_withdrawn_rows(monkeypatch):
+    from study_steps import PATHS
+    plan = original()
+    track = plan["tracks"][0]
+    before = deepcopy(track["steps"])
+    for row in PATHS[int(track["id"])]:
+        monkeypatch.delitem(trajectory.CATALOG, f"dev-{row}")
+    trajectory.extend_track(track)
+    assert track["steps"] == before
+
+
 def test_fit_covers_catalog_and_is_independent_of_enrolment():
     plan = original()
     scores = plan["portrait"]["directionFit"]

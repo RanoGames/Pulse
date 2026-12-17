@@ -121,7 +121,7 @@ def _portrait(deck, track, selected, done, event, full_url):
     slide.notes_slide.notes_text_frame.text = "\n\n".join(notes)
 
 
-def _materials(deck, track, done, event, full_url, *, extra=None):
+def _materials(deck, track, done, event, full_url, *, extra=None, start=0):
     hours = track.get("hours")
     tag = f"До {hours} ч в неделю" if hours else "Задания и материалы"
     if extra is not None:
@@ -129,10 +129,10 @@ def _materials(deck, track, done, event, full_url, *, extra=None):
     slide = _page(deck, tag, False)
     _text(slide, "Должность", 46, 66, 868, track["title"], 24, bold=True, lines=2)
     notes = [track["title"]]
-    tasks = track["steps"][:3] if extra is None else extra
+    tasks = track["steps"][start:start+3] if extra is None else extra
     for j, step in enumerate(tasks, 1):
         top = 143 + (j - 1) * 102
-        week = f"Неделя {step['week']}" if step.get("week") else f"Шаг {j}"
+        week = f"Неделя {step['week']}" if step.get("week") else f"Шаг {start+j}"
         label = "Выполнено" if step["id"] in done else week
         if extra is not None:
             label = step["kind"]
@@ -142,7 +142,7 @@ def _materials(deck, track, done, event, full_url, *, extra=None):
         _text(slide, f"Название {j}", 222, top, 692, step["title"], 17, bold=True, lines=2)
         _text(slide, f"Задание {j}", 222, top + 48, 692, step["description"], 14, color=MUTED, lines=2)
         notes += [f"{label} · {step['title']}\n{step['description']}\n{full_url(step['url'])}"]
-    if len(tasks) < 3 and extra is None:
+    if len(tasks) < 3 and extra is None and not start:
         top = 143 + len(tasks) * 102
         gaps = track.get("gaps", [])
         text = "В каталоге пока нет материала" + (f" по навыкам «{', '.join(gaps)}»." if gaps else ".")
@@ -160,7 +160,7 @@ def _materials(deck, track, done, event, full_url, *, extra=None):
     if extra is None:
         _text(slide, "Совет", 315, 460, 599, track.get("advice"), 12, color=MUTED, lines=2)
     else:
-        _text(slide, "Статус", 46, 460, 868, "Эти материалы можно изучить после трёх основных шагов.", 14, color=MUTED)
+        _text(slide, "Статус", 46, 460, 868, "Эти материалы можно изучить после основных шагов.", 14, color=MUTED)
     slide.notes_slide.notes_text_frame.text = "\n\n".join(notes)
 
 
@@ -201,6 +201,8 @@ def make_pptx(plan, selected, done, full_url):
         event = track.get("event", plan.get("event"))
         _portrait(deck, track, active, checked, event, full_url)
         _materials(deck, track, checked, event, full_url)
+        for start in range(3, len(track["steps"]), 3):
+            _materials(deck, track, checked, None, full_url, start=start)
     for track in tracks:
         review = track.get("remediation")
         if review and review["mistakes"]:
