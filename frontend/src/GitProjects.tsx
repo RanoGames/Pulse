@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,Check,ChevronDown,ChevronRight,CircleAlert,FolderGit2,GitBranch,Link2,LoaderCircle,LockKeyhole,Unlink} from 'lucide-react'
 import {request,useAction} from './Cabinet'
+import {useAiAllowance} from './useAiAllowance'
 import {portfolioChanged} from './projectPoints'
 import type {PortfolioState} from './Portfolio'
 import {localInventory,type Inventory} from './localGit'
@@ -110,7 +111,6 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
   const [loaded,ready]=useState(false)
   const [failed,failedLoad]=useState(false)
   const [retry,reload]=useState(0)
-  const [pendingLink,rememberProject]=useState('')
   const [cloudChoice,consent]=useState<CloudChoice>('off')
   const [projects,list]=useState<Project[]>()
   const [chosen,pick]=useState<Project>()
@@ -130,13 +130,13 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
   const linked=sources.find(s=>s.host===parsed?.host)
   const matching=!!parsed&&linked?.url.toLowerCase()===parsed.profile.toLowerCase()
   const linkIssue=!url.trim()?'':!parsed?'Нужна прямая ссылка на профиль или проект без дополнительных параметров.':
-    linked&&!matching?'Подключён другой профиль — '+linked.url.replace('https://','')+'. Выбери его проект или сначала отключи профиль.':
-    parsed.repo&&!matching?'Сначала подключи свой профиль '+parsed.host+'/'+parsed.owner+'.':''
+    linked&&!matching?'Подключён другой профиль — '+linked.url.replace('https://','')+'. Выбери его проект или сначала отключи профиль.':''
   const canBrowse=loaded&&!!parsed&&!linkIssue
   const localModel=engine==='qwen'
   const cloudModel=engine==='gigachat'&&!!chosen&&!chosen.local
-  const useModel=cloudModel?cloudChoice!=='off':localModel&&form.use_model
-  const includeCode=cloudModel&&!!proof&&cloudChoice==='code'
+  const remaining=useAiAllowance(cloudModel&&opened)
+  const useModel=cloudModel?cloudChoice!=='off'&&remaining!==0:localModel&&form.use_model
+  const includeCode=cloudModel&&useModel&&!!proof&&cloudChoice==='code'
   const clearProof=()=>{setProof(undefined);if(cloudChoice==='code')consent('summary')}
   function reset(){
     clear();pick(undefined);set(empty);consent('off')
@@ -151,23 +151,39 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
   function choose(p:Project){
     clear();pick(p);consent('off')
     set({...empty,title:p.local?'':p.name,use_model:localModel})
-    top.current?.scrollIntoView({block:'nearest'})
+    requestAnimationFrame(()=>top.current?.scrollIntoView({block:'start'}))
   }
   const browse=(link:string,attach=false)=>run(async()=>{
+    const target=parseGit(link)
+    if(!target)return
     message(attach?'Подключаю профиль…':'Ищу открытые проекты…')
     list(undefined)
-    const result=await request<List>(base+'/projects',token,{url:link.trim(),remember:attach})
-    links(result.sources);list(result.projects)
-    if(result.projects.length===1&&parseGit(link)?.repo)choose(result.projects[0])
-    else if(!result.projects.length)info('Открытых проектов не видно. Попробуй прямую ссылку или выбери папку.')
-    else if(attach&&pendingLink&&parseGit(pendingLink)?.profile===link){
-      update(pendingLink);rememberProject('');info('Профиль подключён. Можно перейти к разбору.')
-    }else if(attach)info('Профиль подключён. Выбери проект для разбора.')
+    const projectUrl=target.repo?target.profile+'/'+target.repo:''
+    const fetchProjects=async(url:string,remember:boolean)=>{
+      const result=await request<List>(base+'/projects',token,{url,remember})
+      links(result.sources)
+      return result.projects
+    }
+    // Connecting a profile and reviewing a project are separate permissions.
+    const rows=await fetchProjects(attach?target.profile:projectUrl||target.profile,attach)
+    list(rows)
+    if(projectUrl){
+      const match=(row:Project)=>row.url.toLowerCase()===projectUrl.toLowerCase()
+      let project=rows.find(match)
+      // The provider returns only the first 12 projects of a profile.
+      if(!project&&attach){
+        message('Профиль подключён. Ищу проект…')
+        project=(await fetchProjects(projectUrl,false)).find(match)
+      }
+      if(!project)throw new Error('В этом профиле не найден открытый проект по указанной ссылке.')
+      choose(project)
+    }else if(!rows.length)info('Открытых проектов не видно. Попробуй прямую ссылку или выбери папку.')
+    else if(attach)info('Профиль подключён. Выбери проект для разбора.')
   })
   const disconnect=(link:string)=>run(async()=>{
     message('Отключаю профиль…')
     links(await request<Link[]>(base+'/disconnect',token,{url:link}))
-    list(undefined);update('');rememberProject('');info('Профиль отключён. Сохранённые работы остались в портфолио.')
+    list(undefined);update('');info('Профиль отключён. Сохранённые работы остались в портфолио.')
   })
   const issueProof=()=>run(async()=>{
     if(!chosen?.url||chosen.fork)return
@@ -183,6 +199,8 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
   }
   const check=()=>run(async()=>{
     if(!chosen||!form.ai)return
+    // Another tab may have used the last request after the user opted in.
+    if(!useModel)consent('off')
     message(includeCode?'Проверяю проект и отбираю код для GigaChat…':'Проверяю структуру и готовность проекта…')
     const result=await request<Ticket>(base+'/review',token,{...form,url:chosen.url,local:chosen.local,
       use_model:useModel,compose_local:useModel&&localModel&&!chosen.local,compose_cloud:useModel&&cloudModel,
@@ -219,6 +237,8 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
       </div>:<form className="gitStack" onSubmit={e=>{e.preventDefault();check()}}>
         <button type="button" className="gitBack" disabled={busy} onClick={reset}><ArrowLeft size={16}/>Источники</button>
         <div className="gitMeta"><strong>{chosen.name}</strong>
+          {chosen.language&&<small>Основной язык · {chosen.language}</small>}
+          {chosen.description&&<p>{chosen.description}</p>}
           <small>{chosen.local?Object.entries(chosen.local.languages).map(([k,v])=>k+' · '+v).join(' / ')||'Нет распознанных языков':chosen.url}</small>
           {chosen.fork&&<small>Форк · расскажи, что изменил в своей копии.</small>}
         </div>
@@ -231,23 +251,25 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
             <small>Код действует 15 минут, до {new Date(proof.expires*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}. После проверки файл можно убрать.</small>
             {proof.replaces&&<small>При сохранении обновится существующая работа. Она снова станет видна только тебе. Вложения сохранятся.</small>}
             <button type="button" disabled={busy} data-testid="git-control-skip" onClick={()=>{clearProof();warn('')}}>Без баллов и отправки кода</button>
-          </>:<><small>Для баллов и отправки кода в GigaChat добавь проверочный файл в проект. При обновлении разбора потребуется новый файл. Без проверки доступна сводка без баллов.</small>
+          </>:<><small>Для обычного разбора достаточно заполнить форму ниже. Проверочный файл нужен для баллов и отправки кода в GigaChat.</small>
             <button type="button" data-testid="git-challenge" disabled={busy} onClick={issueProof}>Получить код для проверки</button></>}
         </section>}
         <label>Название для портфолио<input data-testid="git-title" value={form.title} onChange={e=>set({...form,title:e.target.value})} minLength={2} maxLength={100} required/></label>
         <label>Что ты сделал сам?<textarea data-testid="git-contribution" value={form.contribution} onChange={e=>set({...form,contribution:e.target.value})}
           placeholder="Например, спроектировал API и проверил обработку ошибок" required minLength={5} maxLength={320}/></label>
-        <fieldset><legend>Как помогал ИИ?</legend>
+        <fieldset><legend>Как ты использовал ИИ при разработке проекта?</legend>
           <div className="gitTiles">{aiTypes.map(([value,name])=><button type="button" key={value} data-testid={'git-ai-'+value}
             aria-pressed={form.ai===value} onClick={()=>set({...form,ai:value,assistance:value==='none'?'':form.assistance})}>{name}</button>)}</div>
         </fieldset>
         {form.ai&&form.ai!=='none'&&<label>Что поручил ИИ и как проверил?<textarea data-testid="git-help" required minLength={4} maxLength={140} value={form.assistance}
           placeholder="Агент добавил тесты, я сверил результаты вручную" onChange={e=>set({...form,assistance:e.target.value})}/></label>}
         {!chosen.local&&<small>Пульс проверит структуру, README и до {includeCode?'восьми':'двух'} открытых файлов. Исходники не запускаются и не сохраняются.</small>}
-        {localModel||cloudModel?<label className="gitCheck">
+        {cloudModel&&remaining===0?<small role="status" data-testid="git-limit">С этого IP уже использованы все 5 запросов к ИИ. Можно проверить проект по правилам Пульса и сохранить результат.</small>:
+        localModel||cloudModel?<label className="gitCheck">
           <input type="checkbox" disabled={busy} data-testid="git-use-model" checked={useModel}
             onChange={e=>cloudModel?consent(e.target.checked?'summary':'off'):set({...form,use_model:e.target.checked})}/>
           <span>{cloudModel?'Разрешаю разбор в GigaChat':'Разбор с локальной Qwen'}
+          {cloudModel&&remaining!==undefined&&<small>Осталось запросов с этого IP — {remaining} из 5</small>}
           <small>{cloudModel?'Передадим сводку о структуре и технологиях без ссылки, текста README и твоих ответов. Для передачи кода нужно отдельное разрешение.':
             chosen.local?'Qwen выберет рекомендации по сводке. Содержимое папки не читается.':'Модель учтёт описание проекта, фрагмент README и твои ответы.'}</small></span></label>:
           <small>{engine==='checking'?'Проверяю доступность ИИ…':engine==='offline'?'Связь с ИИ недоступна. Разбор пройдёт по правилам.':
@@ -257,9 +279,10 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
             onChange={e=>consent(e.target.checked?'code':'summary')}/>
           <span>Разрешаю отправить фрагменты кода в GigaChat
             {!proof&&<small>{chosen.fork?'Для форков доступна только сводка.':'Сначала получи код для проверки выше. Пульс проверит файл до передачи исходников.'}</small>}
-            <small>До шести фрагментов из разных файлов, до 7 800 символов за три запроса. Проверь, что в коде нет ключей и личных данных. Автоматический фильтр может их пропустить.</small>
+            <small>За один запрос отправим до двух фрагментов. Проверь, что в коде нет ключей и личных данных. Автоматический фильтр может их пропустить.</small>
           </span>
         </label>}
+        {!form.ai&&<small>Выбери вариант участия ИИ в разработке, чтобы начать разбор.</small>}
         <button className="gitPrimary" disabled={busy||!form.ai||engine==='checking'} data-testid="git-review">
           {includeCode?'Разобрать код с GigaChat':cloudModel?useModel?'Разобрать с GigaChat':'Разобрать без ИИ':'Разобрать проект'}</button>
       </form>}</>:<>
@@ -273,13 +296,13 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
         <label className="gitPicker">Выбрать папку<input type="file" data-testid="git-picker" {...folder} multiple onChange={e=>{localPicker(e.currentTarget.files);e.currentTarget.value=''}}/></label>
       </div>:<>
         {loaded&&sources.map(s=><div className="gitSource" key={s.host}>
-          <button type="button" disabled={busy} onClick={()=>{rememberProject('');update(s.url);browse(s.url)}}><GitBranch size={17}/>{s.url.replace('https://','')}</button>
+          <button type="button" disabled={busy} onClick={()=>{update(s.url);browse(s.url)}}><GitBranch size={17}/>{s.url.replace('https://','')}</button>
           <button type="button" disabled={busy} aria-label={'Отключить '+s.host} title="Отключить профиль" onClick={()=>disconnect(s.url)}><Unlink size={16}/></button></div>)}
         <form className="gitStack" onSubmit={e=>{e.preventDefault();if(canBrowse)browse(url,!matching)}}>
-          <label>{sources.length?'Ссылка на профиль или проект':'Ссылка на твой профиль'}
+          <label>Ссылка на профиль или проект
             <input autoComplete="off" autoCapitalize="off" inputMode="url" required minLength={8} maxLength={240}
-              data-testid="git-url" placeholder="https://github.com/username" value={url} disabled={busy} aria-invalid={loaded&&!!linkIssue}
-              onChange={e=>{rememberProject('');update(e.target.value);list(undefined);clear()}}/></label>
+              data-testid="git-url" placeholder="https://github.com/user/project" value={url} disabled={busy} aria-invalid={loaded&&!!linkIssue}
+              onChange={e=>{update(e.target.value);list(undefined);clear()}}/></label>
           <div aria-live="polite" className="gitFeedback">
             {!loaded?failed?<button type="button" className="gitRetry" onClick={()=>reload(v=>v+1)}>Попробовать загрузить профили ещё раз</button>:
               <small>Проверяю подключённые профили…</small>:
@@ -288,11 +311,10 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
              parsed?<small className="gitHint"><Link2 size={16}/>Сохраним {parsed.host}/{parsed.owner} в твоём профиле</small>:
              <small>Можно подключить по одному профилю GitHub, GitLab и GitVerse. Для разбора подойдут только их открытые проекты.</small>}
           </div>
-          {loaded&&parsed?.repo&&!linked?<button className="gitPrimary" type="button" key="preview" data-testid="git-profile-link"
-            disabled={busy} onClick={event=>{event.preventDefault();rememberProject(url);update(parsed.profile);clear()}}>Указать профиль {parsed.owner}</button>:
-            <button className="gitPrimary" type="submit" key="connect" data-testid="git-find" disabled={busy||!canBrowse}>
-              {matching?parsed?.repo?'Перейти к разбору':'Показать проекты':'Подключить профиль'}</button>}
-          {!matching&&<small>Для поиска достаточно ссылки. Для баллов понадобится добавить проверочный файл в проект.</small>}
+          <button className="gitPrimary" type="submit" data-testid="git-find" disabled={busy||!canBrowse}>
+            {matching?parsed?.repo?'Перейти к разбору':'Показать проекты':
+              loaded&&parsed?.repo&&!linked?'Подключить '+parsed.owner+' и открыть '+parsed.repo:'Подключить профиль'}</button>
+          {!matching&&!linkIssue&&<small>Для подключения достаточно ссылки. Баллы за проект можно получить после проверки доступа на запись.</small>}
         </form>
         {projects&&projects.length>0&&<div className="gitResults"><strong>Выбери проект · {projects.length}</strong>
           {projects.length===12&&<small>Показаны первые 12. Для остальных вставь прямую ссылку выше.</small>}

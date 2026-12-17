@@ -381,6 +381,7 @@ def options(data,stats):
 
 
 _MARKERS = {
+    "build.gradle": "Gradle", "build.gradle.kts": "Gradle", "settings.gradle": "Gradle", "settings.gradle.kts": "Gradle",
     "vite.config": "Vite", "next.config": "Next.js", "nuxt.config": "Nuxt",
     "angular.json": "Angular", "svelte.config": "Svelte", "vue.config": "Vue",
     "pytest.ini": "pytest", "conftest.py": "pytest", "playwright.config": "Playwright",
@@ -445,6 +446,8 @@ def _markers(files):
     """Only predefined labels. The model never gets a path or a repository URL."""
     tools, layers = set(), set()
     for path in files[:LIMIT]:
+        if loader := public_git.mod_loader(path):
+            tools.update(("Minecraft", loader))
         f = PurePosixPath(path.lower())
         key = f.stem if f.stem.endswith(".config") else f.name
         if key in _MARKERS:
@@ -452,6 +455,23 @@ def _markers(files):
         if f.suffix[1:] in LANG:
             layers.update(_LAYERS[p] for p in f.parts[:-1] if p in _LAYERS)
     return {"конфигурации":sorted(tools), "по названиям папок":sorted(layers)}
+
+
+def _mod_advice(files, report):
+    tools = _markers(files)["конфигурации"]
+    loaders = [name for name in ("Fabric", "NeoForge") if name in tools]
+    if not loaders:
+        return
+    if "Gradle" in tools:
+        report["signals"].append("Конфигурация Gradle")
+    if len(loaders) == 2:
+        report["signals"].append("Манифесты мода Minecraft для Fabric и NeoForge")
+        report["next"] = ("Проверь одну функцию мода в двух чистых профилях Minecraft, с Fabric и с NeoForge. "
+                          "Для каждого запиши версии игры и загрузчика, ожидаемый и фактический результат.")
+    else:
+        report["signals"].append(f"Манифест мода Minecraft для {loaders[0]}")
+        report["next"] = (f"В чистом профиле Minecraft с {loaders[0]} повтори один сценарий с модом и без него. "
+                          "Запиши версию игры, ожидаемую разницу и результат.")
 
 
 def _excerpt(text, limit):
@@ -596,6 +616,8 @@ async def advise(coach,data,stats,report,raw=None):
         report.update(engine=engine,next=choices[0][selection[0]],question=choices[1][selection[1]],
                       assessment=" ".join(choices[i][selection[i]] for i in (2,3)))
     apply("rules",picks)
+    if raw is not None:
+        _mod_advice(raw["files"], report)
     if data.use_model and coach.engine!="local":
         try:
             if (await run_in_threadpool(economy.policy))["cap"]!=0:

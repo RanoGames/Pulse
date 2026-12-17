@@ -196,6 +196,19 @@ def _safe_path(path):
         p and p not in {".", ".."} and p not in _IGNORE for p in lower.split("/"))
 
 
+_MOD_MANIFESTS = {"fabric.mod.json": "Fabric", "neoforge.mods.toml": "NeoForge"}
+
+
+def mod_loader(path):
+    """Recognise exact resource and Gradle template names, not mentions in examples."""
+    directory, _, name = path.lower().rpartition("/")
+    if name not in _MOD_MANIFESTS:
+        return None
+    if set(directory.split("/")) & {"docs", "examples", "example", "test", "tests", "fixtures", "third_party"}:
+        return None
+    return _MOD_MANIFESTS[name]
+
+
 def _files(paths):
     # Keep evidence from several parts of a large tree, even when e.g. assets come first.
     priority = re.compile(r"(?:^|/)(?:\.github/workflows|\.gitverse/workflows|\.gitlab-ci|tests?|__tests__|"
@@ -204,9 +217,15 @@ def _files(paths):
     paths = list(dict.fromkeys(paths))
     if len(paths) <= _MAX_FILES:
         return paths, False
+    # A multi-version mod can have hundreds of source files before the second
+    # loader's manifest. Reserve one slot per loader regardless of path order.
+    manifests = {}
+    for path in paths:
+        if loader := mod_loader(path):
+            manifests.setdefault(loader, path)
     important = [path for path in paths if priority.search(path)]
     source = [path for path in paths if "src/" in path.lower()]
-    return list(dict.fromkeys(important[:160] + source[:160] + paths))[:_MAX_FILES], True
+    return list(dict.fromkeys([*manifests.values(), *important[:160], *source[:160], *paths]))[:_MAX_FILES], True
 
 
 def _tree(reader, path, branch):
