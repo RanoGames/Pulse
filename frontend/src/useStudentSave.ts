@@ -1,6 +1,27 @@
 import {useEffect,useState} from 'react'
-import {enter,flushMap,forget,isUnauthorized,queueMap,student} from './studentSession'
-import type {Journey} from './api'
+import {enter,flushMap,forget,isUnauthorized,queueMap,remoteMap,student} from './studentSession'
+import type {Journey,Session} from './api'
+
+export function useRemoteMap(local:Session,enabled:boolean,apply:(next:Session)=>void){
+  useEffect(()=>{
+    if(!enabled)return
+    let active=true
+    const sync=(event:Event)=>{
+      const {version}=(event as CustomEvent<{version:number}>).detail
+      void remoteMap(version,local,()=>active).then(next=>{
+        if(!active||!next)return
+        apply(next)
+        window.dispatchEvent(new Event('pulse:progress-changed'))
+        window.dispatchEvent(new Event('pulse:career-refresh'))
+      }).catch(e=>{
+        if(active&&isUnauthorized(e)){forget();enter('#login')}
+        // A newer revision or a restored connection will retry on the next poll.
+      })
+    }
+    window.addEventListener('pulse:game-version',sync)
+    return ()=>{active=false;window.removeEventListener('pulse:game-version',sync)}
+  },[local,enabled,apply])
+}
 
 export function useStudentSave(journey?:Journey){
   const [message,setMessage]=useState('')

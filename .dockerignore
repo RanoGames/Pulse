@@ -71,6 +71,8 @@
 !backend/repository_review.py
 !backend/public_git.py
 !backend/streaks.py
+!backend/leaderboard.py
+!backend/game_progress.py
 !backend/progress.py
 !backend/match_review.py
 !backend/student_jobs.py

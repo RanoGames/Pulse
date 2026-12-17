@@ -26,7 +26,7 @@ import {Planet,LearningPlanet,planetScore,planetTone} from './Planet'
 import {previewStudy} from './previewStudy'
 import Pathways,{startedIds} from './Pathways'
 import JobsPage from './JobsPage'
-import {Leaderboard,RankingButton,standings} from './Leaderboard'
+import {Leaderboard,RankingButton} from './Leaderboard'
 import {useLegacyCity} from './LegacyCity'
 
 export type CoursePanel='plan'|'skills'|'extra'|'materials'
@@ -461,14 +461,13 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
  if(track&&study){
    const next=study.track.steps.find(s=>!study.done.includes(s.id))
    const {completed,total}=planetScore(study.track,study.done)
-   const board=ranking&&standings(planetTone(track),completed,total)
    return <section className={section==='map'?'gMap':'gMap phoneSubpage'} data-testid="map">
      <Mentor ref={mentor} key={track.id+'-'+plan.signature} nav={nav}
        materials={panel==='materials'&&section==='map'} materialsTarget={materialsTarget}
        onTopic={setTopicId} onEstimate={(s,level,role)=>clarify(role,s,false,level)} onFocus={skill=>clarify(track,skill,true)} onScene={begin} onPractice={r=>{setPracticeRole(r.id);show('interview')}} onLife={embedded?undefined:()=>show('life')} overview={overview} profile={profile} journey={j} track={track} save={update} download={type=>file(type)} refresh={refresh}/>
      {section==='paths'&&<>{paths}{!dial&&alert}</>}
-     {ranking?.active&&board&&<Leaderboard key={track.id} title={roleTitle(track,plan.tracks)} board={board} close={ranking.back} still={still}
-       journey={j} general={ranking.general} scope={ranking.scope}/>}
+     {ranking?.active&&<Leaderboard key={track.id} track={track.id} title={roleTitle(track,plan.tracks)} close={ranking.back} still={still}
+       journey={j} general={ranking.general} scope={ranking.scope} openProfile={profile}/>}
      {section==='jobs'&&<JobsPage journey={j} started={startedIds(j)} openProfile={()=>nav.dock?.go('profile')}/>}
      <div className="planView" ref={mapView} hidden={section!=='map'}>
      <div className="gMapTop"><div>
@@ -560,7 +559,7 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
        </div>
        <LearningPlanet key={arrival?.key??track.id} arrival={arrival?.id===track.id?arrival.flight.longitude:undefined}
          track={study.track} done={study.done} open={openItem} city={city?.marker}>
-         {board&&ranking&&<RankingButton board={board} open={ranking.open}/>}
+         {ranking&&section==='map'&&<RankingButton track={track.id} open={ranking.open}/>}
          {city?.entry()}
        </LearningPlanet>
        {city?.game}

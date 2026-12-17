@@ -8,8 +8,9 @@ import Career,{Tuning,type CoursePanel} from './Career'
 import Cabinet,{clearCabinetSession,session,request as cabinetRequest} from './Cabinet'
 import {clearStudentPractice} from './StudentStorage'
 import {registered,student,updateStudentState,flushMap} from './studentSession'
-import {useStudentSave} from './useStudentSave'
-import {PlanetOwner,initialPlanet} from './PlanetIdentity'
+import {useRemoteMap,useStudentSave} from './useStudentSave'
+import {useGameSync} from './gameSync'
+import {PlanetOwner,initialPlanet,newPlanetSeed} from './PlanetIdentity'
 import StreakProvider from './StreakProvider'
 import JobsPage from './JobsPage'
 import {startedIds} from './Pathways'
@@ -40,6 +41,7 @@ const warning=(e:unknown)=>e instanceof Error&&e.name==='Error'&&/[а-я]/i.test
 export default function App({embedded=false,onChoice,notify,seed}:Options){
  const [world]=useState(orbitState)
  const [planetSeed,setPlanetSeed]=useState(()=>initialPlanet(embedded,!embedded&&!!session()))
+ const [sampleSeed]=useState(newPlanetSeed)
  const blank:Session={...initial,person:{...initial.person,...seed},step:'chat'}
  const [s,setS]=useState<Session>(()=>embedded?blank:restore())
  const [nav,setNav]=useState<HTMLDivElement|null>(null)
@@ -64,6 +66,8 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  const {person:p,step,answers,survey,draft,journey}=s
  const signedIn=!embedded&&!demoStudent&&registered()
  const saveError=useStudentSave(signedIn&&!s.sampleMode&&step==='results'?journey:undefined)
+ useRemoteMap(s,signedIn&&!isPlaying&&!busy&&!modal&&!dictating,setS)
+ const gameStatus=useGameSync(planetSeed,signedIn&&!s.sampleMode)
  const school=p.stage==='school'||p.year.endsWith('класс')
  const graduate=p.stage==='graduate'
  const collected=withProject(p,answers)
@@ -305,7 +309,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  useEffect(()=>{if(modal)close()},[page])
  const profileButton=embedded
    ?<button className="gRound" data-testid="access" aria-label="Доступность" title="Доступность" onClick={()=>open('access')}><Type size={20}/></button>
-   :<Cabinet ref={profileRef} inNav={!!mapTrack&&!isPlaying} onPending={setProfilePending}
+   :<Cabinet ref={profileRef} gameStatus={gameStatus} inNav={!!mapTrack&&!isPlaying} onPending={setProfilePending}
       openPlan={next=>{panelShow('plan');update({journey:next});window.scrollTo({top:0,behavior:'instant'})}}
       phoneProfile={!isPlaying?{map:()=>visit('map'),target:profileTarget,active:inProfile,open:()=>visit('profile'),back:phoneBack,direction,openDirection,
         ranking:mapTrack?()=>openRanking(true):undefined}:undefined}
@@ -326,7 +330,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
      {!stage&&<div className="menuRestart"><button className="gText" disabled={busy||dictating} onClick={()=>open('reset')}><RotateCcw size={17}/>Начать заново</button></div>}
     </div>
  const section=mapTrack?(mapTrack.school_area?'План до поступления':'Карта развития'):undefined
- return <PlanetOwner.Provider value={planetSeed}><StreakProvider enabled={!embedded&&!demoStudent&&!s.sampleMode}>
+ return <PlanetOwner.Provider value={s.sampleMode?sampleSeed:planetSeed}><StreakProvider enabled={!embedded&&!demoStudent&&!s.sampleMode}>
  <StudentAppearance desktop={!!dock&&!phone} disabled={embedded||!!demoStudent||access.contrast||isPlaying}>
  <div className={'shell gallery'+(embedded?' embedded':'')+(isPlaying?' night':'')+(stage?' welcome':'')+(dock?(phone?' hasPhoneNav':' hasDeskNav'):'')+(inProfile?' phoneProfileOpen':'')} data-page={page}>
    {!isPlaying&&<header className={section?'gHeader mapHeader':'gHeader'}>

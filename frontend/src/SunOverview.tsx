@@ -12,7 +12,7 @@ import {starStage,starStages} from './StarLight'
 import {exercises,practiceLog,sunChange,type SunActivity} from './sunActivity'
 import {dayCount,useStudyCalendar} from './StudyStreak'
 import {useProjectSummary} from './projectPoints'
-import {overall} from './Leaderboard'
+import {useRanking} from './Leaderboard'
 import './SunOverview.css'
 
 type Rows=ReturnType<typeof summaryFor>[]
@@ -73,7 +73,7 @@ type Props={
   paused:boolean,close:()=>void,resume:(t:Track)=>void,openRanking?:()=>void
 }
 
-export function SunOverview({journey,progress:p,origin,paused,close,resume,openRanking}:Props){
+export function SunOverview({progress:p,origin,paused,close,resume,openRanking}:Props){
   const seed=usePlanetSeed()
   const ref=useRef<HTMLDialogElement>(null)
   const star=useRef<HTMLCanvasElement>(null)
@@ -81,7 +81,7 @@ export function SunOverview({journey,progress:p,origin,paused,close,resume,openR
   const [frozen,freeze]=useState(paused)
   const {key,current}=useStudyCalendar()
   const projects=useProjectSummary(true)
-  const rank=projects&&overall(journey,projects.points).mine
+  const rank=useRanking(openRanking?'all':undefined).board?.mine
   const stage=starStage(p.level)
   const currentStar=starStages[stage],next=starStages[stage+1]
   const finished=p.directions.length>0&&p.finished===p.directions.length
@@ -158,7 +158,7 @@ export function SunOverview({journey,progress:p,origin,paused,close,resume,openR
       <div className="sunRecords">
         <div><FolderGit2 size={18}/><span>Проекты в портфолио</span><strong>{projects?.count??(projects===null?'—':'…')}</strong></div>
         {openRanking&&<button type="button" onClick={()=>{close();openRanking()}}>
-          <Trophy aria-hidden size={18}/><span>Общий рейтинг<small>Демо · шаги и баллы за проекты</small></span>
+          <Trophy aria-hidden size={18}/><span>Общий рейтинг<small>Шаги и баллы за проекты</small></span>
           {rank&&<strong>{rank.place}-е место</strong>}<ChevronRight size={17}/>
         </button>}
         {projects===null&&<small>Не удалось загрузить проекты. <button type="button" onClick={()=>window.dispatchEvent(new Event('pulse:portfolio-changed'))}>Повторить</button></small>}

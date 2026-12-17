@@ -1,4 +1,5 @@
 import {demoStudent} from './demoStudent'
+import {gameDirty} from './gameStorage'
 
 // Points are derived from the learner's current work. Only the short exercises
 // without a lasting result in the study plan need a separate completion marker.
@@ -9,19 +10,23 @@ export const sunChange='pulse:sun-activity'
 const pending=new Map<string,Map<string,SunActivity>>()
 const memory=new Map<string,Log>()
 const storage=()=>demoStudent?sessionStorage:localStorage
-const prefix='pulse.sun.exercises.v1.'
+export const practiceKey=(seed:string)=>'pulse.sun.exercises.v1.'+seed
 export function practiceLog(seed:string):Log{
   const fallback=memory.get(seed)
   if(fallback)return fallback
   try{
-    const log=JSON.parse(storage().getItem(prefix+seed)??'{}')
+    const log=JSON.parse(storage().getItem(practiceKey(seed))??'{}')
     if(log&&typeof log==='object'&&!Array.isArray(log))return log
   }catch{/* Local progress is optional. */}
   return {}
 }
+export function savePractice(seed:string,log:Log){
+  try{storage().setItem(practiceKey(seed),JSON.stringify(log));memory.delete(seed)}
+  catch{memory.set(seed,log)}
+}
 export function exercises(log:Log,track:string){
   const values=log[track]
-  return new Set<string>(Array.isArray(values)?values.filter(v=>typeof v==='string'&&/^(lab|interview|quiz)-\d{1,2}$/.test(v)):[])
+  return new Set<string>(Array.isArray(values)?values.filter(v=>typeof v==='string'&&/^(?:(?:lab|interview)-[0-5]|quiz-[0-2])$/.test(v)):[])
 }
 
 export function energize(seed:string,activity:SunActivity){
@@ -34,8 +39,8 @@ export function energize(seed:string,activity:SunActivity){
     if(done.has(key))return
     done.add(key)
     log[track]=Array.from(done)
-    try{storage().setItem(prefix+seed,JSON.stringify(log));memory.delete(seed)}
-    catch{memory.set(seed,log)}
+    savePractice(seed,log)
+    if(!demoStudent)window.dispatchEvent(new Event(gameDirty))
   }
   // The planet overview is usually unmounted while a lesson is open. Keep
   // only visual events here, never a second balance or any submitted answers.

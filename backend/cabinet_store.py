@@ -483,6 +483,10 @@ class Store:
         self._insert_profile(owner,state["id"],learning,projection)
 
     def put(self, owner, state):
+        if state.get("leaderboard"):
+            # Keep published scores and the student's saved work in one transaction.
+            from leaderboard import sync_scores
+            sync_scores(self, owner, state)
         private, learning, projection = split_state(state)
         updated = self.execute("""UPDATE pulse_profiles SET state=?,projection=?
             WHERE tenant=? AND profile_id=? AND EXISTS (
