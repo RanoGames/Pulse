@@ -57,7 +57,8 @@ def test_report_keeps_only_valid_groups(stop_after, monkeypatch):
     assert not rr._code_selection({**raw,"fork":True},expanded=True)
 
 
-@pytest.mark.parametrize("second", [None, "", "Первый ответ повторяется."])
+@pytest.mark.parametrize("second", [None, "", "Первый ответ повторяется.", "Сравни результат Math.max(0, total).",
+                                    "Поиск заканчивается при первом совпадении и пропускает остальные."])
 def test_silent_or_duplicated_second_response_does_not_count(second, monkeypatch):
     monkeypatch.setattr(rr.ai_audit,"record",lambda *args:None)
     class Cloud:
