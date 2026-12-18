@@ -33,7 +33,23 @@
   background: var(--bg-surface-solid);
 }
 .gallery .gSHead .cbOpen .cbAvatar { width: 34px; height: 34px }
-.cbStudent .cbHeading { gap: 4px }
+.cbStudent .cbHeading.cbLine {
+  /* The pre-course profile can stay narrow on a wide desktop. Measure the
+     actual row, after page and dialog padding, rather than the viewport. */
+  container: student-heading / inline-size;
+  flex-wrap: wrap;
+  gap: 10px 6px;
+}
+.cbStudent .cbHeading > :is(h1,h2,.cbBackToProfile) {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.cbScope.cbStudent .cbHeading.cbLine > button {
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+}
 .cbStudent .cbHeading h2 { margin-right: auto }
 .cbStudent .cbHeading .cbAccountTitle { font: inherit; color: inherit; letter-spacing: inherit }
 .cbStudent .cbAccountTitle span { color: var(--muted); font-size: .9rem; font-weight: 450; letter-spacing: .01em }
@@ -122,8 +138,7 @@
 .cbIdentity .cbDemoInfo { grid-column: 1 / -1 }
 .cbIdentity .cbDemoHint { color: var(--green); margin: 4px 0; font-weight: 490 }
 @media (max-width: 520px) {
-  .cbIdentity .cbDemoAction button span, .cbStudent .cbAccessibility span { display: none }
-  .cbStudent .cbAccessibility { padding-inline: 0 }
+  .cbIdentity .cbDemoAction button span { display: none }
   .cbIdentity .cbIdentityTop { gap: 14px }
   .cbIdentity .cbIdentityTop h3 { font-size: 1.12rem }
   .cbIdentity dl > div { padding: 7px 0 }
@@ -241,7 +256,7 @@
 .cbPage { width: 100%; max-width: 640px; margin: 0 auto }
 .cbPage .cbStudent { --inset: 0px; padding: 14px var(--gutter) 24px; gap: 14px }
 .cbPage .cbStudent .cbContent { padding: 0; overflow: visible; gap: 16px; overscroll-behavior: auto }
-.cbPage .cbHeading { flex-wrap: nowrap; gap: 5px }
+.cbPage .cbHeading { max-width: calc(100vw - 2 * var(--gutter)) }
 .cbPage .cbHeading h1 { margin-right: auto; font-size: clamp(1.48rem,6.6vw,1.8rem) }
 .cbPage .cbHeading h1 span { display: block; margin-top: 3px; color: var(--muted); font-size: .82rem; font-weight: 450; letter-spacing: 0 }
 .cbPage .cbHeading :is(.cbAccessibility,.iconBtn) { flex: none; background: var(--panel); border: 1px solid var(--edge) }
