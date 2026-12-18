@@ -11,6 +11,7 @@ from collections import defaultdict
 from fastapi import HTTPException
 
 from catalogue import BY_ID
+from free_text import analyse as analyse_free_text
 from interview import (
     Answer, Interview, NO_EXPERIENCE, delegated_copy, input_error, is_school,
     normalize, positive_clauses, rank, clauses, AVOID, suggest, HEALTH, PRIVACY,
@@ -57,6 +58,9 @@ def collect(text):
     for part in positive_clauses(text):
         if NO_EXPERIENCE.search(part) or delegated_copy(part):
             continue
+        similar, broad = analyse_free_text(part)
+        seen.update(broad)
+        seen.update(AXIS_FOR_GROUP[BY_ID[i].group] for i, score in similar.items() if score >= 0.45)
         for key,pattern in PATTERNS.items():
             if re.search(r"\b(?:"+pattern+r")",part):
                 seen.add(key)

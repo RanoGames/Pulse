@@ -270,6 +270,7 @@ class Coach:
         return True
 
     async def personalize(self, req, plan):
+        from site_stats import is_guest
         tracks=plan["tracks"]
         # The cloud model sees only known catalogue terms, categories and curated choices.
         facts={"format":priority(req),"evidence":list(dict.fromkeys(a.text for a in req.answers if a.text in CHOICES))[-5:],
@@ -281,10 +282,11 @@ class Coach:
             facts["методика"]=rules["instruction"]
         options=[[t["title"], *[f"{i}. {s['skill']} / {s['title']}" for i,s in enumerate(t["steps"],1)]]
                  for t in tracks]
+        local_only = not tracks or not all(len(o)==4 for o in options) or is_school(req) or req.minor or is_guest()
         selected=await self.choose(
             "В каждом списке сначала профессия, затем три материала. С чего начать с учётом интересов и пробелов?",
-            options,facts,len(tracks),purpose="steps") if tracks and all(len(o)==4 for o in options) and not is_school(req) and not req.minor else None
-        if not tracks or not all(len(o)==4 for o in options) or is_school(req) or req.minor:
+            options,facts,len(tracks),purpose="steps") if not local_only else None
+        if local_only:
             record("local","steps","local")
         for index,t in enumerate(tracks):
             # Keep each task tied to its source. Role play keeps its own chronological order.

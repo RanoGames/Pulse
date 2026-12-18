@@ -1,13 +1,16 @@
 import {demoStudent} from './demoStudent'
 import {useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowRight,ArrowUp,BookOpen,BriefcaseBusiness,Check,ChevronRight,CircleHelp,Ellipsis,GraduationCap,History,Menu,MonitorPlay,PenLine,RotateCcw,ShieldCheck,Sparkles,Type} from 'lucide-react'
+import {ArrowLeft,ArrowRight,ArrowUp,BookOpen,BriefcaseBusiness,Check,ChevronRight,CircleHelp,Download,Ellipsis,GraduationCap,History,Menu,MonitorPlay,PenLine,RotateCcw,ShieldCheck,Sparkles,Type} from 'lucide-react'
 import Voice from './Voice'
 import {useInstallApp} from './InstallApp'
 import {endConversation} from './sessionMetrics'
 import Career,{Tuning,type CoursePanel} from './Career'
-import Cabinet,{clearCabinetSession,session,request as cabinetRequest} from './Cabinet'
+import Cabinet,{clearCabinetSession,session} from './Cabinet'
+import {isGuest} from './guestProfile'
+import {FitBadge} from './DirectionFit'
+import './GuestEntry.css'
 import {clearStudentPractice} from './StudentStorage'
-import {registered,student,updateStudentState,flushMap} from './studentSession'
+import {registered,student,flushMap} from './studentSession'
 import {useRemoteMap,useStudentSave} from './useStudentSave'
 import {useGameSync} from './gameSync'
 import {PlanetOwner,initialPlanet,newPlanetSeed} from './PlanetIdentity'
@@ -110,20 +113,13 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  function begin(stage:Profile['stage'],demo=false){
    close();error('');mic(false);setUndo(undefined);showAll(false);rate(0)
    const prev=p.stage===stage&&!s.sampleMode
-   const base=demo?{...sample,firstName:'',lastName:'',email:'',minor:false}:prev?p:{...initial.person,year:stage==='graduate'?'Выпускник':''}
-   setS({...initial,person:{...base,stage,sber:p.sber},step:'education',sampleMode:demo})
+   const base=demo?{...sample,firstName:'',lastName:'',email:''}:prev?p:{...initial.person,year:stage==='graduate'?'Выпускник':''}
+   setS({...initial,person:{...base,stage,sber:p.sber,minor:student?.minor,guardian:student?.guardian},step:'education',sampleMode:demo})
  }
  async function request(list:Answer[],finish=false,after?:(r:Survey)=>Partial<Session>,profile=p){
    if(busy)return
    working(true);error('')
    try{
-     if(step==='education'&&signedIn&&!s.sampleMode&&profile.minor){
-       if(!profile.guardian&&!student?.guardian)throw Error('Чтобы начать беседу, нужно согласие законного представителя.')
-       if(!student?.minor||!student.guardian){
-         const state=await cabinetRequest<{id:string,minor:boolean,guardian:boolean,share:boolean}>('/guardian',session(),{agree:true,minor:true})
-         updateStudentState(state)
-       }
-     }
      const r=await interview(profile,list,finish)
      let next:Journey|undefined
      if(!r.question){
@@ -149,7 +145,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  function choose(){
   return <section className="gPanel gWelcome" key="start">
     <h1 ref={title} tabIndex={-1}>Найди своё <span>направление</span></h1>
-    <p className="gIntro">Сравни две профессии и получи личный план развития.</p>
+    <p className="gIntro">{guest?'Пройди опрос без регистрации и получи личный план развития.':'Сравни две профессии и получи личный план развития.'}</p>
     <h2 id="stage-prompt">На каком ты этапе?</h2>
     <div className="gStages" role="group" aria-labelledby="stage-prompt">{stages.map(({id,title:label,Icon})=><button type="button" className="gStage" key={id} data-testid={'stage-'+id} onClick={()=>begin(id)}>
       <span className={'gIcon '+id}><Icon size={24}/></span>{label}<ArrowRight size={21}/></button>)}</div>
@@ -167,7 +163,6 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    <form onSubmit={e=>{e.preventDefault()
       if(!p.year)return error(school?'Выбери класс.':'Выбери курс.')
       if(sensitive(p.area))return error('Оставь только предметы и направление учёбы, без личных сведений.')
-      if(p.minor===undefined)return error('Укажи, исполнилось ли тебе 18 лет.')
       void request(answers,ready)
    }}>
     <div className="gFields">
@@ -176,10 +171,6 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
        <input value={p.area} name="area" autoComplete="off" maxLength={90} onChange={e=>change({area:e.target.value})} placeholder={school?'Математика, веду блог':'Можно пропустить'}/>
      </label>
     </div>
-    <div className="gAge" role="group" aria-label="Возраст"><strong>Тебе уже есть 18?</strong><div className="gSegment">
-      {[false,true].map(m=><button key={String(m)} type="button" data-testid={m?'minor':'adult'} aria-pressed={p.minor===m} onClick={()=>change({minor:m,guardian:false})}>{m?'Нет':'Да'}</button>)}
-    </div></div>
-    {p.minor&&<div className="gGuard"><button type="button" role="checkbox" aria-checked={!!p.guardian} data-testid="guardian" onClick={()=>change({guardian:!p.guardian})}><span>{p.guardian&&<Check size={16}/>}</span>Я законный представитель и разрешаю сохранить карту в кабинете</button><small>Если тебе нет 18 лет, попроси законного представителя подтвердить согласие.</small></div>}
     {!school&&<button className="gText gAttach" type="button" onClick={()=>open('imports')}><PenLine size={16}/>{p.tests||p.project?'Проверить опыт и баллы':'Добавить резюме или баллы тестов'}</button>}
     {alert}
     <button className="gPrimary" data-testid="next" disabled={busy}>{busy?'Готовим вопрос…':'Начать беседу'}<ArrowRight size={19}/></button>
@@ -240,6 +231,9 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
   if(!survey||!journey)return null
   const editingAnswer=collected.find(a=>a.id===edit)
   const axes=journey.plan.portrait?.axes||[]
+  const scores=journey.plan.portrait?.directionFit
+  const matches=journey.plan.tracks.filter(t=>(scores?.[t.id]??0)>0)
+    .sort((a,b)=>(scores?.[b.id]??0)-(scores?.[a.id]??0)).slice(0,2)
   const facts=survey.profile
   return <section className="gPanel gReview" data-testid="review" key="review">
     <div className="heroArt">
@@ -248,7 +242,10 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
     <div className="heroIntro">
     <div className="gOver"><span/>Профиль интересов</div>
     <h1 ref={title} tabIndex={-1}>Похоже на тебя?</h1>
-    <p className="gIntro">Нажми на интерес, чтобы узнать, как он связан с твоими ответами.</p>
+    {!full&&matches.length>0?<div className="reviewMatches" data-testid="review-matches">
+      {matches.map(t=><div key={t.id}><span>{t.title}</span><FitBadge score={scores?.[t.id]}/></div>)}
+      <small>Совпадение интересов с задачами профессии по твоим ответам. Нажми на интерес, чтобы уточнить оценку.</small>
+    </div>:<p className="gIntro">{matches.length?'Нажми на интерес, чтобы узнать, как он связан с твоими ответами.':'Для оценки пока мало деталей. Уточни, чем любишь заниматься, или выбери задачу для пробы.'}</p>}
     <div className="reviewDecisions">
     <div className="gRating" role="group" aria-label="Оцени совпадение">
       {([5,3,1] as const).map((v,i)=><button type="button" key={v} data-testid={'match-'+v}
@@ -294,6 +291,8 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  const progress=step==='contact'?0:step==='education'?.12:step==='chat'?Math.min(.93,.22+answers.length*.14):1
  const minor=journey?.plan.portrait?.minor??p.minor
  const stage=step==='contact'
+ const guest=!embedded&&isGuest()
+ const client=/[?&](?:desktop=(?:windows|linux)|mobile=(?:android|ios))(?:&|$)/.test(location.search)
  const result=step==='results'&&journey
  const phone=usePhoneLayout()
  const mapTrack=result&&result.plan.tracks.find(track=>track.id===result.selected)
@@ -338,6 +337,10 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
      {dock&&!phone&&<PhoneNav {...dock} desktop/>}
      {!dock&&<div className="gNavSlot" ref={setNav}/>}
      <div className="gToolbar">
+       {stage&&guest&&<div className="guestLinks">
+         {!client&&<a href="/download/" className="guestDownload" target="_blank" rel="noopener noreferrer" data-testid="auth-download" title="Скачать приложение" aria-label="Скачать приложение"><Download size={18}/><span>Скачать приложение</span></a>}
+         <a className="guestLogin" href="#login" data-testid="guest-login">Войти</a>
+       </div>}
        {stage&&signedIn&&student&&<span className="studentLogin" data-testid="student-login">{student.login}</span>}
        {profileButton}
        {!dock&&!inProfile&&<button className="gRound" data-testid="menu" aria-label="Меню" title="Меню" aria-haspopup="dialog" aria-expanded={modal==='menu'} onClick={()=>open('menu')}>{phone?<Ellipsis/>:<Menu size={20}/>}</button>}

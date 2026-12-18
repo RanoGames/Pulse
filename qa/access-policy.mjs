@@ -7,9 +7,13 @@ assert.equal(process.env.PULSE_QA_DISPOSABLE,'1')
 const browser=await launchBrowser()
 try{
  for (const [width,height] of [[1366,768],[375,812]]) {
-   const {context,page,calls,capture,checkResults}=await makeSession(browser,{width,height,name:'access-policy-'+width})
+   const {context,page,calls,checkResults}=await makeSession(browser,{width,height,name:'access-policy-'+width})
    const by=id=>page.getByTestId(id)
    const key=k=>page.keyboard.press(k)
+   async function checkLayout(){
+     await page.evaluate(()=>document.fonts.ready)
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true)
+   }
    async function hit(id,k='Enter'){
      const target=typeof id==='string'?by(id):id
      await target.waitFor()
@@ -25,7 +29,11 @@ try{
    }
    try {
      await page.goto(url.href)
+     await by('guest-login').waitFor()
+     assert.equal(await by('auth-submit').count(),0)
      await hit('cabinet-open')
+     await by('guest-profile').waitFor()
+     assert.equal(await by('profile-demo').count(),0)
      await hit('access')
      await hit('access-all')
      await hit('access-simple','Space')
@@ -36,7 +44,7 @@ try{
      const small=await page.getByRole('dialog',{name:'Доступность'}).getByRole('button').or(page.getByRole('switch')).evaluateAll(buttons=>
        buttons.filter(b=>b.getBoundingClientRect().height<44).map(b=>[b.className,b.innerText,b.getBoundingClientRect().height]))
      assert.deepEqual(small,[])
-     await capture('settings')
+     await checkLayout()
      await key('Escape')
      await page.waitForFunction(()=>document.activeElement?.dataset.testid==='access')
      await key('Escape')
@@ -47,19 +55,29 @@ try{
      await hit(page.getByRole('combobox'))
      await key('Home')
      await key('Enter')
-     await hit('minor')
-     assert.equal(await by('guardian').getAttribute('aria-checked'),'false')
-     await hit('guardian','Space')
-     assert.equal(await by('guardian').getAttribute('aria-checked'),'true')
-     await capture('guardian')
-     await hit('guardian','Space')
-     assert.equal(await by('guardian').getAttribute('aria-checked'),'false')
+     assert.equal(await page.locator('.gAge,[data-testid=adult],[data-testid=minor],[data-testid=guardian]').count(),0)
+     await checkLayout()
      await hit('next')
      await by('interview').waitFor()
-     assert.equal(calls.at(-1)?.minor,true)
+     assert.equal(calls.at(-1)?.education.year,'1')
+     assert(!('minor' in calls.at(-1)))
      assert(!('guardian' in calls.at(-1)))
      await page.getByText('Что хочешь выбрать или найти?',{exact:true}).waitFor()
-     await capture('guest')
+     await checkLayout()
+     // Consent is explicitly chosen at signup. Exercise both options from the keyboard.
+     await page.goto(new URL('#register',url).href)
+     await by('auth-consent').waitFor()
+     assert.equal(await by('auth-consent').isChecked(),false)
+     assert.equal(await by('auth-guardian').isChecked(),false)
+     await hit('auth-consent','Space')
+     assert.equal(await by('auth-consent').isChecked(),true)
+     await key('ArrowDown')
+     assert.equal(await by('auth-guardian').isChecked(),true)
+     assert.equal(await by('auth-consent').isChecked(),false)
+     await key('ArrowUp')
+     assert.equal(await by('auth-guardian').isChecked(),false)
+     await hit('guest-return')
+     await by('interview').waitFor()
      await checkResults()
    } finally {await context.close()}
  }

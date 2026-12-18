@@ -2,6 +2,7 @@ import {demoStudent,demoHeaders,partnerSuffix} from './demoStudent'
 import {session} from './cabinetClient'
 import {conversation,updateMeter} from './sessionMetrics'
 import {studentKey} from './StudentStorage'
+import {clearGuest,guestDraft,guestMap,isGuest,stashGuest} from './guestProfile'
 export type Mode = 'local' | 'gigachat' | 'qwen'
 export type Item={id:string,title:string,url:string,kind:string,description:string,skill:string,source?:string}
 export type Scene={daypart?:string,skill?:string,prompt:string,choices:{text:string,feedback:string,correct:boolean}[]}
@@ -44,7 +45,12 @@ const baseKey=demoStudent?'pulse.demo.gallery.v1':'pulse.gallery.v1'+partnerSuff
 export function restore():Session{
   const key=studentKey(baseKey)
   try {
-    const data=JSON.parse(sessionStorage.getItem(key) || 'null')
+    const draft=guestDraft()
+    if(draft)return draft
+    const map=guestMap()
+    const data=isGuest()
+      ?map?{...initial,step:'results',restored:true,journey:map}:null
+      :JSON.parse(sessionStorage.getItem(key) || 'null')
     if(!data || !Array.isArray(data.answers) || !data.person || !['contact','education','chat','review','results'].includes(data.step))return initial
     if(data.step==='chat'&&!data.survey?.question)return initial
     if(['review','results'].includes(data.step)&&!data.journey?.plan?.signature)return initial
@@ -75,13 +81,19 @@ export function sensitive(text:string){
 export function stash(s:Session){
   const key=studentKey(baseKey)
   try {
-    if(s===initial){sessionStorage.removeItem(key);return}
+    if(isGuest()){
+      if(s===initial){if(guestDraft())void clearGuest()}
+      else stashGuest(s)
+      return true
+    }
+    if(s===initial){sessionStorage.removeItem(key);return true}
     const safe=(s:string)=>sensitive(s)?'[скрыто]':s
     const redact=(a:Answer)=>({...a,text:safe(a.text)})
     const person={...s.person,area:safe(s.person.area),project:s.person.project&&safe(s.person.project)}
     sessionStorage.setItem(key,JSON.stringify({...s,person,draft:sensitive(s.draft)?'':s.draft,
        answers:s.answers.map(redact),forward:s.forward?.map(redact)}))
-  } catch {/* При запрете хранения продолжаем в памяти. */}
+    return true
+  } catch {return false}
 }
 function payload(p:Profile,answers:Answer[],finish=false){
   // В интервью передаются только учебные данные и ответы. Контакты остаются на устройстве.
@@ -95,6 +107,7 @@ function payload(p:Profile,answers:Answer[],finish=false){
 export function studentHeaders(demoPractice=false):Record<string,string>{
   const token=session()
   return {...demoHeaders(),...(!demoStudent&&token.startsWith('ps1.')?{Authorization:'Bearer '+token}:{}),
+    ...(isGuest()?{'X-Pulse-Guest':'1'}:{}),
     ...(demoPractice?{'X-Pulse-Practice':'demo'}:{})}
 }
 async function post(path:string,body:unknown,artSeed?:string,demoPractice=false){

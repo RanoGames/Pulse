@@ -11,6 +11,7 @@ from collections import Counter
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from catalogue import BY_ID, NEIGHBOURS, PATTERNS
+from free_text import analyse as analyse_free_text
 
 
 class Strict(BaseModel):
@@ -640,6 +641,11 @@ def rank(req: Interview) -> tuple[list[int], set[int], dict[int, Answer]]:
                 inferred=_from_requirements(clause)
                 if inferred is not None:
                     hits[inferred]="описание роли"
+            if not hits and a.id in WEIGHT and a.text not in CHOICES:
+                # Dictated and typed answers share the same screened clauses.
+                # Match before exclusion so a rejected activity stays rejected.
+                similar, _ = analyse_free_text(clause)
+                hits.update({i: "пример задачи" for i, score in similar.items() if score >= 0.45})
             if AVOID.search(clause):
                 blocked.update(_excluded(clause, set(hits)))
                 continue

@@ -220,7 +220,7 @@ async def run_interview(payload: Interview) -> Result:
         elif result.question.id in simple and "блог" not in result.question.text.lower():
             result.question.text = simple[result.question.id]
     # Keep the five activities in their shared setting, including for adult profiles.
-    if not result.question or result.question.basis or is_school(payload) or payload.minor:
+    if not result.question or result.question.basis or is_school(payload) or payload.minor or site_stats.is_guest():
         ai_audit.record("local","dialogue","local")
         return result
     if result.question and app.state.coach.local:

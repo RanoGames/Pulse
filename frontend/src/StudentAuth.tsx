@@ -6,7 +6,7 @@ import './StudentAuth.css'
 type Mode='register'|'login'
 type Props={
   initialMode?:Mode, compact?:boolean, linking?:boolean, minor?:boolean, guardian?:boolean, partner?:string
-  onSubmit:(mode:Mode,login:string,password:string,guardian:boolean)=>Promise<void>
+  onSubmit:(mode:Mode,login:string,password:string,guardian:boolean,minor:boolean)=>Promise<void>
   onLegacy?:()=>void, onModeChange?:(mode:Mode)=>void, onCancelLink?:()=>void
 }
 type Problem={field?:'login'|'password'|'consent'|'guardian',message:string}
@@ -36,7 +36,7 @@ export default function StudentAuth({initialMode='register',compact,linking,mino
     const password=String(values.get('password')??'')
     const invalid=(field:Problem['field'],message:string)=>{
       warn({field,message})
-      if(field)(form.elements.namedItem(field) as HTMLInputElement)?.focus()
+      if(field)form.querySelector<HTMLInputElement>(`input[name="${field}"]`)?.focus()
     }
     if(!username.test(login))return invalid('login','Введи от 3 до 32 символов. Подойдут русские или латинские буквы, цифры, точка, дефис и подчёркивание.')
     const length=[...password].length
@@ -46,7 +46,9 @@ export default function StudentAuth({initialMode='register',compact,linking,mino
     working(true)
     warn(undefined)
     try{
-      await onSubmit(mode,login,password,Boolean(minor&&(guardian||values.has('guardian'))))
+      const byParent=values.get('consent')==='guardian'
+      const child=minor??byParent
+      await onSubmit(mode,login,password,Boolean(child&&(guardian||byParent||values.has('guardian'))),child)
     }catch(error){
       warn({message:error instanceof Error&&/[а-яё]/i.test(error.message)?error.message:'Не удалось связаться с Пульсом. Попробуй ещё раз.'})
     }finally{working(false)}
@@ -87,7 +89,17 @@ export default function StudentAuth({initialMode='register',compact,linking,mino
           </div>
           {registering&&<small id={id+'-hint'}>Сохрани пароль. Сбросить его пока нельзя.</small>}
         </div>
-        {registering&&<label className="authCheck">
+        {registering&&minor===undefined&&<div role="radiogroup" aria-label="Согласие на сохранение карты и прогресса">
+          <label className="authCheck">
+            <input type="radio" name="consent" value="adult" required data-testid="auth-consent" disabled={busy} {...validation('consent')}/>
+            <span>Мне есть 18 лет. Разрешаю сохранять мою карту и прогресс.</span>
+          </label>
+          <label className="authCheck">
+            <input type="radio" name="consent" value="guardian" required data-testid="auth-guardian" disabled={busy} {...validation('consent')}/>
+            <span>Я законный представитель и разрешаю создать аккаунт ученика и сохранять его карту и прогресс.</span>
+          </label>
+        </div>}
+        {registering&&minor!==undefined&&<label className="authCheck">
           <input type="checkbox" name="consent" required data-testid="auth-consent" disabled={busy} {...validation('consent')}/>
           <span>Разрешаю автоматически сохранять карту и прогресс. Пульс хранит до 12 версий карты, пока я не удалю аккаунт.</span>
         </label>}
