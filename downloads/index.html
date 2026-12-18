@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edf7f0">
+  <meta name="description" content="Скачай Пульс на Android, Ubuntu, Linux Mint или Windows. Войди со своим логином и продолжай обучение с любого устройства.">
+  <title>Скачать Пульс для Android, Linux и Windows</title>
+  <style>
+    *{box-sizing:border-box}
+    :root{font:100%/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#102f29;background:#edf7f0}
+    body{
+      margin:0;padding:clamp(16px,4vh,44px) clamp(20px,5vw,76px);display:grid;place-items:center;
+      min-height:100vh;min-height:100svh;
+      background:radial-gradient(ellipse at 9% 66%,#bcf5dc,transparent 46%),
+        radial-gradient(ellipse at 90% 15%,#d1e8ed,transparent 45%),linear-gradient(130deg,#f6faf3,#e4f3ef)
+    }
+    .wrap{width:min(100%,1120px);min-width:0}
+    a,summary{color:#00634b;text-underline-offset:.2em}
+    a:focus-visible,summary:focus-visible{outline:3px solid #00654a;outline-offset:3px;border-radius:6px}
+    p,h1,h2{margin:0}
+    header,.logo,.web,.row,h2,.download,.version,summary{display:flex;align-items:center}
+    header,.row{justify-content:space-between;gap:12px}
+    header{margin-bottom:clamp(14px,3.8vh,44px);padding-inline:6px}
+    header a,.download{text-decoration:none;min-height:44px}
+    .logo{gap:7px;color:#102f29;font-size:1.55rem;font-weight:720;letter-spacing:-.05em}
+    .web{gap:6px;font-size:.95rem;font-weight:600}
+    .web:hover,summary:hover{text-decoration:underline}
+    main{
+      display:grid;grid-template-columns:45% minmax(0,1fr);align-items:center;gap:3%;
+      border-radius:clamp(26px,3.3vw,44px);padding:clamp(22px,3.5vw,40px);
+      background:linear-gradient(130deg,#ffffffda 6%,#ffffff66 54%,#ffffffa1 90%),
+        linear-gradient(142deg,transparent 38%,#fff5 39%,#fff1 55%,transparent 56%);
+      box-shadow:inset 1px 2px 2px #fffffff0,inset -2px -2px 3px #ffffffce,
+        inset -1px 1px 7px #18695d24,0 30px 60px -38px #00554345,0 4px 10px -8px #12423a29
+    }
+    .intro{padding-inline:4%;min-width:0}
+    .version{gap:8px;font-size:.875rem;letter-spacing:.015em;font-weight:600;color:#01674b}
+    .version:before{content:"";width:7px;height:7px;background:#05b674;border-radius:50%;box-shadow:0 0 0 4px #05b6741a}
+    h1{margin:12px 0 18px;font-size:clamp(2rem,4.35vw,3.5rem);line-height:1.07;font-weight:690;letter-spacing:-.056em}
+    .lead{max-width:24em;color:#3e5751;font-size:clamp(1rem,1.42vw,1.12rem);text-wrap:pretty}
+    .art{display:block;width:100%;height:clamp(210px,36vh,340px);margin:14px auto 0;pointer-events:none}
+    .platforms{display:grid;gap:14px;min-width:0}
+    article{
+      padding:20px clamp(16px,2.1vw,28px) 8px;min-width:0;
+      border-radius:24px;border:1px solid #ffffffd9;background:#ffffffdf;
+      box-shadow:0 4px 14px -7px #12423a20,0 1px 3px #12423a0d
+    }
+    h2{gap:12px;font-size:clamp(1.25rem,1.9vw,1.55rem);font-weight:680;line-height:1.2;letter-spacing:-.036em}
+    h2 svg{width:36px;height:36px}
+    .download{
+      justify-content:center;gap:8px;min-width:10.1em;padding:12px 16px;
+      border-radius:32px;font-size:.94rem;font-weight:620;line-height:1.3;
+      color:#fff;background:linear-gradient(110deg,#007c52,#006149);text-align:center;
+      box-shadow:inset 0 1px 2px #ffffff6e,0 7px 17px -7px #007b4e60;transition:transform .18s ease
+    }
+    .download:hover{background:#005e44;transform:translateY(-2px)}
+    .download:active{transform:translateY(1px)}
+    .download svg,.web svg,h2 svg{flex:none}
+    .requirements{color:#405c55;font-size:.92rem;margin:10px 0 12px;text-wrap:pretty}
+    .options{position:relative;border-top:1px solid #daeae4;font-size:.875rem;font-weight:550}
+    summary,.checksum{min-height:44px;cursor:pointer;width:fit-content}
+    summary{list-style:none;gap:8px}
+    summary::-webkit-details-marker{display:none}
+    summary:after{content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+    details[open] summary:after{transform:translateY(2px) rotate(225deg)}
+    .checksum{position:absolute;right:0;top:0;display:grid;place-items:center;color:#4b655d;font-weight:500}
+    details p{font-weight:400;color:#334e47;padding:0 0 12px;overflow-wrap:anywhere}
+    @media(min-width:881px) and (max-height:700px){
+      body{padding-block:12px}
+      header{margin-bottom:10px}
+      main{padding-block:18px}
+      .platforms{gap:10px}
+      article{padding-block:10px 0}
+      .requirements{margin:6px 0}
+      .art{height:clamp(155px,36vh,235px)}
+    }
+    @media(max-width:880px){
+      body{padding:10px 14px 22px}
+      .wrap{max-width:610px}
+      header{padding:0 4px;margin-bottom:12px}
+      .logo{font-size:1.35rem;gap:4px}
+      .logo svg{width:34px}
+      .web{font-size:.875rem;gap:2px}
+      main{display:block;padding:0;background:none;box-shadow:none}
+      .intro{display:grid;grid-template-columns:minmax(0,1fr) 26%;align-items:center;position:relative;padding:0 6px;margin:14px 0 20px}
+      h1{font-size:clamp(1.65rem,7.3vw,2.7rem);margin:6px 0 0;align-self:start}
+      .version{font-size:.8rem;margin-left:4px;align-self:end}
+      .lead{grid-column:1/-1;font-size:.95rem;margin-top:8px;max-width:none}
+      .art{grid-area:1/2/3/3;width:100%;height:auto;margin:0}
+      .platforms{gap:12px}
+      article{padding:14px 18px 2px;border-radius:21px}
+      h2{font-size:1.22rem;gap:9px}
+      h2 svg{width:31px;height:31px}
+      .download{min-width:9.6em;padding:11px 12px;font-size:.9rem;gap:6px}
+      .requirements{font-size:.88rem;margin:8px 0}
+    }
+    @media(max-width:390px){
+      body{padding-inline:10px}
+      .web,.options{font-size:.82rem}
+      .web svg{width:16px}
+      .logo{font-size:1.22rem}
+      article{padding-inline:13px}
+      .row{gap:6px}
+      h2{font-size:1.08rem;gap:6px}
+      h2 svg{width:26px;height:26px}
+      .download{font-size:.84rem;min-width:9em;padding:10px;gap:5px}
+      .download svg{width:16px}
+    }
+    @media(max-width:310px){
+      .row,header{flex-wrap:wrap}
+      .download{width:100%}
+      .checksum{position:static}
+      .art{display:none}
+      .intro{display:block}
+    }
+    @media(prefers-reduced-motion:reduce){.download,.download:hover,.download:active{transition:none;transform:none}}
+    @media(forced-colors:active){article,.download{border:1px solid}}
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="save" viewBox="0 0 24 24">
+      <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </svg>
+  <div class="wrap">
+    <header>
+      <a class="logo" href="/" aria-label="Пульс, главная страница">
+        <svg width="42" height="42" viewBox="0 0 96 96" fill="none" aria-hidden="true">
+          <path d="M7 68C3 58 26 41 47 33C69 24 86 21 89 28" stroke="#00935f" stroke-width="5.3"/>
+          <circle cx="48" cy="48" r="34" fill="#007953"/>
+          <path d="M15 45H27L34 31L42 48L49 37H56L68 23" stroke="white" stroke-width="5.5" stroke-linejoin="round"/>
+          <path d="M7 68C12 82 96 45 89 28" stroke="#e9f8ef" stroke-width="12"/>
+          <path d="M7 68C12 82 96 45 89 28" stroke="#05b674" stroke-width="5.3" stroke-linecap="round"/>
+          <circle cx="76" cy="12" r="6" fill="#00ac65"/>
+        </svg>
+        Пульс
+      </a>
+      <a class="web" href="/">Открыть в браузере
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M5 15 15 5M5 5h10v10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+    </header>
+    <main>
+      <div class="intro">
+        <p class="version">Тестовая версия 0.1.0</p>
+        <h1>Скачать Пульс</h1>
+        <p class="lead">Войди с тем же логином, что и на сайте. Твой прогресс доступен на всех устройствах. Для работы нужен интернет.</p>
+        <svg class="art" viewBox="0 0 560 460" fill="none" aria-hidden="true">
+          <defs>
+            <radialGradient id="ocean" cx=".28" cy=".2" r=".79">
+              <stop stop-color="#adf9c0"/><stop offset=".34" stop-color="#39e5a1"/>
+              <stop offset=".72" stop-color="#00b28c"/><stop offset="1" stop-color="#006c70"/>
+            </radialGradient>
+            <radialGradient id="shade" cx=".36" cy=".26" r=".75">
+              <stop stop-color="white" stop-opacity=".16"/><stop offset=".6" stop-color="#008059" stop-opacity="0"/>
+              <stop offset=".92" stop-color="#003a4c" stop-opacity=".57"/><stop offset="1" stop-color="#53f9cf" stop-opacity=".43"/>
+            </radialGradient>
+            <linearGradient id="rim" x1="0" x2="1" y1="0" y2=".6">
+              <stop stop-color="#008363"/><stop offset=".34" stop-color="#b7ffd4"/>
+              <stop offset=".6" stop-color="#f6ffca"/><stop offset=".8" stop-color="#a1ffd2"/><stop offset="1" stop-color="#00ac7f"/>
+            </linearGradient>
+            <radialGradient id="shadow">
+              <stop stop-color="#006b5c" stop-opacity=".24"/><stop offset="1" stop-color="#006b5c" stop-opacity="0"/>
+            </radialGradient>
+            <clipPath id="globe"><circle cx="274" cy="224" r="166"/></clipPath>
+            <path id="orbit" d="M22 0C22 115 528 115 528 0" transform="translate(0 224) rotate(-23 274 0)"/>
+            <path id="star" d="M0-12Q1-1 11 0Q1 1 0 12Q-1 1-11 0Q-1-1 0-12" fill="#049a74"/>
+          </defs>
+          <ellipse cx="273" cy="422" rx="150" ry="22" fill="url(#shadow)"/>
+          <ellipse cx="275" cy="224" rx="245" ry="109" transform="rotate(32 275 224)" stroke="#128466" stroke-opacity=".22"/>
+          <ellipse cx="275" cy="224" rx="253" ry="86" transform="rotate(-23 275 224)" stroke="#008d72" stroke-opacity=".52" stroke-width="3"/>
+          <g clip-path="url(#globe)">
+            <circle cx="274" cy="224" r="166" fill="url(#ocean)"/>
+            <path fill="#bef6a2" d="M80 45H392C346 86 286 81 266 106S251 153 212 162C183 169 161 141 142 175S131 216 85 231Z"/>
+            <path fill="#89ecc1" d="M80 44H326C302 69 254 62 236 91S231 123 206 130S157 114 136 147S130 162 95 180Z"/>
+            <path fill="#0ad295" d="M68 244C127 252 137 185 157 183S187 206 231 183S258 121 311 111S375 98 403 77L428 129C360 170 347 134 305 172S284 224 238 249S131 237 118 288Z"/>
+            <path fill="#54e89b" d="M108 307C163 249 214 307 281 236S349 151 440 166V234C330 220 362 291 308 315S177 264 155 350Z"/>
+            <path fill="#96f1a4" d="M235 382C288 295 338 385 370 299S404 262 466 232V403H239Z"/>
+            <path fill="#00c593" d="M283 398C302 334 372 391 392 318Q406 279 449 288V408H293Z"/>
+            <circle cx="274" cy="224" r="166" fill="url(#shade)"/>
+            <path d="M99 216H174L207 149L245 230L280 176H314L375 96" stroke="#006d59" stroke-opacity=".15" stroke-width="25" stroke-linejoin="round"/>
+            <path d="M99 212H174L207 145L245 226L280 172H314L375 92" stroke="white" stroke-opacity=".97" stroke-width="20" stroke-linejoin="round"/>
+            <circle cx="274" cy="224" r="163" stroke="#c8fff3" stroke-opacity=".38" stroke-width="6"/>
+            <use href="#orbit" stroke="#005645" stroke-width="21" opacity=".29"/>
+          </g>
+          <use href="#orbit" stroke="url(#rim)" stroke-width="10" stroke-linecap="round"/>
+          <use href="#orbit" stroke="white" stroke-opacity=".63" stroke-width="2" transform="translate(0 -3)"/>
+          <circle cx="425" cy="65" r="23" fill="url(#ocean)"/>
+          <circle cx="425" cy="65" r="23" fill="url(#shade)"/>
+          <circle cx="83" cy="332" r="14" fill="url(#ocean)"/>
+          <circle cx="83" cy="332" r="14" fill="url(#shade)"/>
+          <use href="#star" transform="translate(84 134) scale(1.3)"/>
+          <use href="#star" transform="translate(463 311)"/>
+          <use href="#star" transform="translate(124 365) scale(.6)"/>
+          <circle cx="466" cy="202" r="3.5" fill="#03ac7b"/>
+          <circle cx="109" cy="98" r="3.5" fill="#76caa4"/>
+        </svg>
+      </div>
+      <div class="platforms">
+        <article>
+          <div class="row">
+            <h2>
+              <svg viewBox="0 0 40 40" fill="#008457" aria-hidden="true">
+                <path d="M2 32a18 18 0 0 1 36 0Z"/>
+                <path d="m7 7 6 10m20-10-6 10" stroke="#008457" stroke-width="2.2" stroke-linecap="round"/>
+                <circle cx="12" cy="24" r="1.8" fill="white"/><circle cx="28" cy="24" r="1.8" fill="white"/>
+              </svg>
+              Android
+            </h2>
+            <a class="download" href="/download/Pulse-Android.apk" download="Pulse-Android.apk" aria-label="Скачать APK для Android">
+              <svg width="19" height="19" aria-hidden="true"><use href="#save"/></svg>
+              Скачать APK
+            </a>
+          </div>
+          <p class="requirements">Android 8.0 и новее · Android System WebView</p>
+          <div class="options">
+            <details>
+              <summary>Как установить</summary>
+              <p>Открой <bdi>Pulse-Android.apk</bdi> в загрузках телефона и следуй подсказкам Android. После установки нажми «Открыть».</p>
+            </details>
+            <a class="checksum" href="/download/Pulse-Android.apk.sha256" aria-label="Контрольная сумма SHA-256 для Android">SHA-256</a>
+          </div>
+        </article>
+        <article>
+          <div class="row">
+            <h2>
+              <svg viewBox="0 0 40 40" aria-hidden="true">
+                <path fill="#183b39" d="M20 2C11 2 11 11 10 16S3 25 4 31C5 36 14 37 20 37s15-1 16-6-5-10-6-15S29 2 20 2Z"/>
+                <ellipse cx="20" cy="25" rx="10" ry="11" fill="#f3fbf9"/>
+                <g fill="#f3fbf9"><ellipse cx="16" cy="12" rx="3" ry="4"/><ellipse cx="24" cy="12" rx="3" ry="4"/></g>
+                <g fill="#183b39"><circle cx="17" cy="13" r="1.5"/><circle cx="23" cy="13" r="1.5"/></g>
+                <path fill="#ffb238" d="M14 16q6-5 12 0l-6 4Zm-8 15q6-5 11 5-6 4-14 1Zm28 0q-6-5-11 5 6 4 14 1Z"/>
+              </svg>
+              Linux
+            </h2>
+            <a class="download" href="/download/pulse-track_0.1.0_all.deb" download="pulse-track_0.1.0_all.deb" aria-label="Скачать DEB для Ubuntu и Linux Mint">
+              <svg width="19" height="19" aria-hidden="true"><use href="#save"/></svg>
+              Скачать DEB
+            </a>
+          </div>
+          <p class="requirements">Ubuntu и Linux Mint · GTK 3 и WebKitGTK 4.1</p>
+          <div class="options">
+            <details>
+              <summary>Как установить</summary>
+              <p>Открой пакет в менеджере приложений и нажми «Установить». Для установки через терминал перейди в папку загрузок и выполни <code>sudo apt install ./pulse-track_0.1.0_all.deb</code>.</p>
+            </details>
+            <a class="checksum" href="/download/pulse-track_0.1.0_all.deb.sha256" aria-label="Контрольная сумма SHA-256 для Linux">SHA-256</a>
+          </div>
+        </article>
+        <article>
+          <div class="row">
+            <h2>
+              <svg viewBox="0 0 40 40" fill="#1874ca" aria-hidden="true">
+                <path d="M4 4h15v15H4ZM21 4h15v15H21ZM4 21h15v15H4ZM21 21h15v15H21Z"/>
+              </svg>
+              Windows
+            </h2>
+            <a class="download" href="/windows/Pulse-Setup.exe" download="Pulse-Setup.exe" aria-label="Скачать EXE для Windows">
+              <svg width="19" height="19" aria-hidden="true"><use href="#save"/></svg>
+              Скачать EXE
+            </a>
+          </div>
+          <p class="requirements">Windows 10 и 11 · .NET Framework 4.8 и WebView2<br>Установщик без цифровой подписи.</p>
+          <div class="options">
+            <details>
+              <summary>Как установить</summary>
+              <p>Запусти <bdi>Pulse-Setup.exe</bdi>, выбери папку и при желании отметь создание ярлыка на рабочем столе.</p>
+            </details>
+            <a class="checksum" href="/windows/Pulse-Setup.exe.sha256" aria-label="Контрольная сумма SHA-256 для Windows">SHA-256</a>
+          </div>
+        </article>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
