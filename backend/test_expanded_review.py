@@ -35,11 +35,14 @@ def test_report_keeps_only_valid_groups(stop_after, monkeypatch):
         async def compose_cloud(self,purpose,instruction,facts,fields):
             assert purpose=="git_review" and len(facts["code_samples"])==2
             assert "alice" not in str(facts) and "private" not in str(facts)
-            sent.extend(facts["code_samples"])
+            assert list(facts)==["code_samples"]
+            assert list(facts["code_samples"])==["first","second"]
+            assert list(fields)==["first","second","next","question"]
+            sent.extend(facts["code_samples"].values())
             if len(sent)>stop_after*2:
                 return None
             assert fields["second"]==195
-            return {"assessment":"Сумма значений зависит от отбора элементов.",
+            return {"first":"Сумма значений зависит от отбора элементов.",
                     "second":"При сложении исходный тип может измениться.",
                     "next":"Проверь, что пустой список даёт ноль.",
                     "question":"Как ты выбрал условие для отбора?"}
@@ -58,11 +61,11 @@ def test_report_keeps_only_valid_groups(stop_after, monkeypatch):
 
 
 @pytest.mark.parametrize("second", [None, "", "Первый ответ повторяется.", "Сравни результат Math.max(0, total).",
-                                    "Поиск заканчивается при первом совпадении и пропускает остальные."])
+                                    "Некорректный адрес example.org в ответе."])
 def test_silent_or_duplicated_second_response_does_not_count(second, monkeypatch):
     monkeypatch.setattr(rr.ai_audit,"record",lambda *args:None)
     class Cloud:
         async def compose_cloud(self,*args):
-            return {"assessment":"Первый ответ повторяется.", "second":second,
+            return {"first":"Первый ответ повторяется.", "second":second,
                     "next":"Проверь результат.", "question":"Как ты выбрал условие?"}
     assert asyncio.run(rr._cloud_answer(Cloud(),{},[{"code":"x"},{"code":"y"}])) is None
