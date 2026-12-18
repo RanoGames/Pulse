@@ -3,6 +3,7 @@ import {payload,remember,request,session} from './cabinetClient'
 import {guestPlanet,newPlanetSeed,switchPlanet,validSeed} from './PlanetIdentity'
 import {getStudentId,selectStudent,studentKey} from './StudentStorage'
 import {endConversation} from './sessionMetrics'
+import {clearGuest,isGuest} from './guestProfile'
 
 type Student={id:string,login:string,version:number,planet_seed:string|null,minor:boolean,guardian:boolean,share:boolean,locked?:false}
 type Locked={locked:true,login:string,minor:true,guardian:false}
@@ -30,10 +31,10 @@ function canPersist(){
     sessionStorage.removeItem('pulse.session-check')
   }catch{throw Error('Разреши хранение данных сайта в браузере для входа в аккаунт.')}
 }
-export async function authenticate(mode:Mode,login:string,password:string,guardian:boolean,minor=false,link=''){
+export async function authenticate(mode:Mode,login:string,password:string,guardian:boolean,minor:boolean,link=''){
   canPersist()
   const draft=restore()
-  const adopt=mode==='register'&&!draft.sampleMode&&draft.step!=='contact'
+  const adopt=mode==='register'&&!link&&isGuest()&&!draft.sampleMode&&draft.step!=='contact'
   const result=await request<Result>('/'+mode,mode==='register'?link:'',
     mode==='login'?{login,password}:{login,password,consent:true,minor,guardian:minor&&guardian,
       planet_seed:adopt?guestPlanet():newPlanetSeed()})
@@ -47,8 +48,11 @@ export async function authenticate(mode:Mode,login:string,password:string,guardi
   // Signing in never overwrites a saved map with the previous guest's work.
   // An explicitly attached legacy cabinet retains its own saved versions.
   if(adopt){
-    stash({...draft,person:{...draft.person,guardian:state.guardian}})
-    if(!state.version&&draft.step==='results'&&draft.journey?.selected)markPending(0)
+    const moved=stash({...draft,person:{...draft.person,minor:state.minor,guardian:state.guardian}})
+    if(moved){
+      if(!state.version&&draft.step==='results'&&draft.journey?.selected)markPending(0)
+      await clearGuest()
+    }
   }
   enter(location.hash.startsWith('#attend=')?location.hash:'')
 }

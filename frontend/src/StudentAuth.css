@@ -52,7 +52,7 @@
   display:flex;gap:11px;align-items:flex-start;color:var(--muted);font-size:.89rem;line-height:1.43;
   cursor:pointer;min-height:44px;
 }
-.studentAuth .authCheck input[type=checkbox] {
+.studentAuth .authCheck input:is([type=checkbox],[type=radio]) {
   flex:none;margin:1px 0 0;width:20px;height:20px;min-height:20px;
   appearance:auto;padding:0;cursor:pointer;accent-color:var(--green);box-shadow:none;
 }

@@ -1,6 +1,6 @@
-import {lazy, Suspense, useEffect, useId, useLayoutEffect, useImperativeHandle, useRef, useState, type Ref} from 'react'
+import {lazy, Suspense, useEffect, useId, useLayoutEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref} from 'react'
 import {createPortal} from 'react-dom'
-import {ArrowRight, Bell, BriefcaseBusiness, CalendarDays, Camera, ChevronDown, ChevronLeft, Copy, Eye, EyeOff, FolderClock, KeyRound, LogOut, PenLine, QrCode, RefreshCw, Save, Type, X} from 'lucide-react'
+import {ArrowRight, Bell, BriefcaseBusiness, CalendarDays, Camera, ChevronDown, ChevronLeft, CircleUserRound, Copy, Eye, EyeOff, FolderClock, KeyRound, LogOut, PenLine, QrCode, RefreshCw, Save, Type, X} from 'lucide-react'
 import type {Axis, Journey, Profile, ScheduleEvent, Step} from './api'
 import {roleTitle} from './Insight'
 import {Planet, planetScore, planetTone} from './Planet'
@@ -15,6 +15,7 @@ import './CabinetVisibility.css'
 import {demoStudent,partnerId,studentPath,type Partner} from './demoStudent'
 import {clearEvent,payload,remember,request,session} from './cabinetClient'
 import StudentAuth from './StudentAuth'
+import {guestStorage,isGuest,watchGuestStorage} from './guestProfile'
 import {authenticate,enter,flushMap,forget,isUnauthorized,logout,registered,student,updateStudentState} from './studentSession'
 import {flushGame,type useGameSync} from './gameSync'
 import {RankingWithdrawal} from './Leaderboard'
@@ -193,6 +194,21 @@ const demoDetails=[
  ['Адрес проживания','Екатеринбург, ул. •••, д. ••'],
  ['Паспорт','•• ••  ••••••']
 ] as const
+function GuestIdentity({sample}:{sample?:boolean}){
+ const status=useSyncExternalStore(watchGuestStorage,guestStorage)
+ return <section className="cbIdentity loginCard" data-testid="guest-profile">
+   <CircleUserRound className="cbAvatar" color="var(--green)" strokeWidth={1.5} aria-hidden="true"/>
+   <div><h3>Гостевой профиль</h3>
+     <small role="status" data-testid="guest-storage" data-status={status}>
+       {sample?'Это пример. Его результаты не сохраняются.':
+        status==='unavailable'?'Браузер не смог сохранить карту. Прогресс может пропасть при закрытии вкладки.':
+        status==='clear-failed'?'Не удалось сбросить сохранение. В браузере может остаться прежняя карта.':
+        status==='saving'?'Сохраняем карту в браузере…':
+        status==='saved'?'Карта и отметки сохранены в этом браузере.':'Готовая карта и отметки останутся в этом браузере.'}
+     </small>
+   </div>
+ </section>
+}
 function DemoIdentity({expanded}:{expanded:boolean}){
  const [hint,showHint]=useState('')
  const inform=(field:string)=>showHint(previous=>previous===field?'':field)
@@ -342,7 +358,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
  },[detail?.id,profileOpen])
  const overview=studying&&journey?profileOpen&&<StudyProfile journey={journey} still={still} save={saveJourney} openJobs={openJobs} openRanking={phoneProfile?.ranking}
    direction={detail?.id} flight={view?.id===detail?.id?view?.flight:undefined} inspect={inspect} returnTrip={returnTrip}
-   identity={registered(key)?identity():<DemoIdentity expanded={false}/>}
+   identity={registered(key)?identity():isGuest()?<GuestIdentity sample={sampleMode}/>:<DemoIdentity expanded={false}/>}
    openMap={id=>{
      openPlan({...journey,started:[...new Set([...startedIds(journey),id])],selected:id})
      if(phoneProfile)phoneProfile.map()
@@ -597,7 +613,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
      </div>
     </details>}
     {account?.planet_seed===null&&<p role="status" className="cbNotice">Рельеф пока сохранён только на этом устройстве. Нажми «Обновить», чтобы повторить синхронизацию.</p>}
-   {profileOpen&&!locked&&!attendance&&!studying&&tab==='Карта'&&(registered(key)?identity():test&&<DemoIdentity expanded={!overview&&!account}/>)}
+   {profileOpen&&!locked&&!attendance&&!studying&&tab==='Карта'&&(registered(key)?identity():isGuest()?<GuestIdentity sample={sampleMode}/>:test&&<DemoIdentity expanded={!overview&&!account}/>)}
    {profileOpen&&!locked&&!attendance&&!studying&&tab==='Карта'&&registered(key)&&<RankingWithdrawal/>}
     {locked?<div className="cbGroup">
       <h3>Кабинет приостановлен</h3>
@@ -612,8 +628,8 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
         <button className="cbLink" onClick={signOut}>Выйти</button></>}</div>:!account?<div className="cbGroup cbWelcome">
       {!attendance&&overview}
       {!test?<div className="authLegacySlot">
-        <StudentAuth compact initialMode={attendance?'login':'register'} minor={child} guardian={guardian}
-          partner={partnerId?employer?.name:undefined} onSubmit={(mode,name,password,allow)=>authenticate(mode,name,password,allow,child)}/>
+        <StudentAuth compact initialMode={attendance?'login':'register'} minor={child||undefined}
+          partner={partnerId?employer?.name:undefined} onSubmit={(mode,name,password,allow,isChild)=>authenticate(mode,name,password,allow,isChild)}/>
         <details className="cbFold">
           <summary><KeyRound size={17}/>Войти по старому ключу<ChevronDown size={16}/></summary>{signIn}</details>
       </div>:journey&&!attendance?<><section className="cbGroup cbFirstSave">

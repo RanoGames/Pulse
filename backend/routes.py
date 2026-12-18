@@ -129,7 +129,11 @@ async def build_snapshot(payload,request):
     snapshot["event"]=upcoming()
     snapshot["version"]=1
     from mentor import portrait
+    from site_stats import is_guest
     snapshot["portrait"]=portrait(payload)
+    if is_guest() and not payload.minor:
+        # A guest has not declared their age or consented to data transfer.
+        snapshot["portrait"].pop("minor", None)
     snapshot["portrait"]["artSeed"]=seeds[0] if seeds else secrets.token_hex(12)
     decorate(snapshot,snapshot["portrait"])
     await request.app.state.coach.personalize(payload,snapshot)

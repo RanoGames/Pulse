@@ -6,6 +6,7 @@ import {partnerId,type Partner} from './demoStudent'
 import {remember,request,session} from './cabinetClient'
 import {restore} from './api'
 import {getStudentId,selectStudent} from './StudentStorage'
+import {initGuest} from './guestProfile'
 import {authenticate,enter,forget,isUnauthorized,logout,registered,resumeStudent,student,type Mode} from './studentSession'
 import StudentAuth from './StudentAuth'
 import './StudentEntry.css'
@@ -13,12 +14,13 @@ import './StudentEntry.css'
 type OldCabinet={minor:boolean,guardian:boolean,locked?:boolean}
 
 const params=new URLSearchParams(location.search)
-const appClient=['windows','linux'].includes(params.get('desktop')??'')||params.get('mobile')==='android'
+const appClient=['windows','linux'].includes(params.get('desktop')??'')||['android','ios'].includes(params.get('mobile')??'')
 
-function entry():Mode{
-  return location.hash==='#login'||location.hash.startsWith('#attend=')?'login':'register'
+function entry():Mode|'guest'{
+  if(location.hash==='#login'||location.hash==='#attend'||location.hash.startsWith('#attend='))return 'login'
+  return location.hash==='#register'?'register':'guest'
 }
-function AuthPage({mode,link}:{mode:Mode,link?:OldCabinet}){
+function AuthPage({mode,link,back}:{mode:Mode,link?:OldCabinet,back?:boolean}){
   const [legacy,setLegacy]=useState(false)
   const [busy,work]=useState(false)
   const [error,warn]=useState('')
@@ -26,8 +28,10 @@ function AuthPage({mode,link}:{mode:Mode,link?:OldCabinet}){
   const {access,toggle}=useAccess()
   const [settings,show]=useState(false)
   const [draft]=useState(restore)
-  const minor=!!(link?.minor??draft.journey?.plan.portrait?.minor??draft.person.minor)
+  const minor=link?.minor??(draft.journey?.plan.portrait?.minor||draft.person.minor||undefined)
   useEffect(()=>{
+    setLegacy(false)
+    warn('')
     document.title=mode==='register'?'Пульс · Регистрация':'Пульс · Вход'
     window.scrollTo(0,0)
     if(partnerId)request<{partners:Partner[]}>('/partners','').then(({partners})=>{
@@ -38,6 +42,7 @@ function AuthPage({mode,link}:{mode:Mode,link?:OldCabinet}){
     <header className="gHeader">
       <div className="welcomeBrand"><Logo/><span>Карьерный навигатор</span></div>
       <div className="gToolbar">
+        {back&&<a className="authEmployer guestReturn" href="#guest" data-testid="guest-return" aria-label="К опросу" title="К опросу"><ArrowLeft size={18}/><span>К опросу</span></a>}
         <a className="authEmployer" href="/hr"><BriefcaseBusiness size={18}/>Работодателям</a>
         <button type="button" className="gRound" aria-label="Доступность" onClick={()=>show(true)}><Type size={20}/></button>
       </div>
@@ -65,10 +70,10 @@ function AuthPage({mode,link}:{mode:Mode,link?:OldCabinet}){
           {error&&<p role="alert">{error}</p>}
           <button type="submit" className="gPrimary" disabled={busy} data-testid="legacy-enter">Проверить ключ</button>
           <button type="button" className="gText" disabled={busy} onClick={()=>setLegacy(false)}>Вернуться ко входу по логину</button>
-        </form></div></section>:<StudentAuth initialMode={mode} partner={partner} minor={minor} guardian={link?.guardian??draft.person.guardian}
+        </form></div></section>:<StudentAuth initialMode={mode} partner={partner} minor={minor} guardian={link?.guardian}
         linking={!!link} onCancelLink={()=>{forget();enter('#login')}}
         onModeChange={next=>{location.hash=next}}
-        onSubmit={(action,name,password,guardian)=>authenticate(action,name,password,guardian,minor,link?session():'')}
+        onSubmit={(action,name,password,guardian,child)=>authenticate(action,name,password,guardian,child,link?session():'')}
         onLegacy={()=>setLegacy(true)}/>}
     </main>
     {settings&&<Sheet title="Доступность" close={()=>show(false)}><Access access={access} toggle={toggle}/></Sheet>}
@@ -77,7 +82,8 @@ function AuthPage({mode,link}:{mode:Mode,link?:OldCabinet}){
 export default function StudentEntry({children}:{children?:ReactNode}){
   const [mode,show]=useState(entry)
   const [link,setLink]=useState<OldCabinet>()
-  const [ready,setReady]=useState(()=>!session())
+  const standalone=children===undefined
+  const [ready,setReady]=useState(false)
   const [error,warn]=useState(false)
   useEffect(()=>{
     const sync=()=>show(entry())
@@ -88,11 +94,13 @@ export default function StudentEntry({children}:{children?:ReactNode}){
   },[])
   useEffect(()=>{
     const token=session()
+    let live=true
     if(!token){
       if(getStudentId())selectStudent()
-      return
+      if(!standalone)setReady(true)
+      else void initGuest().then(()=>{if(live)setReady(true)}).catch(()=>{if(live)warn(true)})
+      return ()=>{live=false}
     }
-    let live=true
     // A legacy cabinet can only be migrated. It never grants access to the interview.
     const resume=registered(token)?resumeStudent(token):request<OldCabinet>('/me',token).then(old=>{
       if(live)setLink({minor:old.minor,guardian:old.guardian,locked:old.locked})
@@ -103,12 +111,21 @@ export default function StudentEntry({children}:{children?:ReactNode}){
       else warn(true)
     })
     return ()=>{live=false}
-  },[])
+  },[standalone])
+  if(error&&!session()&&standalone){
+    if(mode!=='guest')return <AuthPage mode={mode} back/>
+    return <main className="studentWait" role="status"><Logo/><p>Не удалось открыть опрос. Проверь подключение.</p>
+      <button className="gPrimary" onClick={()=>location.reload()}>Повторить</button>
+      <a className="gText" href="#login">Войти в аккаунт</a></main>
+  }
   if(!ready)return <main className="studentWait" role="status"><Logo/>{error?<><p>Не удалось открыть кабинет. Проверь подключение.</p>
     <button className="gPrimary" onClick={()=>location.reload()}>Повторить</button>
-    <button className="gText" onClick={()=>void logout(session()).catch(()=>{forget();enter('#login')})}><ArrowLeft size={17}/>Выйти на этом устройстве</button></>:<p>Открываем твой кабинет…</p>}</main>
+    <button className="gText" onClick={()=>void logout(session()).catch(()=>{forget();enter('#login')})}><ArrowLeft size={17}/>Выйти на этом устройстве</button></>:<p>Открываем Пульс…</p>}</main>
   if(link?.locked)return <Suspended/>
-  if(!registered())return <AuthPage mode={link?'register':mode} link={link}/>
+  if(!registered()){
+    if(standalone&&!link&&mode==='guest')return <App/>
+    return <AuthPage mode={link||mode==='guest'?'register':mode} link={link} back={standalone&&!link}/>
+  }
   if(!student)return <Suspended/>
   return children??<App/>
 }

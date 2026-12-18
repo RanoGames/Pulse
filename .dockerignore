@@ -50,6 +50,8 @@
 !backend/career_files.py
 !backend/catalogue.py
 !backend/coach.py
+!backend/guest_access.py
+!backend/free_text.py
 !backend/hallucination_guard.py
 !backend/career_filter.py
 !backend/container_start.py

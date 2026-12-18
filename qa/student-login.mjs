@@ -1,14 +1,11 @@
 // Run with node qa/isolated.mjs student-login. Uses only synthetic accounts.
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
-import {mkdir} from 'node:fs/promises'
 import {launchBrowser} from './browser.mjs'
 import {url} from './checks.mjs'
 assert.equal(process.env.PULSE_QA_DISPOSABLE,'1')
 assert.equal(url.hostname,'127.0.0.1')
 const browser=await launchBrowser()
-const reports=new URL('./reports/student-login/',import.meta.url)
-await mkdir(reports,{recursive:true})
 const name='Марс_'+randomBytes(4).toString('hex')
 const pass=randomBytes(17).toString('hex')
 const errors=[]
@@ -33,11 +30,9 @@ async function device(width,visits){
  await p.goto(url.href)
  return p
 }
-async function shot(p,title){
- const {fileURLToPath}=await import('node:url')
+async function checkWidth(p){
  await p.evaluate(()=>document.fonts.ready)
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true)
- await p.screenshot({path:fileURLToPath(new URL(title+'.png',reports)),fullPage:true})
 }
 async function checkDownload(page){
  const link=page.getByRole('link',{name:'Скачать приложение',exact:true})
@@ -47,11 +42,11 @@ async function checkDownload(page){
  assert.ok(await link.evaluate(a=>a.getBoundingClientRect().bottom<=innerHeight))
  await link.click({trial:true})
 }
-async function submit(p,action,login,password,expected=200){
+async function submit(p,action,login,password,expected=200,consent='auth-consent'){
  const by=id=>p.getByTestId(id)
  await by('auth-login').fill(login)
  await by('auth-password').fill(password)
- if(action==='register')await by('auth-consent').check()
+ if(action==='register')await by(consent).check()
  const res=p.waitForResponse(r=>r.url().endsWith('/cabinet/'+action))
  await by('auth-submit').click()
  const r=await res
@@ -64,7 +59,14 @@ try{
  const p=await device(1366,visits)
  const by=id=>p.getByTestId(id)
  const hit=async target=>{const el=typeof target==='string'?by(target):target;await el.waitFor();await el.evaluate(n=>n.click())}
- async function requiresAccount(){
+ async function guestStart(){
+   await by('stage-student').waitFor()
+   await by('stage-school').waitFor()
+   await by('guest-login').waitFor()
+   assert.equal(await by('auth-submit').count(),0)
+   assert.equal(await by('student-login').count(),0)
+ }
+ async function registration(){
    await by('auth-consent').waitFor()
    assert.equal(await by('auth-guest').count(),0)
    assert.equal(await by('stage-student').count(),0)
@@ -72,17 +74,28 @@ try{
    assert.equal(await by('interview').count(),0)
    await p.getByText(/IP-адрес/).waitFor()
  }
- await requiresAccount()
+ await guestStart()
  await checkDownload(p)
- await shot(p,'register')
- for(const client of ['?desktop=windows','?desktop=linux','?mobile=android']){
+ await checkWidth(p)
+ for(const client of ['?desktop=windows','?desktop=linux','?mobile=android','?mobile=ios']){
    await p.goto(new URL(client,url).href)
-   await requiresAccount()
+   await guestStart()
+   assert.equal(await by('auth-download').count(),0)
+   await by('guest-login').click()
+   await by('auth-submit').waitFor()
    assert.equal(await by('auth-download').count(),0)
  }
- for(const path of ['#profile','#start','#paths','#ranking/all','?study=1','?assistant=1','/embed']){
+ for(const path of ['#start','#paths','#ranking/all']){
    await p.goto(new URL(path,url).href)
-   await requiresAccount()
+   await guestStart()
+ }
+ await p.goto(new URL('#profile',url).href)
+ await by('guest-profile').waitFor()
+ assert.equal(await by('account-card').count(),0)
+ assert.equal(await by('profile-demo').count(),0)
+ for(const path of ['?study=1','?assistant=1','/embed']){
+   await p.goto(new URL(path,url).href)
+   await registration()
  }
  await p.evaluate(()=>sessionStorage.setItem('pulse.demo.access',String(Math.floor(Date.now()/1000)+3600)+'.'+'0'.repeat(64)))
  await p.goto(new URL('?hr-demo=1',url).href)
@@ -94,8 +107,20 @@ try{
  assert.equal(await frame.locator('input').count(),0)
  assert.equal(await frame.getByTestId('interview').count(),0)
  await p.goto(url.href)
- await requiresAccount()
- console.log('PASS registration required for direct URLs, unknown hashes, widget and unauthorized demo')
+ await guestStart()
+ await by('guest-login').click()
+ await p.waitForURL(/#login$/)
+ await by('auth-switch').click()
+ await p.waitForURL(/#register$/)
+ await registration()
+ assert.equal(await by('auth-consent').isChecked(),false)
+ assert.equal(await by('auth-guardian').isChecked(),false)
+ await by('auth-login').fill(name)
+ await by('auth-password').fill(pass)
+ await by('auth-submit').click()
+ await p.locator('.studentAuth [role=alert]').filter({hasText:'согласие'}).waitFor()
+ assert.equal(await p.evaluate(()=>sessionStorage.getItem('pulse.cabinet.session')),null)
+ console.log('PASS guest start, optional account, consent required for saving, protected widget and demo')
  await submit(p,'register',name,pass)
  await by('stage-student').waitFor()
  assert.equal(await by('student-login').innerText(),name)
@@ -115,7 +140,7 @@ try{
  await hit(p.getByRole('combobox'))
  await hit(p.getByRole('option').nth(1))
  await p.locator('[name=area]').fill('Информатика')
- await hit('adult')
+ assert.equal(await p.locator('.gAge,[data-testid=adult],[data-testid=minor],[data-testid=guardian]').count(),0)
  await hit('next')
  for(let i=0;i<8;i++){
    await p.locator('[data-testid="review"],[data-testid="example"]:not(:disabled)').first().waitFor()
@@ -135,13 +160,17 @@ try{
  assert.equal(await p.evaluate(x=>[...Object.values(sessionStorage),...Object.values(localStorage)].some(v=>v.includes(x)),pass),false)
  console.log('PASS registration, interview, signed map, autosave')
  const phone=await device(390)
+ await phone.getByTestId('guest-login').waitFor()
+ await checkDownload(phone)
+ await phone.getByTestId('guest-login').click()
+ await phone.getByTestId('auth-switch').click()
  await phone.getByTestId('auth-consent').waitFor()
  await phone.getByRole('link',{name:'Работодателям'}).waitFor()
  assert.equal(await phone.getByTestId('stage-student').count(),0)
- await shot(phone,'register-mobile')
+ await checkWidth(phone)
  await phone.setViewportSize({width:320,height:568})
  await checkDownload(phone)
- await shot(phone,'register-compact')
+ await checkWidth(phone)
  await phone.setViewportSize({width:390,height:844})
  await submit(phone,'register',name.toLowerCase(),pass,409)
  await phone.getByTestId('auth-switch').click()
@@ -171,7 +200,7 @@ try{
  const legacyBy=id=>legacy.getByTestId(id)
  const resp=await legacy.request.post(new URL('/api/v1/cabinet/create',url).href,{data:{consent:true}})
  const oldCabinet=await resp.json()
- await legacyBy('auth-switch').click()
+ await legacyBy('guest-login').click()
  await legacyBy('auth-legacy').click()
  await legacyBy('legacy-key').fill(oldCabinet.token)
  await legacyBy('legacy-enter').click()
@@ -185,22 +214,27 @@ try{
  const state=key=>legacy.request.get(new URL('/api/v1/cabinet/me',url).href,{headers:{Authorization:'Bearer '+key}})
  assert.equal((await state(oldCabinet.token)).status(),401)
  assert.equal((await (await state(bearer)).json()).id,oldCabinet.state.id)
- await legacyBy('stage-school').click()
- await legacy.getByRole('combobox').click()
- await legacy.getByRole('option').nth(1).click()
- await legacyBy('minor').click()
- await legacyBy('next').click()
- await legacy.getByRole('alert').getByText(/согласие/).or(legacy.locator('.error').filter({hasText:'согласие'})).first().waitFor()
- await legacyBy('guardian').click()
- await legacyBy('next').click()
- await legacyBy('interview').waitFor()
- const minor=await (await state(bearer)).json()
+ // Guardian consent belongs to registration. Choosing a school never declares a user's age.
+ const child=await device(390)
+ const childBy=id=>child.getByTestId(id)
+ await childBy('guest-login').click()
+ await childBy('auth-switch').click()
+ await submit(child,'register','child_'+name,pass,200,'auth-guardian')
+ await childBy('student-login').waitFor()
+ const childToken=await child.evaluate(()=>sessionStorage.getItem('pulse.cabinet.session'))
+ const minor=await (await state(childToken)).json()
  assert.equal(minor.guardian&&minor.minor,true)
- const revoke=await legacy.request.post(new URL('/api/v1/cabinet/guardian',url).href,{headers:{Authorization:'Bearer '+bearer},data:{agree:false}})
+ await childBy('stage-school').click()
+ await child.getByRole('combobox').click()
+ await child.getByRole('option').nth(1).click()
+ assert.equal(await child.locator('.gAge,[data-testid=guardian]').count(),0)
+ await childBy('next').click()
+ await childBy('interview').waitFor()
+ const revoke=await child.request.post(new URL('/api/v1/cabinet/guardian',url).href,{headers:{Authorization:'Bearer '+childToken},data:{agree:false}})
  assert.equal(revoke.status(),200)
- await legacy.reload()
- await legacy.getByText('Кабинет приостановлен').waitFor()
- assert.equal(await legacyBy('interview').count(),0)
+ await child.reload()
+ await child.getByText('Кабинет приостановлен').waitFor()
+ assert.equal(await childBy('interview').count(),0)
  assert.deepEqual(errors,[])
  console.log('PASS old key migration, guardian consent and suspension')
 }finally{await browser.close()}

@@ -10,12 +10,13 @@ import os
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import Field, StrictInt, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
 import economy
+import guest_access
 import student_auth
 from cabinet import no_store
 from cabinet_store import DB_ERRORS, archive, tenant, test_hr_session
@@ -89,10 +90,26 @@ def client_ip(request):
         return None
 
 
+class GuestRequest(Strict):
+    """Only an empty object is accepted. The server chooses the guest ID."""
+
+
+@router.post("/guest")
+def guest_profile(data: GuestRequest, request: Request, response: Response):
+    return guest_access.open_profile(request, response)
+
+
 def require_student(request):
     if test_hr_session.get():
         return  # The middleware has already verified the signed employer demo pass.
     values = request.headers.getlist("Authorization")
+    if not values and guest_access.allows(request):
+        call = current.get()
+        if call is not None:
+            # The middleware runs this check in a worker. Mutate its request-
+            # local object so the calling async task sees the same decision.
+            call.guest = True
+            return
     kind, _, token = (values[0] if len(values) == 1 else "").partition(" ")
     if kind.lower() != "bearer" or not token.startswith(student_auth.SESSION_PREFIX) or len(token)>256:
         raise HTTPException(401, "Сначала зарегистрируйся или войди в аккаунт.")
@@ -149,9 +166,15 @@ class Call:
     refused: int = 0
     review_batches: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    guest: bool = False
 
 
 current: ContextVar[Call | None] = ContextVar("pulse_site_call", default=None)
+
+
+def is_guest() -> bool:
+    call = current.get()
+    return call is not None and call.guest
 
 
 def ai_automatic_disabled():
@@ -162,6 +185,8 @@ async def admit_ai():
     call = current.get()
     if call is None:
         return True  # Non-HTTP workers have no visitor.
+    if call.guest:
+        return False  # Local curriculum only. Do not spend or reset the IP quota.
     async with call.lock:
         # A Git review is one portfolio operation with up to three pairs of
         # fragments. Do not reserve a chat message or emit a remaining header.
