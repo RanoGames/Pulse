@@ -6,7 +6,8 @@ import {identity,project,turnView} from './SphericalView'
 import {planetMap,planetColor,PlanetStill} from './PlanetPalette'
 import {usePlanetSeed} from './PlanetIdentity'
 import {flightMs} from './PlanetArrival'
-import {citySite,cityModel,lessonSites as sites,type OrbitCity} from './CitySite'
+import {cityPatch,lessonSites as sites,type OrbitCity} from './CitySite'
+import {surfaceCity} from './SurfaceCity'
 import {chapterCount} from './LegacyCity'
 
 const tau=2*Math.PI
@@ -56,8 +57,8 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
     const plane=system.querySelector<HTMLElement>('.orbitalA')!
     const ring=system.querySelector<SVGElement>('.orbitProgress')
     const marker=system.querySelector<HTMLButtonElement>('.cityMarker')
-    const town=marker&&citySite(tone,seed)
-    const drawCity=marker&&cityModel(marker.querySelector('canvas')!)
+    const town=marker&&cityPatch(tone,seed)
+    const drawCity=marker&&town&&surfaceCity(marker.querySelector('canvas')!,town,seed,chapterCount)
     let earthRadius=0
     let pins=Array.from(system.querySelectorAll<HTMLButtonElement>('.studyPin'))
     const state=local.current,media=matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)')
@@ -137,8 +138,10 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
         marker.style.top=(50+y*34.5)+'%'
         marker.style.opacity=String(fade)
         marker.style.pointerEvents=fade>.28?'auto':'none'
-        marker.style.setProperty('--city-scale',String(.52+.48*Math.max(0,z)))
-        if(fade>0)drawCity(Math.min(4,Number(marker.dataset.level??4)),x,y)
+        if(fade>0&&!blocked){
+          const animate=!quiet&&!state.paused&&!drag&&!hints.visible&&!flight
+          drawCity(Number(marker.dataset.level??chapterCount),state.view,state.spin,location,animate)
+        }
       }
       system.dataset.pitch=(pitch%tau).toFixed(3)
       system.dataset.yaw=(yaw%tau).toFixed(3)
@@ -488,7 +491,7 @@ export function Orbit({tone,formation=1,pose,marks=[],open,percent,arrival:sourc
     {hasCity&&city&&<button type="button" className="cityMarker" data-testid="city-marker" data-level={city.level}
       aria-label={city.level===undefined?'Исследовать город Аврора':'Открыть город Аврора. Уровень '+city.level+' из '+chapterCount}
       onClick={e=>{if(!e.detail||!suppressClick.current)city.open()}}>
-      <canvas width={128} height={128} aria-hidden="true"/>
+      <canvas width={256} height={256} aria-hidden="true"/>
       <span className="pinText" aria-hidden="true"><b>Аврора{city.level!==undefined&&' · уровень '+city.level+' из '+chapterCount}</b>Перейти в город</span>
     </button>}
   </div>

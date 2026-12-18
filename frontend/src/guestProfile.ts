@@ -2,10 +2,13 @@ import type {Journey,Session} from './api'
 import {session} from './cabinetClient'
 import {demoHeaders,demoStudent,partnerSuffix} from './demoStudent'
 import {embeddedStudent,getStudentId} from './StudentStorage'
+import {guestPlanet} from './PlanetIdentity'
+import {chapterCount,cityChange,connectGuestCities} from './gameStorage'
+import {sunChange} from './sunActivity'
 
 // A guest id partitions browser data. Only the server-issued HttpOnly cookie
 // authorizes guest requests. Account tokens and HR demo passes never go here.
-type Guest={id:string,draft?:Session,map?:Journey,last?:string}
+type Guest={id:string,draft?:Session,map?:Journey,last?:string,clearCities:()=>Promise<void>}
 type RecordValue={key:CryptoKey,iv:Uint8Array<ArrayBuffer>,ciphertext:ArrayBuffer}
 let profile:Guest|undefined
 let opening:Promise<void>|undefined
@@ -53,6 +56,68 @@ async function record(id:string,value?:RecordValue|null){
     })
   }finally{db.close()}
 }
+
+// Keep only 36 small counters, never submissions or server credits. A separate
+// key lets two tabs advance different cities without replacing each other's
+// scores, and keeps game writes independent of encrypted map revisions.
+async function openCities(id:string){
+  const owner=scope+':'+id,seed=guestPlanet(),key=owner+':cities:'+seed
+  const levels=new Uint8Array(37) // catalogue ids are 1-based
+  const current=()=>guestId()===id
+  async function exchange(tone=0,next=0){
+    const db=await database()
+    try{
+      return await new Promise<Uint8Array>((resolve,reject)=>{
+        const tx=db.transaction(store,tone?'readwrite':'readonly')
+        const table=tx.objectStore(store)
+        const req=table.get(key)
+        let row:Uint8Array
+        req.onsuccess=()=>{
+          const value=req.result
+          row=value instanceof Uint8Array&&value.length===levels.length&&!value.some(n=>n>chapterCount)
+            ?value:new Uint8Array(levels.length)
+          if(tone&&next>row[tone]){
+            row[tone]=next
+            table.put(row,key)
+          }
+        }
+        tx.oncomplete=()=>resolve(row)
+        tx.onabort=()=>reject(tx.error)
+      })
+    }finally{db.close()}
+  }
+  const notify=()=>{
+    window.dispatchEvent(new Event(cityChange))
+    window.dispatchEvent(new Event(sunChange))
+  }
+  const unavailable=()=>setStorage('unavailable')
+  await exchange().then(row=>levels.set(row)).catch(unavailable)
+  let channel:BroadcastChannel|undefined
+  try{channel=new BroadcastChannel(key)}catch{/* Refresh on focus instead. */}
+  function refresh(){
+    if(!current())return
+    writes=writes.then(async()=>{
+      const row=await exchange()
+      if(!current()||!levels.some((level,i)=>level!==row[i]))return
+      levels.set(row)
+      notify()
+    }).catch(unavailable)
+  }
+  if(channel)channel.onmessage=refresh
+  else window.addEventListener('focus',refresh)
+  connectGuestCities({owner,seed,levels,current,save(tone,next){
+    writes=writes.then(async()=>{
+      await exchange(tone,next)
+      channel?.postMessage('changed')
+    }).catch(unavailable)
+  }})
+  return async()=>{
+    levels.fill(0)
+    if(current())notify()
+    await record(id+':cities:'+seed,null)
+    channel?.postMessage('changed')
+  }
+}
 const additionalData=(id:string)=>encoder.encode(scope+':'+id)
 async function load(id:string){
   const saved=await record(id)
@@ -81,8 +146,9 @@ async function start(){
   const {id}=await response.json()
   if(typeof id!=='string'||!/^[a-f0-9]{16}$/.test(id))throw Error('Не удалось открыть гостевой профиль.')
   const snapshot=await load(id).catch(()=>{setStorage('unavailable');return undefined})
+  const clearCities=await openCities(id)
   if(canStart()){
-    profile={id,...snapshot}
+    profile={id,clearCities,...snapshot}
     if(snapshot)setStorage('saved')
   }
 }
@@ -131,9 +197,10 @@ export async function clearGuest(){
   if(!guest)return
   guest.draft=undefined
   guest.last=undefined
-  if(!guest.map)return
   guest.map=undefined
-  writes=writes.then(()=>exclusive(async()=>{await record(guest.id,null)})).then(()=>{
+  writes=writes.then(()=>exclusive(async()=>{
+    await Promise.all([record(guest.id,null),guest.clearCities()])
+  })).then(()=>{
     if(!guest.map)setStorage('empty')
   }).catch(()=>{
     if(!guest.map)setStorage('clear-failed')
