@@ -5,6 +5,17 @@
 .studentWait{min-height:90dvh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;text-align:center;padding:24px}
 .gallery .authEmployer{display:inline-flex;align-items:center;gap:8px;font-size:.95rem;font-weight:600;white-space:nowrap;padding:10px 15px;border-radius:100px;color:var(--green);text-decoration:none}
 .gallery .authEmployer:hover{background:var(--accent-soft)}
+.studentWelcome .gHeader{flex-wrap:wrap;row-gap:6px;padding-block:8px}
+.studentWelcome .gToolbar{margin-inline-start:auto}
+.studentWelcome .authDownload{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+  padding:10px 18px;border-radius:100px;background:var(--accent-soft);color:var(--green);
+  font-size:.95rem;font-weight:600;text-decoration:none
+}
+.studentWelcome .authDownload:hover{background:var(--accent-primary);color:var(--text-inverse)}
+@media(max-width:900px){.studentWelcome .welcomeBrand>span{display:none}}
+@media(max-width:620px){.studentWelcome .authDownload{flex-basis:100%}}
+@media(display-mode:standalone),(display-mode:minimal-ui){.studentWelcome .authDownload{display:none}}
 .studentAuth p.authPrivacy{margin:16px 0 0;font-size:.84rem;line-height:1.45;color:var(--muted)}
 .gallery .studentLogin{font-weight:600;color:var(--green);max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cbStudent .loginCard{display:flex;align-items:center;gap:14px;min-width:0;flex-wrap:wrap}

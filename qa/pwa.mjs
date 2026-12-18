@@ -1,18 +1,28 @@
 import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
 import {createServer} from 'node:http'
 import {mkdir} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {launchBrowser} from './browser.mjs'
 import {url} from './checks.mjs'
 
+assert.equal(process.env.PULSE_QA_DISPOSABLE,'1')
+assert.equal(url.hostname,'127.0.0.1')
+async function openAccount(page){
+ await page.goto(url.href)
+ await page.getByTestId('auth-login').fill('pwa_'+randomBytes(6).toString('hex'))
+ await page.getByTestId('auth-password').fill(randomBytes(15).toString('hex'))
+ await page.getByTestId('auth-consent').check()
+ await page.getByTestId('auth-submit').click()
+ await page.getByTestId('stage-school').waitFor()
+}
 const browser=await launchBrowser()
 let fixture
 try{
  const context=await browser.newContext({locale:'ru-RU',viewport:{width:390,height:844},reducedMotion:'reduce'})
  const p=await context.newPage()
  p.setDefaultTimeout(7500)
- await p.goto(url.href)
- await p.getByTestId('stage-school').waitFor()
+ await openAccount(p)
  const output=new URL('../output/',import.meta.url)
  await mkdir(output,{recursive:true})
  const id=name=>p.getByTestId('pwa-'+name)
@@ -61,7 +71,7 @@ try{
  assert.equal(await id('install').count(),0)
  const iphone=await browser.newPage({viewport:{width:375,height:812},locale:'ru-RU',userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'})
  iphone.setDefaultTimeout(7500)
- await iphone.goto(url.href)
+ await openAccount(iphone)
  await iphone.getByTestId('pwa-install').click()
  await iphone.getByRole('dialog',{name:'Пульс на телефоне'}).getByText(/Safari/).waitFor()
  await iphone.screenshot({path:fileURLToPath(new URL('pwa-iphone-guide.png',output)),animations:'disabled'})
@@ -72,7 +82,7 @@ try{
  await iphone.close()
  const android=await browser.newPage({viewport:{width:390,height:844},locale:'ru-RU'})
  android.setDefaultTimeout(7500)
- await android.goto(url.href)
+ await openAccount(android)
  await android.getByTestId('pwa-install').waitFor()
  await android.evaluate(()=>window.dispatchEvent(new Event('appinstalled')))
  await android.getByTestId('pwa-install').waitFor({state:'detached'})
@@ -126,12 +136,16 @@ try{
 
  // A disposable origin lets us simulate successive releases and an unavailable server.
  const sw=await (await p.request.get(new URL('/sw.js',url).href)).text()
- let release='one',status=200
+ let release='one',status=200,stall=false,attempts=0
  fixture=createServer((req,res)=>{
    if(req.url==='/sw.js'){
      res.setHeader('content-type','text/javascript')
      res.end(sw)
    }else{
+     if(req.url==='/'){
+       attempts++
+       if(stall){stall=false;return}
+     }
      res.writeHead(status,{'content-type':'text/html','cache-control':'max-age=7200'})
      res.end('<!doctype html><title>'+release+'</title><h1>'+release+'</h1>')
    }
@@ -151,9 +165,18 @@ try{
    const r=await p.goto(origin+path)
    assert(!r.fromServiceWorker(),path+' must pass through')
  }
+ release='retry'
+ attempts=0
+ stall=true
+ await p.goto(origin+'/',{timeout:17000})
+ assert.equal(await p.title(),release)
+ assert.equal(attempts,2)
+ console.log('PASS stalled navigation retried once')
  status=503
+ attempts=0
  await p.goto(origin+'/')
  await p.getByRole('heading',{name:'Нет связи с сервером'}).waitFor()
+ assert.equal(attempts,1)
  assert.deepEqual(await p.evaluate(()=>caches.keys()),[])
  console.log('PASS two consecutive updates, excluded routes, server failure, zero cached responses')
 }finally{

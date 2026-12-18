@@ -39,6 +39,14 @@ async function shot(p,title){
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true)
  await p.screenshot({path:fileURLToPath(new URL(title+'.png',reports)),fullPage:true})
 }
+async function checkDownload(page){
+ const link=page.getByRole('link',{name:'Скачать приложение',exact:true})
+ await link.waitFor()
+ assert.equal(await link.getAttribute('href'),'/download/')
+ assert.equal(await link.getAttribute('target'),'_blank')
+ assert.ok(await link.evaluate(a=>a.getBoundingClientRect().bottom<=innerHeight))
+ await link.click({trial:true})
+}
 async function submit(p,action,login,password,expected=200){
  const by=id=>p.getByTestId(id)
  await by('auth-login').fill(login)
@@ -65,7 +73,13 @@ try{
    await p.getByText(/IP-адрес/).waitFor()
  }
  await requiresAccount()
+ await checkDownload(p)
  await shot(p,'register')
+ for(const client of ['?desktop=windows','?desktop=linux','?mobile=android']){
+   await p.goto(new URL(client,url).href)
+   await requiresAccount()
+   assert.equal(await by('auth-download').count(),0)
+ }
  for(const path of ['#profile','#start','#paths','#ranking/all','?study=1','?assistant=1','/embed']){
    await p.goto(new URL(path,url).href)
    await requiresAccount()
@@ -126,11 +140,13 @@ try{
  assert.equal(await phone.getByTestId('stage-student').count(),0)
  await shot(phone,'register-mobile')
  await phone.setViewportSize({width:320,height:568})
+ await checkDownload(phone)
  await shot(phone,'register-compact')
  await phone.setViewportSize({width:390,height:844})
  await submit(phone,'register',name.toLowerCase(),pass,409)
  await phone.getByTestId('auth-switch').click()
  await phone.waitForURL(/#login$/)
+ await checkDownload(phone)
  await submit(phone,'login',name,pass+'x',401)
  await submit(phone,'login',name.toLowerCase(),pass)
  await phone.locator('.gStep .gCheck[aria-checked=true]').first().waitFor()
