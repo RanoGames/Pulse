@@ -21,9 +21,9 @@ export function summaryFor(j:Journey,t:Track){
 }
 
 type Directory={directions:{id:string,title:string,skills:string[]}[],limit:number}
-type Props={journey:Journey,select:(t:Track,flight?:PlanetFlight)=>void,add:(j:Journey)=>void,busy:boolean,openRanking?:()=>void}
-export default function Pathways({journey:j,select,add,busy,openRanking}:Props){
-  const [directory,show]=useState(false)
+type Props={journey:Journey,select:(t:Track,flight?:PlanetFlight)=>void,add:(j:Journey)=>void,busy:boolean,openRanking?:()=>void,catalogOnly?:boolean}
+export default function Pathways({journey:j,select,add,busy,openRanking,catalogOnly=false}:Props){
+  const [directory,show]=useState(catalogOnly)
   const [catalog,store]=useState<Directory>()
   const [query,search]=useState('')
   const [filter,filterBy]=useState('')
@@ -51,16 +51,19 @@ export default function Pathways({journey:j,select,add,busy,openRanking}:Props){
     return ()=>controller.abort()
   },[directory,attempt])
   async function begin(id:string){
-    if(!j.selected||blocked)return
+    // The API needs a reference in the signed plan. A suggested track isn't an enrolment.
+    const reference=j.selected??tracks[0]?.id
+    if(!reference||blocked)return
     const request=new AbortController()
     activeRequest.current=request
     wait(id);warn('')
     try{
-      const {plan}=await planRequest<{plan:Plan}>('add-direction',j.plan,j.selected,j.done[j.selected]??[],{direction_id:id})
+      const {plan}=await planRequest<{plan:Plan}>('add-direction',j.plan,reference,j.done[reference]??[],{direction_id:id})
       if(request.signal.aborted)return
       if(j.plan.signature!==latest.current.plan.signature||!plan.tracks.some(t=>t.id===id))throw Error('Карта изменилась. Выбери направление ещё раз.')
       const current=latest.current
-      add({...current,plan,selected:id,started:[...startedIds(current),id]})
+      add({...current,plan,selected:id,started:[...startedIds(current),id],
+        done:{...current.done,[id]:[]},played:{...current.played,[id]:[]}})
     }catch(e){warn(e instanceof Error?e.message:'Не удалось добавить направление.')}
     finally{wait('')}
   }
@@ -73,7 +76,7 @@ export default function Pathways({journey:j,select,add,busy,openRanking}:Props){
     ...tracks.map(t=>({id:t.id,title:roleTitle(t,tracks),skills:t.skills.map(s=>s.name),track:t})),
     ...(!limitReached&&catalog?catalog.directions.filter(d=>!tracks.some(t=>t.id===d.id)).map(d=>({...d,track:undefined})):[])
   ].filter(d=>normalize([d.title,d.track?.title,...d.skills].join(' ')).includes(normalize(query))))
-  return <section className="phoneSection pathsPage" data-testid="paths-page">
+  return <section className={catalogOnly?'firstDirectory':'phoneSection pathsPage'} data-testid={catalogOnly?'other-catalog':'paths-page'}>
     {!directory?<><h1 tabIndex={-1}>Мои направления</h1>
     <p className="pathCount">В обучении — {started.length} · Пройдено шагов — {count}</p>
     <DirectionSky mode="paths" journey={j} rows={scores} current={j.selected} open={select} scores={scoresById}
@@ -83,12 +86,14 @@ export default function Pathways({journey:j,select,add,busy,openRanking}:Props){
     <button className="gPrimary pathAdd" data-testid="path-add" disabled={blocked} type="button"
       onClick={()=>{show(true);search(filter);warn('')}}>{tracks.length>=36?<Search size={20}/>:<Plus size={20}/>}{tracks.length>=36?'Каталог направлений':'Добавить направление'}</button>
     </>:<>
-      <button type="button" className="phoneParent" disabled={blocked} onClick={()=>show(false)}><ArrowLeft size={17}/>Мои направления</button>
-      <h1 tabIndex={-1}>Каталог направлений</h1>
+      {!catalogOnly&&<>
+        <button type="button" className="phoneParent" disabled={blocked} onClick={()=>show(false)}><ArrowLeft size={17}/>Мои направления</button>
+        <h1 tabIndex={-1}>Каталог направлений</h1>
+      </>}
       <div className="pathDirectory">
         <div className="pathTools">
           <label className="pathSearch"><Search size={18}/><input ref={searchField} aria-label="Поиск направления" data-testid="path-search"
-            value={query} onChange={e=>search(e.target.value)} type="search" placeholder="Поиск"/></label>
+            value={query} onChange={e=>search(e.target.value)} type="search" placeholder={catalogOnly?'Профессия или навык':'Поиск'}/></label>
           {control}
         </div>
         <FitHelp scores={scoresById}/>
