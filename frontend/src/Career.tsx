@@ -4,7 +4,7 @@ import {isHttpsLink} from './safeLink'
 import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,type ReactNode} from 'react'
 import {flyToGlobe,type PlanetFlight} from './PlanetArrival'
 import {FitBadge} from './DirectionFit'
-import {ArrowLeft,ArrowRight,ArrowUpRight,Check,ChevronDown,ChevronRight,Download,Play,X,PenLine,CalendarDays,ChartNoAxesColumn,CheckCheck,BookOpen} from 'lucide-react'
+import {ArrowLeft,ArrowRight,ArrowUpRight,Check,ChevronDown,ChevronRight,Download,Play,X,PenLine,CalendarDays,ChartNoAxesColumn,CheckCheck,BookOpen,Search} from 'lucide-react'
 import {download,exportFile,planRequest,sensitive} from './api'
 import type {Track,Journey,FileKind,Axis,Item,Plan} from './api'
 import Mentor,{type MentorHandle,type MapNavigation} from './Mentor'
@@ -185,7 +185,7 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
  const [position,setPosition]=useState(0)
  const [materialsTarget,setMaterialsTarget]=useState<HTMLDivElement|null>(null)
  const skillsTab=useRef<HTMLButtonElement>(null)
- const [dial,show]=useState<'exports'|'tune'|'material'|'portrait'|'calendar'|'life'|'interview'|'clarify'|'switch'>()
+ const [dial,show]=useState<'exports'|'tune'|'material'|'portrait'|'calendar'|'life'|'interview'|'clarify'|'switch'|'directory'>()
  const [proof,setProof]=useState<{track:Track,skill:Track['skills'][number],focus?:boolean,initial?:Estimate}>()
  const [topicId,setTopicId]=useState<string>()
  function clarify(track:Track,skill:Track['skills'][number],focus=false,initial?:Estimate){
@@ -370,7 +370,7 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
    <button className="gPrimary" data-testid="tune" onClick={()=>tune()}><PenLine size={18}/>Уточнить профиль</button>
    {!restored&&<button className="gText" onClick={()=>{close();edit()}}>К ответам</button>}
  </div>
- const paths=<Pathways journey={j} busy={!!busy} select={choose} openRanking={ranking?()=>ranking.scope(true):undefined} add={next=>{
+ const paths=<Pathways journey={j} catalogOnly={dial==='directory'} busy={!!busy} select={choose} openRanking={ranking?()=>ranking.scope(true):undefined} add={next=>{
     if(!next.selected)return
     save(next);close();undo(undefined);panelShow('plan')
     const added=next.plan.tracks.find(t=>t.id===next.selected)
@@ -379,6 +379,7 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
     else nav.dock?.go('map')
  }}/>
  const shared=<>
+   {dial==='directory'&&<Sheet title="Каталог направлений" close={close} wide>{paths}</Sheet>}
    {dial==='switch'&&<Sheet title="Обучение" close={close} wide><div className="desktopPaths">{paths}</div></Sheet>}
    {dial==='clarify'&&proof&&<Clarification journey={j} {...proof} close={close} apply={plan=>update(afterChange(j,plan,j.selected))}/>}
    {dial==='interview'&&<Suspense fallback={<Sheet title="Готовлю вопросы…" close={close}>{null}</Sheet>}><Rehearsal journey={j} track={plan.tracks.find(r=>r.id===practiceRole)??current} close={close}/></Suspense>}
@@ -600,6 +601,8 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
      <div className="gFoot">
        <button className="gText" onClick={profile} data-testid="portrait"><ChartNoAxesColumn size={18}/>Мои интересы</button>
        {dial!=='portrait'&&<button className="gText" data-testid="tune" onClick={()=>tune()}><PenLine size={16}/>Уточнить профиль</button>}
+       {!embedded&&<button type="button" className="gText otherDirections" data-testid="other-directions" disabled={!!busy}
+         aria-haspopup="dialog" onClick={()=>show('directory')}><Search size={17}/>Другое</button>}
      </div>
    </div>
    {plan.tracks.map((r,i)=>{
