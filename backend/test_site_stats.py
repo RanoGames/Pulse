@@ -104,6 +104,8 @@ def test_git_reviews_preserve_chat_allowance_even_at_zero(monkeypatch):
                     next="Сравни результат с ожидаемым значением.",
                     question="Какую часть проекта ты написал самостоятельно?")
         if "second" in fields:
+            assert set(facts["code_samples"])=={"first","second"}
+            answer["first"]=answer.pop("assessment")
             answer["second"]="Проверь, как работает умножение для нуля."
         return answer
     monkeypatch.setattr(main.app.state,"repository_coach",
