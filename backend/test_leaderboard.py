@@ -1,5 +1,6 @@
 """Standings are scoped, explicitly published and derived from saved work."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 import json
 import secrets
 from threading import Barrier
@@ -195,3 +196,21 @@ def test_parallel_devices_share_a_single_entry_and_game_data_stays_private(api, 
     assert board(api, desktop)["mine"]["score"] == 2
     board(api, desktop, enabled=False)
     assert board(api, phone) == dict(enabled=False, total=0, entries=[], mine=None)
+
+
+def test_full_offline_save_and_calendar_grant_no_ranking_points(api, journey):
+    seed = secrets.token_hex(16)
+    key = register("PrivateActivity", planet_seed=seed)
+    save(key, progress(journey, 1))
+    overall = board(api, key, enabled=True)
+    track = journey["selected"]
+    direction = board(api, key, track)
+    cities = {str(n):10 for n in range(1, 37)}
+    exercises = [f"{kind}-{i}" for kind, n in (("quiz", 3), ("lab", 6), ("interview", 6)) for i in range(n)]
+    state = {"planet_seed":seed, "cities":cities, "practice":{k:exercises for k in cities}, "journals":{}}
+    calendar = {"planet_seed":seed, "days":[str(datetime.now(timezone.utc).date())], "steps":["14/dev-8"]}
+    for path, body in (("/game", state), ("/streak", calendar)):
+        assert api.post(BASE+path, headers=bearer(key), json=body).status_code == 200
+        assert api.post(BASE+path, headers=bearer(key), json={**body, "score":1000}).status_code == 422
+    assert board(api, key) == overall
+    assert board(api, key, track) == direction

@@ -3,7 +3,6 @@ from datetime import date
 import re
 import secrets
 from typing import Literal
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import Field, StrictBool, StrictInt
@@ -80,16 +79,9 @@ def checked_link(value):
     if not value:
         return ""
     # No tokens in query strings, local links or account credentials. Do not fetch the link.
-    try:
-        p = urlsplit(value)
-        if (p.scheme == "https" and p.netloc in ("github.com", "gitverse.ru", "gitlab.com")
-                and not (p.query or p.fragment)
-                and re.fullmatch(r"/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){1,5}/?", p.path)
-                and not set(p.path.split("/")).intersection({".",".."})
-                and not re.search(r"\s|[\x00-\x1f]", value)):
-            return value
-    except ValueError:
-        pass
+    if (re.fullmatch(r"(?ai:https)://(?:github\.com|gitverse\.ru|gitlab\.com)(?:/[A-Za-z0-9_.-]+){2,6}/?", value)
+            and not set(value.split("/")).intersection({".",".."})):
+        return value
     raise HTTPException(422, "Добавь прямую HTTPS-ссылку на проект в GitHub, GitVerse или GitLab без параметров.")
 
 

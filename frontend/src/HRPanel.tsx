@@ -9,6 +9,7 @@ import Voice from './Voice'
 import Sculpture from './Sculpture'
 import Economy from './Economy'
 import {Work} from './Portfolio'
+import {isHttpsLink} from './safeLink'
 import {CandidateReview,DraftAssistant} from './HRAssistant'
 import {ChartColumn} from 'lucide-react'
 
@@ -18,6 +19,7 @@ type Post={id?:string,version:number,active:boolean,kind:Category,title:string,u
 type Catalog={roles:{id:string,title:string}[],skills:string[],items:Post[],demo?:boolean,partner?:Partner}
 type Results={skills:string[],candidates:Candidate[]}
 type Topic='Каталог'|'Кандидаты'|'Приглашения'|'Аналитика'
+const canViewAnalytics=(catalog:Catalog)=>!catalog.demo&&!catalog.partner?.id
 const sections=[['Кандидаты',UsersRound],['Каталог',ClipboardList],['Приглашения',Mail],['Аналитика',ChartColumn]] as const
 const status={pending:'Ожидает ответа',accepted:'Принято',declined:'Отклонено',cancelled:'Отозвано'}
 const topics=['Собеседование','Разбор портфолио','Знакомство с командой']
@@ -92,6 +94,7 @@ function Editor({post,token,catalog,close,save}:{post:Post,token:string,catalog:
   </div>}
   <form className="cbGroup hrEditor" onSubmit={e=>{e.preventDefault();if(!pending&&!drafting&&!closing)void run(async()=>{
     const {id,version,kind,title,url,description,skills,roles,start,end,deadline,city}=item
+    if((url||!vacancy)&&(!isHttpsLink(url)||url.length<10))throw Error('Укажите прямую ссылку HTTPS без логина и пароля.')
     const saved=await request<Post>('/hr/catalog',token,{id,version,kind,title,url,description,roles,skills,active:true,
       ...(['vacancy','internship'].includes(kind)?{accept_partial:!!item.accept_partial}:{}),
       ...(job||dated?{city}:{}),
@@ -228,6 +231,10 @@ export function HRPanel(){
  function reload(){
    run(async()=>{
     const next=await request<Catalog>('/hr/catalog',token)
+    if(section==='Аналитика'&&!canViewAnalytics(next)){
+      enter('Кандидаты')
+      info('Аналитика доступна по основному ключу организатора.')
+    }
     change(next)
     if(!next.items.some(p=>p.id===position&&active(p)))select('')
    })
@@ -267,7 +274,8 @@ export function HRPanel(){
  return <main className="cbScope cbHR" aria-busy={busy}>
   {settings&&<Settings title="Доступность" close={()=>openSettings(false)}><Access access={access} toggle={toggle}/></Settings>}
   <header className="hrTop">{catalog?.demo||catalog?.partner?<div>{mark}<small>{catalog.demo?'Тестовый кабинет':catalog.partner?.name}</small></div>:mark}
-   {catalog&&<div className="cbTabs" role="group" aria-label="Рабочее место">{sections.map(([title,Icon])=>
+   {catalog&&<div className="cbTabs" role="group" aria-label="Рабочее место">{sections
+     .filter(([title])=>title!=='Аналитика'||canViewAnalytics(catalog)).map(([title,Icon])=>
      <button key={title} type="button" aria-pressed={section===title} onClick={()=>enter(title)}><Icon size={16}/>{title}</button>)}</div>}
    <div className="cbLine">
     <button className="hrStar" data-testid="access" aria-label="Доступность" title="Доступность" onClick={()=>openSettings(true)}><Type size={20}/></button>
@@ -284,7 +292,7 @@ export function HRPanel(){
     {feedback}<button className="cbAction" disabled={busy||!token}>{busy?'Открываем…':'Войти'}<ArrowRight size={18}/></button>
     <a className="cbLink" href="/method">Вход для методиста</a>
    </form>
-  </div>:section==='Аналитика'?<Economy token={token}/>:<>
+  </div>:section==='Аналитика'&&canViewAnalytics(catalog)?<Economy token={token}/>:<>
    <div className="hrBody">
     <aside className="hrSide">
      {catalog.partner&&<a className="cbLink" href={studentPath(catalog.partner.id)} target="_blank" rel="noopener noreferrer">
@@ -327,7 +335,7 @@ export function HRPanel(){
       {!items.length&&<div className="hrEmpty"><ClipboardList size={28}/><h3>Здесь появятся публикации</h3><p>Добавьте запись. Пульс выделит навыки по описанию, и вы сможете их проверить.</p></div>}
       <div className="hrPosts">{items.slice(0,page).map(p=><article className="hrPost" key={p.id}>
        <small>{types[p.kind]} · {active(p)?'Опубликовано':p.active?'Завершено':'Снято'}{label(p)&&' · '+label(p)}</small>
-       {p.url?<a href={p.url} rel="noreferrer noopener" target="_blank">{p.title} <ArrowUpRight size={15}/></a>:<h3>{p.title}</h3>}
+       {isHttpsLink(p.url)?<a href={p.url} rel="noreferrer noopener" target="_blank">{p.title} <ArrowUpRight size={15}/></a>:<h3>{p.title}</h3>}
        {p.description.length<=120?<p>{p.description}</p>:<details className="cbFold"><summary>Описание<ChevronDown size={16}/></summary><p>{p.description}</p></details>}
        <div className="hrTags">{p.skills.slice(0,3).map(s=><span key={s}>{s}</span>)}
         {p.skills.length>3&&<details className="cbFold"><summary>Ещё {p.skills.length-3}<ChevronDown size={14}/></summary>

@@ -5,12 +5,12 @@ import re
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit, urlencode, quote
+from urllib.parse import urlencode, quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from icalendar import Calendar, Event
 import hr_partners
-from hr_catalog import event_rows
+from hr_catalog import event_rows, https_link
 
 DEFAULT = Path(__file__).with_name("sber_events.json")
 LOCAL = timezone(timedelta(hours=5))
@@ -72,9 +72,8 @@ def schedule(on: date | None = None, *, db=None):
         try:
             if not all(isinstance(row[k], str) and row[k].strip() for k in ("id","url","title","start","end","description","source")):
                 continue
-            url = urlsplit(row["url"])
             start, end = date.fromisoformat(row["start"]), date.fromisoformat(row["end"])
-            if counts[row["id"]] != 1 or url.scheme != "https" or not url.hostname or url.username or start < on or start >= end:
+            if counts[row["id"]] != 1 or not https_link(row["url"]) or start < on or start >= end:
                 continue
             condition = document_condition(row)
             # Do not forward arbitrary partner file fields into the student map.

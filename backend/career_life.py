@@ -14,7 +14,7 @@ from pydantic import Field, StrictBool
 import career_life_worker as worker
 import events
 import opportunities
-from cabinet import Journey, account, no_store, now, organizer, student, validate
+from cabinet import Journey, account, administrator, no_store, now, student, validate
 import hr_partners
 from cabinet_store import archive, chosen, latest, tenant, test_hr_session
 from interview import ABUSE, HEALTH, INJECTION, PRIVACY, Strict
@@ -272,7 +272,7 @@ def mark_read(body:Mark,owner:str=Depends(student)):
         return save(db,owner,a)
 
 
-@router.get("/hr/outcomes",dependencies=[Depends(organizer)])
+@router.get("/hr/outcomes",dependencies=[Depends(administrator)])
 def totals():
     report={"participants":0,"totals":{key:0 for key in sorted(KINDS)},"subscriptions":0,"notifications":0}
     with archive(write=False) as db:

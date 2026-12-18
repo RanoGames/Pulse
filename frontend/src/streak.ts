@@ -1,9 +1,10 @@
 export const initialFreezes=5
 const dayMs=86400000
 export type StreakLog={days:string[],steps:string[]}
+type StreakTotals={length:number,freezes:number,earned:boolean}
+export type StreakSnapshot=StreakLog&StreakTotals&{today:string}
 
-// Keep the learner's calendar date. UTC is used only to count whole dates
-// across 23- and 25-hour days, never to assign a completion to a day.
+// The standalone design preview is the only mode using the device's day.
 export function localDay(now=new Date()){
   return new Date(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())).toISOString().slice(0,10)
 }
@@ -72,4 +73,14 @@ export function streakFor(log:StreakLog,today:string){
     return {date:date.toISOString().slice(0,10),weekday:date.getUTCDay(),state} as const
   })
   return {length,freezes:initialFreezes-frozen.size,earned:earned.has(now),week}
+}
+
+export function studyCalendar(log:StreakLog,today:string,confirmed?:StreakTotals){
+  const projection=streakFor(log,today)
+  // For a signed-in student the week is a view of the server's days. Neither
+  // a locally recomputed total nor the browser's clock can award a flame.
+  const {length,freezes,earned}=confirmed??projection
+  const end=Date.parse(today)
+  const active=(n:number)=>log.days.filter(d=>d<=today&&end-Date.parse(d)<n*dayMs).length
+  return {length,freezes,earned,week:projection.week,lastWeek:active(7),lastMonth:active(30)}
 }

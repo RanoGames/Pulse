@@ -4,6 +4,7 @@ import {request,useAction} from './Cabinet'
 import {GitProjects,GitReport,type Review} from './GitProjects'
 import {portfolioChanged,projectPoints} from './projectPoints'
 import {demoHeaders} from './demoStudent'
+import {isMaterialLink,isProjectLink} from './safeLink'
 import type {Dialogue,Journey} from './api'
 import {activeThread,chatBook,chatId,updatedBook} from './chatThreads'
 import './Portfolio.css'
@@ -41,7 +42,7 @@ export function Work({item:e}:{item:Evidence}){
    <small>{e.kind} · {showDate(e.when)} · {e.verified?'Подтвердил партнёр':'Со слов студента'}</small>
    <strong>{e.title}</strong><p>{e.summary}</p>
    {e.review?<GitReport report={e.review}/>:!!e.skills.length&&<div className="workSkills">{e.skills.map(s=><span key={s}>{s}</span>)}</div>}
-   {e.url&&<a href={e.url} target="_blank" rel="noopener noreferrer">Открыть проект ↗</a>}
+   {(e.verified?isMaterialLink(e.url):isProjectLink(e.url))&&<a href={e.url} target="_blank" rel="noopener noreferrer">Открыть проект ↗</a>}
  </div>
 }
 export function Portfolio({token,openRanking}:{token:string,openRanking?:()=>void}){
@@ -68,6 +69,7 @@ export function Portfolio({token,openRanking}:{token:string,openRanking?:()=>voi
  function save(){
    if(!draft)return
    run(async()=>{
+    if(draft.url&&!isProjectLink(draft.url))throw Error('Добавь прямую HTTPS-ссылку на проект в GitHub, GitVerse или GitLab без параметров.')
     if(file&&file.size>10*1024*1024)throw Error('Выбери файл до 10 МБ.')
     let data=await request<State>('/portfolio',token,draft)
     const saved=data.items.find(e=>e.id===data.saved)

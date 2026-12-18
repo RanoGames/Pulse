@@ -77,11 +77,14 @@ def test_bad_input_never_echoes_credentials(api, changes):
 
 def test_anonymous_migration_retains_versions_and_invalidates_old_key(api, journey):
     guest = call("/create",data={"consent":True,"planet_seed":SEED})["token"]
+    track = journey["plan"]["tracks"][0]
+    journey["done"] = {track["id"]: [track["steps"][0]["id"]]}
     save(guest,journey)
     published = call("/preferences",guest,{"share":True})
     before = call("/hr",ADMIN)
     calendar = {"planet_seed":SEED,"days":["2025-01-02"],"steps":["1/dev-1234"]}
-    assert api.post(BASE+"/streak",headers=bearer(guest),json=calendar).status_code==200
+    confirmed = api.post(BASE+"/streak",headers=bearer(guest),json=calendar).json()
+    assert confirmed["earned"] and confirmed["length"] == 1
     registered = call("/register",guest,{**FORM,"planet_seed":"a"*32})
     assert registered["state"]=={**published,"login":PAIR["login"]}
     assert call("/hr",ADMIN)==before
@@ -95,7 +98,7 @@ def test_anonymous_migration_retains_versions_and_invalidates_old_key(api, journ
     restored = call("/login",data=PAIR)
     assert call("/versions/1",restored["token"])==journey
     sync = api.post(BASE+"/streak",headers=bearer(restored["token"]),json={**calendar,"days":[]})
-    assert sync.json()["days"]==calendar["days"]
+    assert sync.json()["days"] == confirmed["days"]
     assert call("/me",restored["token"])["login"]==PAIR["login"]
 
 

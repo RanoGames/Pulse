@@ -6,7 +6,9 @@ import {enter,forget,isUnauthorized,registered} from './studentSession'
 import {advanceCity,chapterCount,cityChange,cityKey,cityLevel,gameDirty,journal,previewLevel,saveJournal} from './gameStorage'
 import {exercises,practiceKey,practiceLog,savePractice,sunChange} from './sunActivity'
 
+type Mission={track:string,kind:'city',id:number}
 type Progress={
+  active?:Mission
   planet_seed:string
   cities:Record<string,number>
   practice:Record<string,string[]>
@@ -99,6 +101,9 @@ export function useGameSync(seed:string,enabled:boolean){
     }
     let stopped=false,dirty=false
     let acknowledged:Snapshot|undefined
+    // This lives only during a live session. Restoring a saved city must not
+    // grant a new day in the study calendar.
+    let mission:Mission|undefined
     let running:Promise<void>|undefined
     const current=()=>!stopped&&token===session()&&isAccountPlanet(seed)
     async function exchange(data?:Progress){
@@ -115,8 +120,11 @@ export function useGameSync(seed:string,enabled:boolean){
         const data=await changes(acknowledged)
         if(!current())return
         if(data){
+          const currentMission=mission
+          if(currentMission&&data.cities[currentMission.track]===currentMission.id)data.active=currentMission
           setStatus('saving')
           await exchange(data)
+          if(mission===currentMission)mission=undefined
         }
         // A mission might finish while a previous upload is in flight.
         if(!dirty)break
@@ -135,7 +143,8 @@ export function useGameSync(seed:string,enabled:boolean){
       }
       return running
     }
-    const save=()=>{
+    const save=(event:Event)=>{
+      if(event instanceof CustomEvent&&event.detail?.kind==='city')mission=event.detail
       dirty=true
       void start().catch(()=>{/* Retry from the original local saves. */})
     }

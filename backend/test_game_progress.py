@@ -1,7 +1,9 @@
 """Independent sessions must converge even if an old browser replays its save."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
 
+import streaks
 from cabinet_store import archive
 from test_cabinet import BASE, call, create, isolated, journey, save
 from test_student_auth import PAIR, FORM, SEED, api, bearer
@@ -60,6 +62,29 @@ def test_simultaneous_devices(api):
         list(pool.map(send, range(2)))
     assert game(api, tokens[0]) == {**EMPTY, "map_version":0, "cities":{"14":10},
                                      "practice":{"36":["lab-0","lab-1"]}}
+
+
+def test_only_new_single_live_mission_credits_server_calendar(api, monkeypatch):
+    key = register()
+    phone = call("/login", data=PAIR)["token"]
+    def calendar():
+        return api.get(BASE+"/streak", headers=bearer(phone)).json()
+    game(api, key, {**EMPTY, "cities":{"16":1}, "practice":{"14":["quiz-0"]}})
+    game(api, key, {**EMPTY, "cities":{"14":10}, "active":{"kind":"city","track":"14","id":10}})
+    assert not calendar()["earned"]
+    mission = {**EMPTY, "cities":{"16":2}, "active":{"kind":"city","track":"16","id":2}}
+    assert "active" not in game(api, key, mission)
+    assert calendar()["earned"] and calendar()["length"] == 1
+    tomorrow = streaks.today() + timedelta(days=1)
+    monkeypatch.setattr(streaks, "today", lambda: tomorrow)
+    game(api, phone, mission)
+    game(api, phone, {**mission, "cities":{"16":3}})
+    assert not calendar()["earned"]
+    game(api, phone, {**mission, "cities":{"16":4}, "active":{"kind":"city","track":"16","id":4},
+                      "journals":{"16":{"4":"не пройдено"}}}, 422)
+    assert not calendar()["earned"]
+    game(api, phone, {**mission, "cities":{"16":4}, "active":{"kind":"city","track":"16","id":4}})
+    assert calendar()["earned"] and calendar()["length"] == 2
 
 
 def test_access_and_limits(api, monkeypatch):

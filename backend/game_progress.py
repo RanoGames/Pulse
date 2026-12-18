@@ -1,11 +1,13 @@
 """Private, monotonic city and practice saves. Never an input to the public score."""
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field, StrictInt, StringConstraints
 
 from cabinet import Planet, account, no_store, student
 from cabinet_store import archive, test_hr_session
+from interview import Strict
+from streaks import credit
 from student_auth import LegacyOwner
 
 
@@ -18,10 +20,17 @@ Note = Annotated[str, StringConstraints(strict=True, min_length=1, max_length=90
                                       pattern=r"^[^\x00-\x09\x0b-\x1f\x7f]+$")]
 
 
+class Mission(Strict):
+    track: Track
+    kind: Literal["city"]
+    id: Annotated[StrictInt, Field(ge=1, le=10)]
+
+
 class Game(Planet):
     cities: dict[Track, Level]
     practice: dict[Track, Annotated[list[Exercise], Field(max_length=15)]]
     journals: dict[Track, dict[Stage, Note]]
+    active: Mission | None = None
 
 
 def _student(db, owner):
@@ -59,6 +68,11 @@ def save_game(data: Game, owner: str = Depends(student)):
         changed = False
         for track, level in data.cities.items():
             if level > cities.get(track, 0):
+                # Importing a save, replaying an old sync or jumping straight
+                # to a later chapter does not count as today's activity.
+                active = data.active
+                if active and active.track == track and active.id == level == cities.get(track, 0) + 1:
+                    credit(user)
                 cities[track] = level
                 changed = True
         for track, exercises in data.practice.items():

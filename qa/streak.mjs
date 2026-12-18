@@ -1,7 +1,7 @@
 // Node 22.18+ or 24, from the repository root: node qa/streak.mjs
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {creditDay,localDay,mergeStreaks,readStreak,streakFor} from '../frontend/src/streak.ts'
+import {creditDay,localDay,studyCalendar,readStreak,streakFor} from '../frontend/src/streak.ts'
 
 const blank=()=>readStreak(null)
 const reload=log=>readStreak(JSON.stringify(log))
@@ -66,12 +66,14 @@ test('Местная полночь, високосный февраль и пе
   assert.deepEqual(stats(autumn,'2026-10-26'),[2,true,4])
 })
 
-test('Офлайн и сервер объединяют даты и шаги независимо от порядка ответов',()=>{
-  const phone=creditDay(creditDay(blank(),'2026-02-01','14/first'),'2026-02-03')
-  const laptop=creditDay(creditDay(blank(),'2026-02-02','16/second'),'2026-02-03')
-  const merged=mergeStreaks(phone,laptop)
-  assert.deepEqual(merged,mergeStreaks(laptop,phone))
-  assert.deepEqual(merged,mergeStreaks(merged,phone))
-  assert.deepEqual(stats(merged,'2026-02-03'),[3,true,5])
-  assert.deepEqual(creditDay(merged,'2026-02-04','16/second'),merged)
+test('В профиле длина серии и заморозки берутся из подтверждённого итога',()=>{
+  const days=['2026-02-01','2026-02-03']
+  const confirmed={length:1,freezes:2,earned:true}
+  const card=studyCalendar({days,steps:[]},'2026-02-03',confirmed)
+  assert.equal(card.length,confirmed.length)
+  assert.equal(card.freezes,confirmed.freezes)
+  assert.equal(card.earned,confirmed.earned)
+  assert.equal(card.week.at(-1).date,'2026-02-03')
+  assert.equal(card.lastWeek,2)
+  assert.equal(card.lastMonth,2)
 })

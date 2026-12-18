@@ -1,41 +1,36 @@
 import {createContext,useContext,useEffect,useMemo,useState} from 'react'
 import {ChevronDown,Flame,Snowflake} from 'lucide-react'
-import {creditDay,initialFreezes,localDay,readStreak,streakFor,type StreakLog} from './streak'
+import {creditDay,initialFreezes,localDay,readStreak,studyCalendar,type StreakLog,type StreakSnapshot} from './streak'
 import {usePlanetSeed} from './PlanetIdentity'
 import {energize,type SunActivity} from './sunActivity'
 import './StudyStreak.css'
 
 // The local design viewer has a tab-only calendar and no cabinet access.
-export const StreakOwner=createContext('')
 export const previewKey='pulse.preview.streak.v1'
+export const StreakOwner=createContext<StreakSnapshot|typeof previewKey|undefined>(undefined)
 export const earnedEvent='pulse:streak-earned'
-const update='pulse:streak-changed'
-const fallback=new Map<string,string>()
-const storage=(key:string)=>key===previewKey?sessionStorage:localStorage
-export function loadStreak(key:string){
-  let raw=fallback.get(key)
-  if(key&&raw===undefined){
-    try{raw=storage(key).getItem(key)??undefined}catch{/* Private browsing. */}
-  }
-  return readStreak(raw??null)
+let previewFallback:string|undefined
+function loadPreview(){
+  try{return readStreak(previewFallback??sessionStorage.getItem(previewKey))}
+  catch{return readStreak(previewFallback??null)}
 }
-
-export function saveStreak(key:string,log:StreakLog){
+function savePreview(log:StreakLog){
   const raw=JSON.stringify(log)
-  try{storage(key).setItem(key,raw);fallback.delete(key)}catch{fallback.set(key,raw)}
-  window.dispatchEvent(new Event(update))
+  try{sessionStorage.setItem(previewKey,raw);previewFallback=undefined}catch{previewFallback=raw}
 }
 
 export function useRecordStudy(){
-  const key=useContext(StreakOwner)
+  const owner=useContext(StreakOwner)
   const seed=usePlanetSeed()
   return (step?:string,activity?:SunActivity)=>{
     if(activity)energize(seed,activity)
-    if(!key)return
-    const log=loadStreak(key)
-    const next=creditDay(log,localDay(),step)
-    if(next===log)return
-    saveStreak(key,next)
+    if(owner===previewKey){
+      const log=loadPreview()
+      const next=creditDay(log,localDay(),step)
+      if(next===log)return
+      savePreview(next)
+    }
+    // A refresh hint only. The server records completion on the actual save.
     window.dispatchEvent(new Event(earnedEvent))
   }
 }
@@ -48,16 +43,11 @@ export function dayCount(n:number){
 }
 
 export function useStudyCalendar(){
-  const key=useContext(StreakOwner)
+  const owner=useContext(StreakOwner)
+  const preview=owner===previewKey
   const [revision,refresh]=useState(0)
-  const today=localDay()
-  const current=useMemo(()=>{
-    const log=loadStreak(key)
-    const active=(n:number)=>log.days.filter(d=>d<=today&&Date.parse(today)-Date.parse(d)<n*86400000).length
-    return {...streakFor(log,today),lastWeek:active(7),lastMonth:active(30)}
-  },[key,today,revision])
   useEffect(()=>{
-    if(!key)return
+    if(!preview)return
     let timer:number
     function sync(){
       refresh(n=>n+1)
@@ -66,24 +56,27 @@ export function useStudyCalendar(){
       const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
       timer=window.setTimeout(sync,tomorrow.getTime()-now.getTime()+50)
     }
-    function changed(e:StorageEvent){if(e.key===key||e.key===null)sync()}
     sync()
-    window.addEventListener(update,sync)
-    window.addEventListener('storage',changed)
+    window.addEventListener(earnedEvent,sync)
     document.addEventListener('visibilitychange',sync)
     return ()=>{
       clearTimeout(timer)
-      window.removeEventListener(update,sync)
-      window.removeEventListener('storage',changed)
+      window.removeEventListener(earnedEvent,sync)
       document.removeEventListener('visibilitychange',sync)
     }
-  },[key])
-  return {key,current}
+  },[preview])
+  return useMemo(()=>{
+    if(!owner)return {key:'',today:'',current:{length:0,freezes:0,earned:false,week:[],lastWeek:0,lastMonth:0}}
+    if(owner===previewKey){
+      const today=localDay()
+      return {key:previewKey,today,current:studyCalendar(loadPreview(),today)}
+    }
+    return {key:'account',today:owner.today,current:studyCalendar(owner,owner.today,owner)}
+  },[owner,revision])
 }
 
 export default function StudyStreak({profile=false}:{profile?:boolean}){
-  const {key,current}=useStudyCalendar()
-  const today=localDay()
+  const {key,current,today}=useStudyCalendar()
   if(!key)return null
   const {length,earned,freezes,week}=current
   const reserve='Заморозки · '+freezes+' из '+initialFreezes
@@ -108,7 +101,7 @@ export default function StudyStreak({profile=false}:{profile?:boolean}){
       })}
     </div>
     <div className="streakNote">
-      {key===previewKey&&<span>Демо · Отметки останутся в этой вкладке.</span>}
+      {key===previewKey?<span>Демо · Отметки останутся в этой вкладке.</span>:<span>Дни считаются по времени Екатеринбурга (UTC+5).</span>}
       <strong>{earned?'Сегодня огонёк уже твой.':!length&&!freezes?'Серия прервалась.':'Зажги огонёк сегодня.'}</strong>{' '}
       {earned?'Следующий можно получить завтра.':'Выполни задание в любом направлении или в игре.'}
       <span>{freezes?'За каждый пропуск уходит одна заморозка. В длину серии входят только дни с заданиями.':'Заморозки закончились. После пропуска серия начнётся заново.'}</span>

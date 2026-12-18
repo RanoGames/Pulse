@@ -1,4 +1,5 @@
 import {demoHeaders} from './demoStudent'
+import {isMaterialLink} from './safeLink'
 import {createPortal} from 'react-dom'
 import {useEffect,useImperativeHandle,useLayoutEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {ArrowUp,ArrowUpRight,Check,Copy,ChevronRight,FileUp,MessagesSquare,Presentation,RotateCcw,X,UserRound,ArrowLeft,ChevronDown,BookOpen,CalendarClock,ListChecks,BriefcaseBusiness,Bell,Sparkles,Mic2} from 'lucide-react'
@@ -127,7 +128,7 @@ function MessageBody({message:x,latest}:{message:Chat,latest:boolean}){
 }
 function Links({items,discuss}:{items:LinkItem[],discuss?:(item:LinkItem)=>void}){
  return <div>{items.map(i=><div key={i.id} className={discuss?'discussLink':undefined}>
-   {i.url?<a target="_blank" rel="noopener noreferrer" className="mLink" href={i.url}>
+   {isMaterialLink(i.url)?<a target="_blank" rel="noopener noreferrer" className="mLink" href={i.url}>
     <span>{i.reason&&<small>{i.reason}</small>}{i.title}</span><ArrowUpRight size={17}/></a>:
     <span className="mLink"><span><small>Пульс · Работа</small>{i.title}</span></span>}
    {discuss&&<button type="button" className="softAction" data-testid="feed-discuss" onClick={()=>discuss(i)} aria-label={'Обсудить «'+i.title+'» с ИИ'} title="Обсудить с ИИ"><MessagesSquare size={18}/></button>}

@@ -50,7 +50,7 @@ def test_hr_demo_does_not_read_live_dialogs(tmp_path, monkeypatch):
     call(session())
     assert report()["dialogs"]==1
     result=client.get(root+"hr/economy",headers={"Authorization":"Bearer "+key})
-    assert result.status_code==200 and result.json()["dialogs"]==0
+    assert result.status_code==403
     assert report()["dialogs"]==1
 
 

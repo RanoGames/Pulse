@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {ArrowUpRight,CalendarPlus,Eye,ChevronDown} from 'lucide-react'
 import {calendarLinks,StaleCalendarError,type CalendarLinks,type Plan} from './api'
+import {isHttpsLink} from './safeLink'
 
 type Props={
  plan:Plan,trackId:string,done:string[],busy:string,
@@ -29,7 +30,7 @@ export default function CalendarActions({plan,trackId,done,busy,file,refresh}:Pr
      .finally(()=>clearTimeout(timer))
    return ()=>{active=false;clearTimeout(timer);controller.abort()}
  },[plan,trackId,done,retry])
- const available=providers.filter(([id])=>links?.[id])
+ const available=providers.filter(([id])=>isHttpsLink(links?.[id]))
  return <>
   <div className="calendarActions">
    <button data-testid="ics" className="send" disabled={!!busy} onClick={async()=>setDownloaded(await file('next.ics'))}>

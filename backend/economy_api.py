@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from pydantic import Field, StrictInt
 
 import economy
-from cabinet import organizer
+from cabinet import administrator
 from cabinet_store import DB_ERRORS
 from interview import Strict
 from routes import Export, resolve
@@ -26,10 +26,8 @@ class Budget(Strict):
     rate: float = Field(ge=0,le=1_000_000, allow_inf_nan=False, strict=True)
 
 
-@router.post("/hr/economy/policy",dependencies=[Depends(organizer)])
+@router.post("/hr/economy/policy",dependencies=[Depends(administrator)])
 def configure(data:Budget,response:Response):
-    if economy.test_hr_session.get():
-        raise HTTPException(403,"Для изменения лимитов нужен основной ключ организатора.")
     if data.reserve>data.cap:
         raise HTTPException(422,"Резерв для карты не может превышать лимит.")
     response.headers["Cache-Control"]="private, no-store"
@@ -67,7 +65,7 @@ def left(data:Departure, request:Request):
     return {"ok":True}
 
 
-@router.get("/hr/economy",dependencies=[Depends(organizer)])
+@router.get("/hr/economy",dependencies=[Depends(administrator)])
 def summary(response:Response, days:int=Query(default=30,ge=1,le=365),
             start:date | None=None, end:date | None=None):
     response.headers["Cache-Control"]="private, no-store"

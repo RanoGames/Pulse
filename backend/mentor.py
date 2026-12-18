@@ -7,6 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field, StrictBool, StrictInt
+from starlette.concurrency import run_in_threadpool
 
 import ai_audit
 import career_filter
@@ -1071,6 +1072,15 @@ def quick():
 
 @router.post("/plan/adjust")
 async def adjust(data:Adjust,request:Request):
+    result=await _adjust(data,request)
+    # A timetable change or a replay of earlier role choices is not a quiz.
+    if data.soft and any(row["correct"] for row in result["feedback"]):
+        from streaks import credit_session
+        await run_in_threadpool(credit_session, request)
+    return result
+
+
+async def _adjust(data:Adjust,request:Request):
     snapshot,t,_=resolve(request,data)
     if (len(data.played)>len(t["scene"]) or
         any(not 0<=index<len(scene["choices"]) for index,scene in zip(data.played,t["scene"])) or

@@ -2,6 +2,7 @@ import {useEffect,useState,useRef} from 'react'
 import {ArrowUpRight,Bell,Check,ChevronDown,Copy,Plus,RefreshCw,Send,Trash2,UserRound} from 'lucide-react'
 import type {Journey,Track} from './api'
 import {request,session} from './Cabinet'
+import {isHttpsLink} from './safeLink'
 import './CareerLife.css'
 
 const kinds={interview:'Собеседование',internship:'Стажировка',offer:'Оффер',job:'Выход на работу'}
@@ -134,7 +135,7 @@ export function SubscriptionList({token,restricted,journey,track}:PanelProps){
      {!!data.news.length&&<div className="lfGroup">
       <div className="lfLine"><strong>Новое по подпискам</strong>
         {!!unread.length&&<button disabled={busy} onClick={()=>apply('/read',{ids:unread.map(n=>n.id)},'Прочитано.')}>Прочитать всё</button>}</div>
-      {(more?data.news:data.news.slice(0,3)).map(n=>n.url?<a key={n.id} className="lfNews" href={n.url} target="_blank" rel="noopener noreferrer"
+      {(more?data.news:data.news.slice(0,3)).map(n=>isHttpsLink(n.url)?<a key={n.id} className="lfNews" href={n.url} target="_blank" rel="noopener noreferrer"
         onClick={()=>{if(n.unread)void apply('/read',{ids:[n.id]})}}><span>{n.text}<small>{n.unread?'Новое · ':''}{date(n.when)}</small></span><ArrowUpRight size={17}/></a>:
         <div key={n.id} className="lfRow"><span>{n.text}<small>Пульс · Работа · {date(n.when)}</small></span>
           {n.unread&&<button type="button" disabled={busy} onClick={()=>apply('/read',{ids:[n.id]})}>Прочитано</button>}</div>)}

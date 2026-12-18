@@ -5,6 +5,7 @@ import {Sheet} from './GalleryUI'
 import Voice from './Voice'
 import {useRecordStudy} from './StudyStreak'
 import {studentKey} from './StudentStorage'
+import {isMaterialLink} from './safeLink'
 
 type Feedback={found:string[],missing:string[],hint:string,engine:'gigachat'|'local'}
 type Turn={topic:string,question:string,hint:string,position:number,total:number,feedback?:Feedback}
@@ -75,7 +76,7 @@ export default function Rehearsal({journey:j,track:t,close}:Props){
    {finish?<div className="trySummary" data-testid="interview-summary">
       <h3>{complete===6?'Ты раскрыл все темы':complete?'Полных ответов — '+complete+' из 6':'Начни с одного примера'}</h3>
       <p>{weak.length?weak[0].feedback.hint:'Попробуй рассказать о проекте за минуту.'}</p>
-      {resource&&<a href={resource.url} className="actionTile" target="_blank" rel="noopener noreferrer"><span><small>Потренируйся по карте</small>{resource.title}</span><ArrowUpRight size={18}/></a>}
+      {resource&&isMaterialLink(resource.url)&&<a href={resource.url} className="actionTile" target="_blank" rel="noopener noreferrer"><span><small>Потренируйся по карте</small>{resource.title}</span><ArrowUpRight size={18}/></a>}
       <details><summary>Все 6 ответов <ChevronDown size={16}/></summary>
        {log.map((r,i)=><div className="tryResult" key={i}><strong>{i+1}. {r.topic}</strong><p>{r.feedback.hint}</p></div>)}
       </details>

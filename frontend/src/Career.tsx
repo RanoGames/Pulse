@@ -1,5 +1,6 @@
 import {demoStudent,partnerId} from './demoStudent'
 import {studentKey} from './StudentStorage'
+import {isHttpsLink} from './safeLink'
 import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,type ReactNode} from 'react'
 import {flyToGlobe,type PlanetFlight} from './PlanetArrival'
 import {FitBadge} from './DirectionFit'
@@ -57,7 +58,7 @@ function PracticeReview({track,openItem}:{track:Track,openItem:(s:Item)=>void}){
        <p>{item.task}</p>
        {step>=0?<button type="button" onClick={()=>openItem(track.steps[step])}>
          <span>Шаг {step+1} · {track.steps[step].title}</span><ChevronRight size={16} aria-hidden/>
-       </button>:item.url?.startsWith('https://')&&<a href={item.url} target="_blank" rel="noopener noreferrer">{item.title||'Открыть материал'}<ArrowUpRight size={16} aria-hidden/></a>}
+       </button>:isHttpsLink(item.url)&&<a href={item.url} target="_blank" rel="noopener noreferrer">{item.title||'Открыть материал'}<ArrowUpRight size={16} aria-hidden/></a>}
      </li>
    })}</ol>
  </details>
@@ -550,7 +551,7 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
        <details className="courseEvent" key={track.id}>
          <summary data-testid="tab-event"><CalendarDays size={20}/><span>События<small>{event?event.title:'Новых встреч пока нет'}</small></span><ChevronDown size={18}/></summary>
          <div className="calendar">{event?<><div className="gDate">{event.label}</div>
-           <a href={event.url} target="_blank" rel="noopener noreferrer">{event.title} <ArrowUpRight size={17}/></a>
+           {isHttpsLink(event.url)?<a href={event.url} target="_blank" rel="noopener noreferrer">{event.title} <ArrowUpRight size={17}/></a>:<strong>{event.title}</strong>}
            <p>{event.description}</p><small>{event.source} · {track.event_reason}</small>
            <button className="softAction" onClick={()=>mentor.current?.discuss(event,'event')}><MessagesSquare size={16}/>Обсудить</button>
            <CalendarActions key={JSON.stringify([plan.signature,track.id,done])} plan={plan} trackId={track.id} done={done} busy={busy} file={file} refresh={refresh}/>

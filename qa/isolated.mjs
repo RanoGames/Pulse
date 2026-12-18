@@ -24,6 +24,9 @@ Object.assign(env,{PULSE_HR_TOKEN:hr,PULSE_METHOD_TOKEN:method,PULSE_CABINET_PAR
  PULSE_VOICE_CACHE:join(dir,'voice-cache'),PULSE_AUDIT_MEMORY:'1',PULSE_QA_DIST:dist,
  PULSE_SIGNING_KEY:key(),PYTHONIOENCODING:'utf-8'})
 const voiceTest=process.argv.slice(2).some(s=>s==='voice-ui'||s==='voice-flow')
+if(process.argv.slice(2).includes('partner-permissions')){
+  env.PULSE_HR_PARTNERS=JSON.stringify({studio:{name:'Учебный партнёр',token:key()}})
+}
 const app=spawn(py,['-B','-u','-c',[
  'import socket,uvicorn,threading,sys,os,pathlib,cabinet_store',
  'cabinet_store.HOME=pathlib.Path(os.environ["PULSE_CABINET_DB"]).parent',

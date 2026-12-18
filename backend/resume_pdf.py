@@ -1,7 +1,7 @@
 """Anonymous one-page student résumé. Only allow-listed signed career data is rendered."""
 from io import BytesIO
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import Field, StrictInt
 from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import simpleSplit
@@ -11,6 +11,7 @@ from catalogue import BY_ID
 from events import today
 from handout import B, F, EDGE, GREEN, H, INK, MUTED, PALE, W, fonts, lock
 from routes import Export, resolve
+from student_jobs import validate_answers
 from trajectory import catalog_item
 
 router = APIRouter(prefix="/api/v1/exports", tags=["career"])
@@ -22,13 +23,9 @@ class Resume(Export):
 
 def _results(track, played):
     """Recompute scores from choices. An unplayed answer cannot earn a correct mark."""
-    scenes = track["scene"]
-    if len(played) > len(scenes):
-        raise HTTPException(422, "В этой роли меньше заданий.")
+    validate_answers(track, played)
     outcomes = {}
-    for scene, choice in zip(scenes, played):
-        if not 0 <= choice < len(scene["choices"]):
-            raise HTTPException(422, "Проверь ответы примерки.")
+    for scene, choice in zip(track["scene"], played):
         outcomes[scene["skill"]] = scene["choices"][choice]["correct"]
     # A signed plan can already include adopted results, e.g. after a Telegram hand-off.
     for skill in track["skills"]:
