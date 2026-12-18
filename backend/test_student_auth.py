@@ -79,6 +79,9 @@ def test_anonymous_migration_retains_versions_and_invalidates_old_key(api, journ
     guest = call("/create",data={"consent":True,"planet_seed":SEED})["token"]
     track = journey["plan"]["tracks"][0]
     journey["done"] = {track["id"]: [track["steps"][0]["id"]]}
+    # A saved tick alone no longer earns a day. Retain a genuinely earned one.
+    choices = track["scene"][0]["choices"]
+    journey["played"] = {track["id"]: [next(i for i, choice in enumerate(choices) if choice["correct"])]}
     save(guest,journey)
     published = call("/preferences",guest,{"share":True})
     before = call("/hr",ADMIN)
