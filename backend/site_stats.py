@@ -24,6 +24,7 @@ from interview import Strict
 from method_api import editor
 
 LIMIT = 5
+INTERVIEWS_PER_HOUR = 20
 GIT_REVIEW = "/api/v1/cabinet/repositories/review"
 HARD_LIMIT = ("/api/v1/plan/ask", "/api/v1/cabinet/hr/catalog/draft", "/api/v1/cabinet/hr/review")
 EXHAUSTED = "Для этого IP-адреса использованы все 5 запросов к ИИ. Лимит не обновляется. Разбор Git-проектов, обучение и игра доступны."
@@ -40,6 +41,8 @@ SCHEMA = (
         address_hash TEXT PRIMARY KEY, used INTEGER NOT NULL CHECK(used BETWEEN 1 AND 5))""",
     """CREATE TABLE IF NOT EXISTS pulse_ai_daily (
         day TEXT PRIMARY KEY, accepted BIGINT NOT NULL, denied BIGINT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS pulse_interview_budget (
+        address_hash TEXT PRIMARY KEY, window_start BIGINT NOT NULL, used INTEGER NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS pulse_site_visits (
         visit TEXT PRIMARY KEY, ip TEXT NOT NULL, device TEXT NOT NULL, began BIGINT NOT NULL,
         last_seen BIGINT NOT NULL, seconds INTEGER NOT NULL)""",
@@ -49,10 +52,13 @@ SCHEMA = (
 
 
 def _initialized(db):
-    # Check the latest index so existing installations receive it too.
+    # Older stores may lack either the visit index or the interview budget.
     if db.postgres:
-        return bool(db.execute("SELECT to_regclass('pulse_site_ip_began') AS name").fetchone()["name"])
-    return db.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='pulse_site_ip_began'").fetchone()
+        return db.execute("""SELECT to_regclass('pulse_interview_budget') IS NOT NULL AND
+            to_regclass('pulse_site_ip_began') IS NOT NULL AS ready""").fetchone()["ready"]
+    return db.execute("""SELECT count(*) AS found FROM sqlite_master
+        WHERE (type='table' AND name='pulse_interview_budget')
+        OR (type='index' AND name='pulse_site_ip_began')""").fetchone()["found"] == 2
 
 
 @contextmanager
@@ -121,6 +127,8 @@ def require_student(request):
             raise HTTPException(401, "Войди в аккаунт заново.")
         if state.get("minor") and not state.get("guardian"):
             raise HTTPException(403, "Нужно согласие законного представителя.")
+        if (call := current.get()) is not None:
+            call.minor = bool(state.get("minor"))
 
 
 def needs_student(path):
@@ -158,6 +166,19 @@ def _reserve(ip):
         return LIMIT-row["used"] if row else -1
 
 
+def _reserve_interview(ip):
+    # One row per address, no answers or account identifiers. The conditional
+    # update also serializes simultaneous submissions across app workers.
+    now = int(time.time())
+    with _store() as db:
+        db.execute("DELETE FROM pulse_interview_budget WHERE window_start<=?", (now - 3600,))
+        row = db.execute("""INSERT INTO pulse_interview_budget(address_hash,window_start,used)
+            VALUES (?,?,1) ON CONFLICT(address_hash) DO UPDATE SET used=pulse_interview_budget.used+1
+            WHERE pulse_interview_budget.used<? RETURNING used""",
+            (economy.digest("interview/ip/v1",ip),now,INTERVIEWS_PER_HOUR)).fetchone()
+        return bool(row)
+
+
 @dataclass
 class Call:
     ip: str | None
@@ -167,6 +188,9 @@ class Call:
     review_batches: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     guest: bool = False
+    minor: bool = False
+    interview_consent: bool = False
+    interview_sent: bool = False
 
 
 current: ContextVar[Call | None] = ContextVar("pulse_site_call", default=None)
@@ -185,6 +209,15 @@ async def admit_ai():
     call = current.get()
     if call is None:
         return True  # Non-HTTP workers have no visitor.
+    if call.path == "/api/v1/plan" and call.interview_consent and not call.minor:
+        async with call.lock:
+            if not call.ip or call.interview_sent:
+                return False
+            call.interview_sent = True
+            try:
+                return await run_in_threadpool(_reserve_interview, call.ip)
+            except DB_ERRORS + (ValueError,):
+                return False
     if call.guest:
         return False  # Local curriculum only. Do not spend or reset the IP quota.
     async with call.lock:

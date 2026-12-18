@@ -115,13 +115,13 @@ def direction_fit(portrait):
     return scores
 
 
-def make_profile(req):
+def make_profile(req, *, inferred=None):
     points={key:[] for key in LABELS}
     ranked,blocked,evidence=rank(req)
     role_signals = _role_signals(req, ranked, evidence)
     for tag,text in [("subject",req.education.area),*((a.id,a.text) for a in req.answers)]:
         source,weight=_signal(tag, is_school(req))
-        for key in collect(text):
+        for key in collect(text) | (inferred or {}).get(tag,set()):
             points[key].append((source,weight))
     if req.tests:
         scores=[v/scale for v,scale in ((req.tests.logic,10),(req.tests.numeric,12)) if v is not None]

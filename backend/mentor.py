@@ -38,7 +38,7 @@ FACULTY = {
 }
 
 
-def portrait(req):
+def portrait(req, *, inferred=None):
     # A small set of explicit, correctable signals. Do not copy answers into a portable plan.
     known = {a.id: normalize(a.text) for a in req.answers}
     signals = []
@@ -54,7 +54,7 @@ def portrait(req):
     if "values" in known and priority(req)!="practice":
         signals.append(FORMATS[priority(req)])
     grade = re.fullmatch(r"(?:[5-9]|10|11) класс",req.education.year)
-    return {**calibration.make_profile(req),"signals": signals, "grade": grade.group() if grade else None,
+    return {**calibration.make_profile(req,inferred=inferred),"signals": signals, "grade": grade.group() if grade else None,
             "tests":{k:int(v) if v.is_integer() else v for k,v in req.tests.model_dump(exclude_none=True).items()} if req.tests else {}}
 
 
