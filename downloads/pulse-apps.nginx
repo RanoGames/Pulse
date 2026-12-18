@@ -6,7 +6,7 @@ location = /download/index.html {
     internal;
     charset utf-8;
     add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" always;
-    alias /var/www/pulse-apps/0.1.0/index.html;
+    alias /var/www/pulse-apps/0.1.1/index.html;
     types { }
     default_type text/html;
     add_header X-Content-Type-Options nosniff always;
@@ -36,9 +36,13 @@ location = /download/Pulse-Android.apk.sha256 {
     add_header Cache-Control no-cache always;
 }
 
-location = /download/pulse-track_0.1.0_all.deb {
-    add_header Content-Disposition 'attachment; filename="pulse-track_0.1.0_all.deb"';
-    alias /var/www/pulse-apps/0.1.0/pulse-track_0.1.0_all.deb;
+# Previously shared links should deliver the corrected file.
+location = /download/pulse-track_0.1.0_all.deb { return 302 /download/pulse-track_0.1.1_all.deb; }
+location = /download/pulse-track_0.1.0_all.deb.sha256 { return 302 /download/pulse-track_0.1.1_all.deb.sha256; }
+
+location = /download/pulse-track_0.1.1_all.deb {
+    add_header Content-Disposition 'attachment; filename="pulse-track_0.1.1_all.deb"';
+    alias /var/www/pulse-apps/0.1.1/pulse-track_0.1.1_all.deb;
     types { }
     default_type application/vnd.debian.binary-package;
     add_header X-Content-Type-Options nosniff always;
@@ -47,8 +51,8 @@ location = /download/pulse-track_0.1.0_all.deb {
     add_header Cache-Control no-cache always;
 }
 
-location = /download/pulse-track_0.1.0_all.deb.sha256 {
-    alias /var/www/pulse-apps/0.1.0/pulse-track_0.1.0_all.deb.sha256;
+location = /download/pulse-track_0.1.1_all.deb.sha256 {
+    alias /var/www/pulse-apps/0.1.1/pulse-track_0.1.1_all.deb.sha256;
     types { }
     default_type text/plain;
     add_header X-Content-Type-Options nosniff always;

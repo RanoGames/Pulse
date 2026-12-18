@@ -3,17 +3,28 @@ import argparse
 import gzip
 import hashlib
 import io
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import tarfile
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PKG = "pulse-track"
 
 
 def archive(files):
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        # dpkg creates parents from explicit directory entries, in archive order.
+        # Use POSIX paths even when the package is built on Windows.
+        parents = {parent for name in files for parent in PurePosixPath(name).parents
+                   if parent != PurePosixPath(".")}
+        for parent in sorted(parents):
+            entry = tarfile.TarInfo(f"./{parent}/")
+            entry.type = tarfile.DIRTYPE
+            entry.mode = 0o755
+            entry.uid = entry.gid = 0
+            entry.uname = entry.gname = "root"
+            tar.addfile(entry)
         for path, (data, permissions) in sorted(files.items()):
             entry = tarfile.TarInfo("./" + path)
             entry.mode = permissions

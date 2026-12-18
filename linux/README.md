@@ -1,11 +1,13 @@
 # Пульс для Ubuntu и Linux Mint
 
-[Скачать DEB](https://pulse-track.ru/download/pulse-track_0.1.0_all.deb) · [SHA-256 файла](https://pulse-track.ru/download/pulse-track_0.1.0_all.deb.sha256)
+[Скачать DEB](https://pulse-track.ru/download/pulse-track_0.1.1_all.deb) · [SHA-256 файла](https://pulse-track.ru/download/pulse-track_0.1.1_all.deb.sha256)
+
+Если установка 0.1.0 прервалась на файле `pulse-track.py.dpkg-new`, скачай 0.1.1 и открой новый файл. Пакет сам создаёт нужные каталоги. Старый файл в «Загрузках» остаётся прежней версии.
 
 Открой скачанный файл в менеджере приложений. Можно также перейти в каталог загрузок и выполнить
 
 ```sh
-sudo apt install ./pulse-track_0.1.0_all.deb
+sudo apt install ./pulse-track_0.1.1_all.deb
 ```
 
 Найди «Пульс» в меню приложений или запусти `pulse-track`. Нужны интернет, Python 3, GTK 3 и WebKitGTK с поддержкой GObject Introspection. APT подбирает зависимости из системных репозиториев. Для совместимости с разными выпусками клиент поддерживает WebKit2 GI 4.1 и 4.0 версии 2.40 и выше. Файлы пакета независимы от архитектуры, наличие подходящих библиотек зависит от дистрибутива.
@@ -18,10 +20,11 @@ sudo apt install ./pulse-track_0.1.0_all.deb
 
 ```sh
 python3 -B linux/test_client.py
+python3 -B linux/test_deb.py
 python3 -B linux/build_deb.py tmp/linux-release
-dpkg-deb --info tmp/linux-release/pulse-track_0.1.0_all.deb
-dpkg-deb --contents tmp/linux-release/pulse-track_0.1.0_all.deb
+dpkg-deb --info tmp/linux-release/pulse-track_0.1.1_all.deb
+dpkg-deb --contents tmp/linux-release/pulse-track_0.1.1_all.deb
 desktop-file-validate linux/pulse-track.desktop
 ```
 
-Пакет содержит запускатель, Python-клиент, ярлык и две иконки. Скриптов для изменения настроек системы нет. На установленном клиенте проверь вход, работу планет и игры, возврат Alt+←, обновление F5, экспорт и загрузку файлов.
+Пакет содержит запускатель, Python-клиент, ярлык и две иконки. Скриптов для изменения настроек системы нет. Перед публикацией проверь установку через APT в чистой тестовой системе. Список файлов и обычная распаковка архива не проверяют создание каталогов при установке через dpkg. На установленном клиенте проверь вход, работу планет и игры, возврат Alt+←, обновление F5, экспорт и загрузку файлов.
