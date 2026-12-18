@@ -331,7 +331,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
     </div>
  const section=mapTrack?(mapTrack.school_area?'План до поступления':'Карта развития'):undefined
  return <PlanetOwner.Provider value={s.sampleMode?sampleSeed:planetSeed}><StreakProvider enabled={!embedded&&!demoStudent&&!s.sampleMode}>
- <StudentAppearance desktop={!!dock&&!phone} disabled={embedded||!!demoStudent||access.contrast||isPlaying}>
+ <StudentAppearance desktop={!phone} disabled={embedded||!!demoStudent||access.contrast||isPlaying||(!dock&&!inProfile)}>
  <div className={'shell gallery'+(embedded?' embedded':'')+(isPlaying?' night':'')+(stage?' welcome':'')+(dock?(phone?' hasPhoneNav':' hasDeskNav'):'')+(inProfile?' phoneProfileOpen':'')} data-page={page}>
    {!isPlaying&&<header className={section?'gHeader mapHeader':'gHeader'}>
      {phone&&dock?.page==='chat'?<div className="chatHeaderSlot" ref={setChatHeader}/>:demoStudent?<div className="demoIdentity" title="Используй вымышленные ответы. Выбери направление и разреши просмотр в личном кабинете."><Logo section={section}/><small>Тестовый студент</small></div>:stage?<div className="welcomeBrand"><Logo/><span>Карьерный навигатор</span></div>:<Logo section={section}/>}

@@ -1,24 +1,16 @@
 import assert from 'node:assert/strict'
 import {launchBrowser} from './browser.mjs'
 import {makeSession,url} from './checks.mjs'
-import {checkAppearance,setGlass} from './glass-controls.mjs'
+import {checkAppearance,glassStudent,setGlass} from './glass-controls.mjs'
 
 assert.equal(process.env.PULSE_QA_DISPOSABLE,'1','Run node qa/isolated.mjs glass-pages')
 const browser=await launchBrowser()
 try{
  const {page,checkResults}=await makeSession(browser,{width:1366,height:840,name:'glass-pages'})
  const by=id=>page.getByTestId(id)
+ const account=await glassStudent()
+ await page.addInitScript(key=>sessionStorage.setItem('pulse.cabinet.session',key),account.token)
  await page.goto(url.href)
- await by('stage-student').waitFor()
- const plan=await page.request.post(new URL('/api/v1/plan',url).href,{
-   data:{minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]}
- })
- assert.equal(plan.status(),200)
- await page.evaluate(plan=>sessionStorage.setItem('pulse.gallery.v1',JSON.stringify({
-  step:'results',restored:true,person:{minor:false,year:'1'},answers:[],
-  journey:{plan,selected:plan.tracks[0].id,started:[plan.tracks[0].id],done:{},played:{}}
- })),await plan.json())
- await page.reload()
  await by('desktop-nav').waitFor()
  await checkAppearance(page,false)
  const draft='Какие навыки стоит развивать в первую очередь?'
@@ -48,7 +40,7 @@ try{
  await assertGlassPane('.cbPage .cbIdentity')
  await by('access').click()
  await assertGlassPane('dialog.gSheet[open]')
- await page.keyboard.press('Escape')
+ await page.locator('dialog.gSheet[open]').getByRole('button',{name:'Закрыть',exact:true}).click()
  await page.locator('dialog.gSheet[open]').waitFor({state:'detached'})
  await page.emulateMedia({forcedColors:'active'})
  await checkAppearance(page,false)
@@ -66,7 +58,7 @@ try{
      const nav=by(width<920?'phone-nav':'desktop-nav')
      await nav.waitFor()
      await by(route+'-page').waitFor()
-     await checkAppearance(page,width>=920,width>=920&&route==='profile')
+     await checkAppearance(page,true,route==='profile')
      assert.equal(await page.locator('.phoneTabs').count(),1)
      assert.equal(await by(id).getAttribute('aria-current'),'page')
      const state=await nav.evaluate(el=>({
@@ -99,13 +91,13 @@ try{
  try{
    const phone=await mobile.newPage()
    await phone.route('**/*',r=>new URL(r.request().url()).origin===url.origin?r.continue():r.abort())
-   await phone.addInitScript(saved=>{
-     sessionStorage.setItem('pulse.gallery.v1',saved)
-     localStorage.setItem('pulse.appearance.v1','glass')
-   },await page.evaluate(()=>sessionStorage.getItem('pulse.gallery.v1')))
+   await phone.addInitScript(({token,id})=>{
+     sessionStorage.setItem('pulse.cabinet.session',token)
+     localStorage.setItem('pulse.owner.'+id+'.pulse.appearance.v1','glass')
+   },account)
    await phone.goto(new URL('#profile',url).href)
    await phone.getByTestId('profile-page').waitFor()
-   await checkAppearance(phone,false)
+   await checkAppearance(phone,true,true)
  }finally{await mobile.close()}
  await checkResults()
 }finally{await browser.close()}

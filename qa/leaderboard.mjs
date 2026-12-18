@@ -118,7 +118,7 @@ async function check(width,height){
     },token)
     await page.reload()
     await by('ranking-open').waitFor()
-    if(width===1440){
+    if(width===1440||width===390){
       await by('cabinet-open').click()
       await setGlass(page,true)
       await page.goBack()

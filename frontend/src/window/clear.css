@@ -1,7 +1,7 @@
 /* The comparison switch changes the material only, never layout or text opacity. */
 @media (forced-colors:none) {
   /* Portalled dialogs inherit the same material from the document. */
-  html[data-glass=desktop],
+  html[data-glass],
   html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] {
     --clear-body:linear-gradient(123deg,
       rgb(234 255 251 / calc(var(--panel-ink) * 1.36)),
