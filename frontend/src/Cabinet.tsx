@@ -684,9 +684,9 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
         {account.share?<Eye size={17}/>:<EyeOff size={17}/>}<span>{visibility}</span><ArrowRight size={17} aria-hidden="true"/>
        </button>
      </div>}
-     {tab==='Портфолио'&&<div className="cbGroup">
+     {tab==='Портфолио'&&<div className="portfolioPane">
        <Portfolio token={key} openRanking={phoneProfile?.ranking}/>
-       <details className="cbFold"><summary>Личный учебный проект<ChevronDown size={16}/></summary><Project token={key}/></details>
+       <details className="cbFold workDraft"><summary>Личный учебный проект<ChevronDown size={16}/></summary><Project token={key}/></details>
      </div>}
      {tab==='События'&&<div className="cbGroup">
        {!ticket&&<RoomEntry token={key} initial={attendance} refresh={async()=>{

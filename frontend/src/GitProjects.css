@@ -6,7 +6,7 @@
 .gitFold[open] svg{transform:none}
 .gitFold[open]>summary>svg:last-child{transform:rotate(180deg)}
 .gitFold .gitBody{padding:0 14px 14px}
-.gitStack,.gitBody,.gitReport,.gitResults,.gitCoach,.gitMeta{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:.92rem;line-height:1.42;min-width:0;overflow-wrap:anywhere}
+.gitStack,.gitBody,.gitReport,.gitResults,.gitCoach,.gitMeta,.gitOverview,.gitAnalysis{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:.92rem;line-height:1.42;min-width:0;overflow-wrap:anywhere}
 .gitBody button,.gitBody .gitPicker{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:40px;border-radius:12px;font-weight:550;font-size:.88rem;color:var(--green);cursor:pointer}
 .gitBody button:disabled{opacity:.52;cursor:default}
 .gitBody .gitPicker,.gitBody button.gitPrimary{background:var(--green);color:white;min-height:44px;padding:8px 12px}
