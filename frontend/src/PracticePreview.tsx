@@ -29,13 +29,18 @@ const previews=[
 export default function PracticePreview({pose}:{pose:ReturnType<typeof orbitState>}){
   const [index,show]=useState<number|null>(null)
   const [answer,pick]=useState<number|null>(null)
+  const [visited,record]=useState<number[]>([])
+  const [correct,score]=useState(0)
   const question=useRef<HTMLHeadingElement>(null)
   function open(next:number){
+    if(index===null){record([]);score(0)}
     show(next)
     pick(null)
     if(index!==null)requestAnimationFrame(()=>question.current?.focus())
   }
   const item=index===null?null:previews[index]
+  const next=previews.findIndex((_,i)=>i!==index&&!visited.includes(i))
+  const points=correct+Number(answer===item?.correct)
   return <aside className="practicePreview" aria-label="Пробные задачи">
     <div className="previewArt"><Planet orbit formation={0} pose={pose}/></div>
     <div className="previewTitle"><h2>Примерь профессию</h2><p>Нажми на название и реши одну задачу</p></div>
@@ -50,16 +55,21 @@ export default function PracticePreview({pose}:{pose:ReturnType<typeof orbitStat
     </button>
     {item&&index!==null&&<Sheet title={item.name} close={()=>show(null)}>
       <div className="previewQuestion">
-        <small>Пробная задача {index+1} из {previews.length} · Без сохранения</small>
+        <small>Пробная задача {visited.length+1} из {previews.length} · Без сохранения</small>
         <h3 ref={question} tabIndex={-1}>{item.prompt}</h3>
         {item.options.map((option,i)=><button key={option} type="button" className="previewOption"
           aria-pressed={i===answer} aria-disabled={answer!==null} onClick={()=>answer===null&&pick(i)}>
           <span>{answer!==null&&i===item.correct?<Check size={18} aria-label="Верно"/>:'АБВ'[i]}</span>{option}
         </button>)}
         <div role="status">{answer!==null&&<p><strong>{answer===item.correct?'Верно!':'Правильный ответ — '+ 'АБВ'[item.correct]+'.'}</strong> {item.why}</p>}</div>
+        {next<0&&answer!==null&&<strong role="status" data-testid="preview-score">Примерка завершена. Верных ответов — {points} из {previews.length}.</strong>}
         <div className="previewActions">
           {answer!==null&&answer!==item.correct&&<button type="button" className="gText" onClick={()=>open(index)}><RotateCcw size={16}/>Ещё раз</button>}
-          <button type="button" className="gPrimary" onClick={()=>open((index+1)%previews.length)}>Другая роль<ArrowRight size={17}/></button>
+          {next<0?<button type="button" className="gPrimary" data-testid="preview-finish" onClick={()=>show(null)}>Завершить<Check size={17}/></button>:
+            <button type="button" className="gPrimary" disabled={answer===null} onClick={()=>{
+              if(answer===null)return
+              record([...visited,index]);score(points);open(next)
+            }}>Другая роль<ArrowRight size={17}/></button>}
         </div>
       </div>
     </Sheet>}

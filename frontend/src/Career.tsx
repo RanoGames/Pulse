@@ -38,6 +38,12 @@ type Adjustment={proposal:{plan:Plan,track_id:string,reason:string},reason:strin
 const CalendarView=lazy(()=>import('./CalendarView'))
 const noStepsDone:string[]=[]
 const score=(track:Track,answers:number[])=>answers.filter((index,i)=>track.scene[i]?.choices[index]?.correct).length
+// Signed attempts survive a map reload. Keep a pending answer only if it
+// extends the same attempt, so a stale draft cannot reopen a finished role.
+function roleAnswers(j:Journey,t:Track){
+ const locked=t.attempt??[],draft=j.played[t.id]??[]
+ return draft.length<=t.scene.length&&draft.length>locked.length&&locked.every((n,i)=>draft[i]===n)?draft:locked
+}
 const plural=new Intl.PluralRules('ru')
 function PracticeReview({track,openItem}:{track:Track,openItem:(s:Item)=>void}){
  const result=track.remediation
@@ -215,7 +221,7 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
  const mentor=useRef<MentorHandle>(null)
  const feedback=useRef<HTMLDivElement>(null)
  const track=plan.tracks.find(t=>t.id===(play||j.selected))
- const answers=play?j.played[play]??[]:[]
+ const answers=play&&track?roleAnswers(j,track):[]
  const showFeedback=!!play&&answers[position]!=null
  const stage=play?'scene':track?'map':'compare'
  const done=track?j.done[track.id]??noStepsDone:noStepsDone
@@ -297,7 +303,11 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
    window.addEventListener('keydown',handler)
    return ()=>window.removeEventListener('keydown',handler)
  },[play,busy,onPlaying])
- function begin(t:Track){setPosition(Math.min(j.played[t.id]?.length??0,t.scene.length-1));if(j.played[t.id]?.length===t.scene.length)setPosition(0);playing(t.id);undo(undefined)}
+ function begin(t:Track){
+   if(!t.scene.length||busy)return
+   setPosition(Math.min(roleAnswers(j,t).length,t.scene.length-1))
+   playing(t.id);undo(undefined)
+ }
  async function commitScene(t:Track,played:number[]){
     if(busy)return
     if(played.length===answers.length+1&&t.scene[position].choices[played[position]]?.correct)
@@ -319,7 +329,7 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
    working('choose');error('')
    try{
     let next={...j,selected:t.id} as Journey
-    const played=j.played[t.id]||[]
+    const played=roleAnswers(j,t)
     if(played.length>(t.attempt?.length??0)){
       const {proposal}=await planRequest<Adjustment>('adjust',plan,t.id,j.done[t.id]||[],{played})
       next=afterChange(j,proposal.plan,t.id)
@@ -435,7 +445,7 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
      <div className="gSGrid">
        <div className="gSArt"><Planet orbit formation={.2+.8*(position+(selected?1:0))/track.scene.length} tone={planetTone(track)}/></div>
        <div className="gSituation" key={position}>
-         <div className="gOver"><span/>{moment.daypart||['Утро','День','Вечер'][position]} · {moment.skill}</div>
+         <div className="gOver"><span/>{position+1} из {track.scene.length} · {moment.daypart||['Утро','День','Вечер'][position]} · {moment.skill}</div>
          <div className="gDots" aria-hidden>{track.scene.map((_,i)=><i key={i} className={i<=position?'active':''}/>)}</div>
          <h1 ref={heading} tabIndex={-1}>{moment.prompt}</h1>
          <div className="gDecisions">{moment.choices.map((option,i)=>
@@ -451,8 +461,15 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
            <p>{selected.feedback}{!selected.correct&&selected.feedback!==right.feedback?' '+right.feedback:''}</p>
            {!selected.correct&&track.remediation?.items.some(item=>item.skill===moment.skill)&&
              <p className="gPracticeAdded" data-testid="practice-added">В план добавлен разбор по теме «{moment.skill}».</p>}
-           {lastStep&&<div className="gScore" data-testid="score">Верных решений — {score(track,answers)} из {track.scene.length}</div>}
-           <div className="gReviewActions">{lastStep?<><button data-testid="choose" disabled={!!busy} className="gPrimary" onClick={()=>choose(track)}>Выбрать направление<ArrowRight size={17}/></button>
+           {lastStep&&<><div className="gScore" data-testid="score">Примерка завершена. Верных решений — {score(track,answers)} из {track.scene.length}</div>
+             <details className="gMoreSteps" data-testid="scene-breakdown"><summary>Разбор всех ответов</summary>
+               <ol>{track.scene.map((scene,i)=>{
+                 const answer=scene.choices[answers[i]]
+                 return <li key={i}><strong>{scene.skill} · {answer?.correct?'Верно':'Что повторить'}</strong>
+                   <p>{answer?.text}</p><p>{answer?.feedback}</p></li>
+               })}</ol>
+             </details></>}
+           <div className="gReviewActions">{lastStep?<><button data-testid="choose" disabled={!!busy} className="gPrimary" onClick={()=>choose(track)}>{j.selected===track.id?'Вернуться к плану':'Выбрать направление'}<ArrowRight size={17}/></button>
              <button className="gText" disabled={!!busy} onClick={overview}>Сравнить с другим</button></>:
              <button data-testid="scene-next" disabled={!!busy} className="gPrimary" onClick={()=>setPosition(position+1)}>Продолжить<ArrowRight size={17}/></button>}</div>
          </div>}
@@ -545,7 +562,7 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
              <SkillLab key={track.id} journey={j} track={track} save={update}/></>}
            {panel==='extra'&&<div className="mapPractice">
              {city?.entry('practice-city')}
-             {!!track.scene.length&&<button className="gPrimary" data-testid="play" onClick={()=>begin(track)}><Play size={16}/>{j.played[track.id]?.length?'К примерке роли':'Примерить роль'}</button>}
+             {!!track.scene.length&&<button className="gPrimary" data-testid="play" onClick={()=>begin(track)}><Play size={16}/>{roleAnswers(j,track).length===track.scene.length?'Результат примерки':roleAnswers(j,track).length?'Продолжить примерку':'Примерить роль'}</button>}
              {!!j.played[track.id]?.length&&<p>Верных решений — {score(track,j.played[track.id])} из {track.scene.length}</p>}
              <button className="actionTile" data-testid="practice-interview" onClick={()=>show('interview')}><MessagesSquare size={19}/><span>Собеседование<small>6 вопросов с разбором</small></span><ChevronRight size={18}/></button>
              <details><summary>Задача для портфолио <ChevronDown size={16}/></summary><p>{track.next}</p></details>
@@ -586,7 +603,8 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
      </div>
    </div>
    {plan.tracks.map((r,i)=>{
-       const complete=j.played[r.id]?.length===r.scene.length
+       const attempt=roleAnswers(j,r)
+       const complete=attempt.length===r.scene.length
        const card=previewStudy(j,r)
        const {completed,percent}=planetScore(card.track,card.done)
        const title=roleTitle(r,plan.tracks)
@@ -603,7 +621,7 @@ export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,
          {narrow?<details className="gReasons"><summary>Почему подходит<ChevronDown size={16}/></summary><p>{r.why}</p></details>:<p>{r.why}</p>}
           <GapButton track={r} open={s=>clarify(r,s)}/>
          {r.steps.length<3&&<p>Для части навыков в каталоге нет материалов. Предложу практику.</p>}
-         <div className="gReviewActions">{!!r.scene.length&&<button className="gPlay" disabled={!!busy} data-testid="play" onClick={()=>begin(r)}>{complete?<BookOpen size={16}/>:<Play size={15}/>}{complete?'Разбор · '+score(r,j.played[r.id])+' из '+r.scene.length:j.played[r.id]?.length?'Продолжить примерку':'Примерить роль'}</button>}
+         <div className="gReviewActions">{!!r.scene.length&&<button className="gPlay" disabled={!!busy} data-testid="play" onClick={()=>begin(r)}>{complete?<BookOpen size={16}/>:<Play size={15}/>}{complete?'Разбор · '+score(r,attempt)+' из '+r.scene.length:attempt.length?'Продолжить примерку':'Примерить роль'}</button>}
           <button className="gText" data-testid="choose" disabled={!!busy} onClick={()=>choose(r)}>{completed>0?'К плану':'Выбрать направление'}<ArrowRight size={17}/></button>
          </div>
        </article>
