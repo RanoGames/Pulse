@@ -44,6 +44,11 @@ def test_opt_in_rank_ties_and_private_fields(api, journey, monkeypatch):
     suggested = journey["plan"]["tracks"][1]["id"]
     for key, count in [(first, 2), (second, 2), (third, 1)]:
         save(key, progress(journey, count))
+        owner = student_auth.resolve(key)
+        with cabinet_store.archive() as db:
+            user = db.one(owner)
+            user["verified_steps"] = {role: dict.fromkeys(progress(journey, count)["done"][role], "quiz")}
+            db.put_private(owner, user)
     # HR sharing and ranking are independent. There are no synthetic rows.
     call("/preferences", first, {"share": True})
     assert board(api, first) == dict(enabled=False, total=0, entries=[], mine=None)
@@ -99,11 +104,11 @@ def test_only_latest_saved_work_and_verified_unique_repositories_count(api, jour
         ]
         db.put(owner, user)
     current = board(api, key)["mine"]
-    assert current["completed"] == 2 and current["score"] == 11 and current["projects"] == 9
+    assert current["completed"] == 0 and current["score"] == 9 and current["projects"] == 9
     assert current["seed"] == old["seed"] and current["name"] == old["name"]
-    assert board(api, key, role)["mine"]["score"] == round(2000 / len(journey["plan"]["tracks"][0]["steps"]))
+    assert board(api, key, role)["mine"]["score"] == 0
     save(key, progress(journey, 1), version=1)
-    assert board(api, key, alt)["total"] == 0 and board(api, key)["mine"]["score"] == 10
+    assert board(api, key, alt)["total"] == 0 and board(api, key)["mine"]["score"] == 9
     with cabinet_store.archive() as db:
         user = db.one(owner)
         user["portfolio"] = []
@@ -124,7 +129,7 @@ def test_only_latest_saved_work_and_verified_unique_repositories_count(api, jour
         raise AssertionError("GET must use the score projection without deserializing maps")
 
     monkeypatch.setattr(cabinet_store.Store, "one", no_archive)
-    assert board(api, key)["mine"]["score"] == 1
+    assert board(api, key)["mine"]["score"] == 0
 
 
 def test_only_registered_active_students_can_join_and_guardian_withdrawal_removes_rows(api, journey):
@@ -190,10 +195,12 @@ def test_parallel_devices_share_a_single_entry_and_game_data_stays_private(api, 
     assert first == second and first["total"] == 1
     state = {"planet_seed": seed, "cities": {"16": 8}, "practice": {"16": ["quiz-0"]},
              "journals": {"16": {"0": "private journal"}}}
-    assert api.post(BASE+"/game", headers=bearer(phone), json=state).status_code == 200
+    assert api.post(BASE+"/game", headers=bearer(phone), json=state).status_code == 422
+    mission = {"planet_seed": seed, "track": "16", "id": 1, "answers": ["4", "1"]}
+    assert api.post(BASE+"/game", headers=bearer(phone), json=mission).status_code == 200
     assert board(api, desktop) == first
     save(phone, progress(journey, 2), version=1)
-    assert board(api, desktop)["mine"]["score"] == 2
+    assert board(api, desktop)["mine"]["score"] == 0
     board(api, desktop, enabled=False)
     assert board(api, phone) == dict(enabled=False, total=0, entries=[], mine=None)
 
@@ -210,7 +217,7 @@ def test_full_offline_save_and_calendar_grant_no_ranking_points(api, journey):
     state = {"planet_seed":seed, "cities":cities, "practice":{k:exercises for k in cities}, "journals":{}}
     calendar = {"planet_seed":seed, "days":[str(datetime.now(timezone.utc).date())], "steps":["14/dev-8"]}
     for path, body in (("/game", state), ("/streak", calendar)):
-        assert api.post(BASE+path, headers=bearer(key), json=body).status_code == 200
+        assert api.post(BASE+path, headers=bearer(key), json=body).status_code == (422 if path == "/game" else 200)
         assert api.post(BASE+path, headers=bearer(key), json={**body, "score":1000}).status_code == 422
     assert board(api, key) == overall
     assert board(api, key, track) == direction

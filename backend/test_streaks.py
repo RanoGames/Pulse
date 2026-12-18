@@ -73,7 +73,16 @@ def test_new_signed_steps_correct_scenes_and_freezes(monkeypatch, journey):
     assert not read(key)["earned"]
     complete = {**journey, "done": {role: [step]}}
     save(key, complete, 1)
-    assert read(key) == {"days":["2026-12-01"], "steps":[role+"/"+step], "today":"2026-12-01",
+    def confirm(material):
+        from step_checks import confirm_step
+        with archive() as db:
+            user = db.one(owner_id(key))
+            confirm_step(user, role, material, "quiz")
+            db.put_private(owner_id(key), user)
+
+    assert not read(key)["earned"]
+    confirm(step)
+    assert read(key) == {"days":["2026-12-01"], "steps":[], "today":"2026-12-01",
                          "length":1, "freezes":5, "earned":True}
     clock(monkeypatch, "2026-12-03")
     save(key, journey, 2)
@@ -89,6 +98,8 @@ def test_new_signed_steps_correct_scenes_and_freezes(monkeypatch, journey):
     clock(monkeypatch, "2026-12-09")
     assert read(key)["length"] == 0 and not read(key)["earned"]
     save(key, {**complete, "done":{role:[step, track["steps"][1]["id"]]}}, 6)
+    assert not read(key)["earned"]
+    confirm(track["steps"][1]["id"])
     assert read(key)["length"] == 1 and read(key)["freezes"] == 0
     assert "study_calendar" not in call("/me", key)
 

@@ -40,8 +40,7 @@ export function clearStudentPractice(){
 }
 
 // Only explicit signup may adopt guest answers and chats. Opening an existing
-// account must leave the guest's data alone. City, streak and exercise logs
-// follow the unique planet seed through switchPlanet(), independent of drafts.
+// account must leave the guest's data alone. Progress comes from the server.
 function adopt(id:string){
   const {exercises,gallery}=draftKeys()
   for(const key of [...gallery,...exercises]){
@@ -52,7 +51,7 @@ function adopt(id:string){
   }
   for(const base of ['pulse.appearance.v1','pulse.access.v1','pulse.review.at']){
     const value=localStorage.getItem(scoped(base))
-    if(value!==null)localStorage.setItem(scoped(base,id),value)
+    if(value!==null&&value.length<=256)localStorage.setItem(scoped(base,id),value)
   }
 }
 

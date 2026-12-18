@@ -348,7 +348,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    {saveError&&result&&!inProfile&&!isPlaying&&<div className="studentSync" role="alert">{saveError}
      <button className="gText" onClick={()=>profileRef.current?.open()}>Открыть профиль</button></div>}
    <main className="gMain" aria-busy={busy}>
-     {result?<><Career embedded={embedded} panel={panel} panelShow={panelShow} nav={{bar:dock?null:nav,menu:mapMenu,closeMenu:close,dock,jobs:embedded?undefined:openJobs,
+     {result?<><Career embedded={embedded} sampleMode={s.sampleMode} panel={panel} panelShow={panelShow} nav={{bar:dock?null:nav,menu:mapMenu,closeMenu:close,dock,jobs:embedded?undefined:openJobs,
         profilePending,openProfile:embedded?undefined:()=>profileRef.current?.open()}} journey={result} save={journey=>update({journey})} restored={s.restored}
         ranking={embedded?undefined:{active:page==='ranking',open:()=>openRanking(false),back:phoneBack,general,scope:openRanking}}
         notify={notify} onChoice={onChoice} edit={()=>{if(!s.restored){showAll(true);go('review')}}} reset={()=>open('reset')} refresh={()=>s.restored?open('reset'):request(answers,true,()=>({step:'results'}))}

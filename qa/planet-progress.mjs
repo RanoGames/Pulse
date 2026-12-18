@@ -31,36 +31,41 @@ await save(desktopKey,0)
 const phoneKey=(await api('cabinet/login',pair)).token
 const browser=await launchBrowser()
 const errors=[]
+const submissions=[]
+const isSave=r=>r.url().endsWith('/cabinet/game')&&r.request().method()==='POST'
 async function device(width,token,existing=false){
   const p=await browser.newPage({viewport:{width,height:width>600?930:844},locale:'ru-RU',serviceWorkers:'block',
     hasTouch:width<600,reducedMotion:'reduce'})
   p.setDefaultTimeout(20000)
   await p.route('**/*',r=>new URL(r.request().url()).origin===url.origin||r.request().url().startsWith('data:')?r.continue():r.abort())
   p.on('pageerror',e=>{errors.push(e.message);console.log('Page error',e.message)})
+  p.on('request',r=>{if(r.url().endsWith('/cabinet/game')&&r.method()==='POST')submissions.push(r.postDataJSON())})
   await p.goto(url.href)
   await p.getByTestId('auth-consent').waitFor()
   assert.equal(await p.getByTestId('stage-student').count(),0)
   await p.evaluate(({token,seed,existing})=>{
     sessionStorage.setItem('pulse.cabinet.session',token)
     localStorage.setItem('pulse.sun.exercises.v1.'+seed,JSON.stringify({14:existing?['quiz-0']:['lab-1']}))
+    sessionStorage.setItem('pulse.demo.exercises.v1.'+seed,JSON.stringify({14:['interview-1']}))
+    localStorage.setItem('pulse.aurora.v1.'+seed,'10')
+    sessionStorage.setItem('pulse.aurora.v1.'+seed,'9')
     if(existing){
       const other='pulse.aurora.career.v1.'+seed+'.16'
       localStorage.setItem(other,'1')
       localStorage.setItem(other+'.log',JSON.stringify(['secret-draft']))
     }
   },{token,seed,existing})
-  const saved=p.waitForResponse(r=>r.url().endsWith('/cabinet/game')&&r.request().method()==='POST')
+  const saved=p.waitForResponse(r=>r.url().endsWith('/cabinet/game')&&r.request().method()==='GET')
   await p.reload()
   const response=await saved
   assert.equal(response.status(),200)
-  assert.ok(!response.request().postData().includes('secret-draft'))
-  await p.getByTestId('legacy-open').waitFor()
+  await p.getByTestId('legacy-open').filter({hasText:'0 из 10'}).waitFor()
   return p
 }
 async function shot(p,title){
   await p.evaluate(()=>document.fonts.ready)
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
-  await p.screenshot({path:fileURLToPath(new URL(title+'.png',reports)),fullPage:true})
+  if(process.env.QA_CAPTURE==='1')await p.screenshot({path:fileURLToPath(new URL(title+'.png',reports)),fullPage:true})
 }
 async function sync(p){
   const pull=p.waitForResponse(r=>r.url().endsWith('/cabinet/game')&&r.request().method()==='GET')
@@ -71,49 +76,57 @@ try{
   const pc=await device(1440,desktopKey,true)
   const phone=await device(390,phoneKey)
   const by=id=>pc.getByTestId(id),mobile=id=>phone.getByTestId(id)
-  await phone.waitForFunction(seed=>localStorage.getItem('pulse.aurora.career.v1.'+seed+'.16')==='1',seed)
-  console.log('Migrated a career game and practice to a second browser')
+  assert.deepEqual(submissions,[])
+  console.log('Ignored browser levels, practice markers and journals on two devices')
   await by('legacy-open').click()
   await by('legacy-code').fill('print("Аврора")')
-  // Fail one actual write. Progress must survive and be retried from local storage.
+  // A failed check must leave the answer editable without granting any XP.
   let dropped=false
   await pc.route('**/cabinet/game',route=>{
     if(route.request().method()!=='POST'||dropped)return route.continue()
     dropped=true
     return route.fulfill({status:503,json:{detail:'QA outage'}})
   })
-  const isSave=r=>r.url().endsWith('/cabinet/game')&&r.request().method()==='POST'
   const failed=pc.waitForResponse(r=>isSave(r)&&r.status()===503)
   await by('legacy-run').click()
-  await by('legacy-next').waitFor()
   await failed
-  assert.equal(await pc.evaluate(seed=>localStorage.getItem('pulse.aurora.v1.'+seed),seed),'1')
+  await by('legacy-output').filter({hasText:'повтори проверку'}).waitFor()
+  assert.equal(await by('legacy-next').count(),0)
+  assert.equal(await by('legacy-game').getAttribute('data-level'),'0')
+  assert.equal(await by('legacy-code').inputValue(),'print("Аврора")')
+  await sync(pc)
+  const expected={planet_seed:seed,track:'14',id:1,answers:['print("Аврора")']}
+  assert.deepEqual(submissions,[expected])
   const uploaded=pc.waitForResponse(r=>isSave(r)&&r.status()===200)
-  await pc.evaluate(()=>window.dispatchEvent(new Event('online')))
+  await by('legacy-run').click()
   assert.equal((await uploaded).status(),200)
+  await by('legacy-next').waitFor()
+  assert.deepEqual(submissions,[expected,expected])
+  assert.equal(await pc.evaluate(seed=>localStorage.getItem('pulse.aurora.v1.'+seed),seed),'10')
   await by('legacy-back').click()
   const update=pc.waitForResponse(r=>r.url().endsWith('/cabinet/versions')&&r.request().method()==='POST')
   await by('step-done').click()
   assert.equal((await update).status(),200)
   const current=await api('cabinet/game',undefined,phoneKey)
-  assert.deepEqual(current.cities,{14:1,16:1})
-  assert.deepEqual(current.practice[14],['lab-1','quiz-0'])
-  assert.ok(current.journals[16][0]&&!JSON.stringify(current).includes('secret-draft'))
-  console.log('Completed an actual Python mission and a step on desktop')
+  assert.deepEqual(current.cities,{14:1})
+  assert.deepEqual(current.practice,{})
+  assert.deepEqual(current.journals,{})
+  assert.deepEqual(current.verified,{})
+  console.log('Only the confirmed Python mission counts, the manual mark remains private')
   await sync(phone)
   await mobile('legacy-open').filter({hasText:'1 из 10'}).waitFor()
   await phone.locator('.gCheck[aria-checked=true]').first().waitFor()
   for(const p of [phone,pc]){
     await p.getByTestId('all-roles').click()
-    await p.locator('[data-testid="paths-sun"][data-level="4"]').waitFor()
+    await p.locator('[data-testid="paths-sun"][data-level="1"]').waitFor()
     await p.getByTestId('paths-sun').click()
-    await p.locator('.sunNumbers').filter({hasText:'40 XP'}).waitFor()
-    assert.equal(await p.getByTestId('sun-steps').getAttribute('data-completed'),'1')
+    await p.locator('.sunNumbers').filter({hasText:'10 XP'}).waitFor()
+    assert.equal(await p.getByTestId('sun-steps').getAttribute('data-completed'),'0')
     await p.getByTestId('sun-close').click()
     await p.getByTestId('paths-search').fill(track.title)
     await p.getByTestId('paths-search').press('Enter')
   }
-  console.log('Both Suns show 40 XP with no page reload')
+  console.log('Both Suns show 10 XP with no page reload')
   await by('ranking-open').click()
   await by('ranking-join').click()
   await by('ranking-leave').waitFor()
@@ -127,7 +140,7 @@ try{
   await sync(pc)
   await by('ranking-entry').nth(2).waitFor()
   await by('ranking-overall').click()
-  await pc.locator('[data-testid="ranking-mine"][data-score="1"][data-place="3"]').waitFor()
+  await pc.locator('[data-testid="ranking-mine"][data-score="0"][data-place="1"]').waitFor()
   const board=await api('cabinet/leaderboard',undefined,phoneKey)
   assert.equal(board.total,3)
   assert.equal(board.mine.seed,seed)

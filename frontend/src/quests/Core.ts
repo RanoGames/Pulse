@@ -54,6 +54,8 @@ export function grade(t:Task,values:string[]):string{
   }
   if(t.kind==='write'){
     const response=normal(values[0])
+    if(values.length!==1||values[0].length>700)return 'Напиши один ответ длиной до 700 символов.'
+    if(new Set(response.match(/[\p{L}\p{N}]+/gu)).size<2)return 'Сформулируй ответ хотя бы в двух разных словах.'
     const missing=t.groups!.filter(group=>!group.some(term=>response.includes(normal(term))))
     if(missing.length)return 'Не все ключевые мысли на месте. Проверь, что упомянул главное. '+t.hint
     return ''

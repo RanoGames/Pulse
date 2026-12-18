@@ -27,7 +27,7 @@ const {outputFiles} = await build({
       const [level,setLevel]=useState(0)
       const [solved,setSolved]=useState(false)
       return <Desk key={stage} story={story} stage={stage} level={level} solved={solved}
-        journalKey={storageKey} temporary
+        journalKey={storageKey}
         choose={i=>{setSolved(false);setStage(i)}}
         onSolved={()=>{setLevel(n=>Math.max(n,stage+1));setSolved(true)}}/>
     }

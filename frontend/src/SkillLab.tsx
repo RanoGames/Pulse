@@ -1,11 +1,13 @@
 import {studentHeaders} from './api'
-import {useEffect,useRef,useState} from 'react'
+import {useContext,useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {ClipboardCheck,X} from 'lucide-react'
 import type {Journey,Track} from './api'
 import './SkillLab.css'
 import {Planet,planetTone} from './Planet'
 import {useRecordStudy} from './StudyStreak'
+import {DemoPractice} from './sunActivity'
+import {session} from './cabinetClient'
 import {studentKey} from './StudentStorage'
 
 type Question={level:number,prompt:string,options:string[]}
@@ -17,8 +19,10 @@ type Action='show'|'answer'|'apply'
 
 export default function SkillLab({journey,track,save}:Props){
   const recordStudy=useRecordStudy()
+  const demo=useContext(DemoPractice)
+  const login=session()
   const current=track as Track&{lab?:Result,labReview?:Review[]}
-  const key=studentKey('pulse.lab.'+journey.plan.signature+'.'+track.id)
+  const key=studentKey('pulse.lab.'+(demo?'demo.':'')+journey.plan.signature+'.'+track.id)
   const modal=useRef<HTMLDialogElement>(null)
   const body=useRef<HTMLDivElement>(null)
   const running=useRef(false)
@@ -42,22 +46,27 @@ export default function SkillLab({journey,track,save}:Props){
     modal.current?.close()
   },[key])
   async function send(action:Action, answer?:number){
-    if(running.current)return
+    if(running.current||login!==session())return
     running.current=true
     warn('');working(true);request(action);setRetry(answer)
     let selected=attempt?.selected??[], proof=attempt?.proof??''
     if(action==='show'&&!attempt){
       try{
-        const saved=JSON.parse(sessionStorage.getItem(key)??'null')
-        selected=saved?.selected??[];proof=saved?.proof??''
+        const raw=sessionStorage.getItem(key)
+        const saved=raw&&raw.length<=256?JSON.parse(raw):null
+        if(Array.isArray(saved?.selected)&&saved.selected.length<=6&&saved.selected.every((n:unknown)=>n===0||n===1)&&
+          typeof saved.proof==='string'&&/^[a-f0-9]{64}$/.test(saved.proof)){
+          selected=saved.selected
+          proof=saved.proof
+        }
       }catch{ /* Без хранилища ответы остаются в открытой вкладке. */ }
     }
     try{
       const response=await fetch('/api/v1/skills/lab',{method:'POST',
-        headers:{...studentHeaders(),'Content-Type':'application/json'}, redirect:'error', signal:AbortSignal.timeout(15000),
+        headers:{...studentHeaders(demo),'Content-Type':'application/json'}, redirect:'error', signal:AbortSignal.timeout(15000),
         body:JSON.stringify({plan:journey.plan,track_id:track.id,done:journey.done[track.id]??[],action,selected,proof,answer})})
       const data=await response.json()
-      if(active.current!==key)return
+      if(active.current!==key||login!==session())return
       if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'Не удалось проверить ответ.')
       if(action==='apply'){
         try{sessionStorage.removeItem(key)}catch{/* optional */}

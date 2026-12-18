@@ -92,12 +92,13 @@ function payload(p:Profile,answers:Answer[],finish=false){
     finish
   }
 }
-export function studentHeaders():Record<string,string>{
+export function studentHeaders(demoPractice=false):Record<string,string>{
   const token=session()
-  return {...demoHeaders(),...(!demoStudent&&token.startsWith('ps1.')?{Authorization:'Bearer '+token}:{})}
+  return {...demoHeaders(),...(!demoStudent&&token.startsWith('ps1.')?{Authorization:'Bearer '+token}:{}),
+    ...(demoPractice?{'X-Pulse-Practice':'demo'}:{})}
 }
-async function post(path:string,body:unknown,artSeed?:string){
-  const res=await fetch(path,{method:'POST',headers:{...studentHeaders(),'Content-Type':'application/json','X-Pulse-Session':conversation(),
+async function post(path:string,body:unknown,artSeed?:string,demoPractice=false){
+  const res=await fetch(path,{method:'POST',headers:{...studentHeaders(demoPractice),'Content-Type':'application/json','X-Pulse-Session':conversation(),
     ...(path==='/api/v1/plan'?{'X-Pulse-Steps':'10'}:{}),
     ...(document.documentElement.hasAttribute('data-simple')?{'X-Pulse-Simple':'1'}:{}),
     ...(artSeed&&/^[0-9a-f]{24}$/.test(artSeed)?{'X-Pulse-Art-Seed':artSeed}:{})},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(35000)})
@@ -110,8 +111,8 @@ export async function makePlan(p:Profile,answers:Answer[],artSeed?:string):Promi
   if(!res.ok)throw Error((await res.json().catch(()=>({}))).detail || 'Не удалось собрать карту. Попробуй ещё раз.')
   return res.json()
 }
-export async function planRequest<T>(action:string,plan:Plan,track_id:string,done:string[],extra:Record<string,unknown>={}):Promise<T>{
-  const res=await post('/api/v1/plan/'+action,{plan,track_id,done,...extra})
+export async function planRequest<T>(action:string,plan:Plan,track_id:string,done:string[],extra:Record<string,unknown>={},demoPractice=false):Promise<T>{
+  const res=await post('/api/v1/plan/'+action,{plan,track_id,done,...extra},undefined,demoPractice)
   if(!res.ok){
     const {detail}=await res.json().catch(()=>({}))
     throw Error(typeof detail==='string'?detail:res.status===422?'Проверь вопрос или обнови подбор.':'Не удалось выполнить запрос. Повтори попытку.')

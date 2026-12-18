@@ -15,8 +15,9 @@ import type {LifeInfo} from './quests/CityLife'
 import {Residents} from './quests/Residents'
 
 type GameProps={
-  seed:string,tone:number,explore?:string,level:number,profile:boolean,finish:(level:number)=>void,close:()=>void
-  backLabel?:string,demoRide?:boolean,journalKey?:string,temporary?:boolean,residents?:boolean
+  seed:string,tone:number,explore?:string,level:number,profile:boolean,close:()=>void
+  finish:(level:number,answers:string[],ownText?:string)=>Promise<void>|void
+  backLabel?:string,demoRide?:boolean,journalKey?:string,confirmedLog?:()=>string[],residents?:boolean
 }
 const files=['sign','power','lamps','sensor','seats','route','queue','board','passengers','night_bus']
 
@@ -179,7 +180,7 @@ function Editor({value,change,run,reset,stage}:{value:string,change:(v:string)=>
   </div>
 }
 
-export default function CityGame({seed,tone,explore,level,finish,profile,close,backLabel,demoRide,journalKey,temporary,residents=false}:GameProps){
+export default function CityGame({seed,tone,explore,level,finish,profile,close,backLabel,demoRide,journalKey,confirmedLog,residents=false}:GameProps){
   const dialog=useRef<HTMLDialogElement>(null)
   const [stage,setStage]=useState(level)
   const story=tone===14?undefined:stories[tone-1]
@@ -187,6 +188,7 @@ export default function CityGame({seed,tone,explore,level,finish,profile,close,b
   const [observing,observe]=useState(residents)
   const [sketch,project]=useState<string>()
   const [solved,mark]=useState(false)
+  const [checking,check]=useState(false)
   const [drafts]=useState(()=>missions.map(m=>m.initial))
   const [code,setCode]=useState(drafts[stage]??'')
   const [result,respond]=useState<MissionResult>()
@@ -230,18 +232,30 @@ export default function CityGame({seed,tone,explore,level,finish,profile,close,b
     else if(action&&dialog.current&&dialog.current.scrollHeight<=innerHeight+30)dialog.current.scrollTop=0
   },[stamp])
   function choose(i:number){
-    if(i===stage)return
+    if(checking||i===stage)return
     project(undefined);mark(!!story&&!!demoRide&&i<10);setStage(i);respond(undefined);setCode(drafts[i]??'');showLights(0);showTrip(0);reveal(false)
   }
   function change(text:string){drafts[stage]=text;setCode(text);respond(undefined)}
-  function run(){
+  async function verify(answers:string[],ownText?:string){
+    check(true)
+    try{await finish(stage+1,answers,ownText)}
+    finally{check(false)}
+  }
+  async function run(){
+    if(checking||result?.ok)return
     if(docs.current)docs.current.open=false
     const outcome=runMission(stage,code)
+    if(outcome.ok){
+      try{await verify([code])}
+      catch(e){
+        respond({ok:false,output:'',message:e instanceof Error?e.message:'Повтори проверку кода.'})
+        flash(n=>n+1)
+        return
+      }
+    }
     respond(outcome)
     flash(n=>n+1)
-    if(!outcome.ok)return
-    finish(stage+1)
-    if(stage===missions.length-1)setStage(missions.length)
+    if(outcome.ok&&stage===missions.length-1)setStage(missions.length)
   }
   const initial=useMemo(()=>story||done?{ok:true,output:'',message:''}:runMission(stage,current.initial),[stage,current,done,story])
   const reading=result??initial
@@ -268,7 +282,7 @@ export default function CityGame({seed,tone,explore,level,finish,profile,close,b
             <div className="lcChapter" data-current={stage>=4}>{story?'Практика':'Ночной рейс'}</div>
             {(story?.steps??missions).map((m,i)=>{
               const unlocked=i<=level
-              return <button type="button" key={m.title} disabled={!unlocked} onClick={()=>choose(i)} title={m.title}
+              return <button type="button" key={m.title} disabled={checking||!unlocked} onClick={()=>choose(i)} title={m.title}
                 className={i<level?'repaired':''} data-testid={'legacy-step-'+i}
                 aria-label={(i+1)+'. '+m.title+(i<level?', выполнено':!unlocked?', закрыто':'')} aria-current={i===stage?'step':undefined}>
                 <span>{i+1}</span>
@@ -277,8 +291,8 @@ export default function CityGame({seed,tone,explore,level,finish,profile,close,b
           </div>}
         </Scene>
         {story?<div className="qHolder" hidden={tour||observing}>
-          <Desk key={stage} story={story} stage={stage} level={level} solved={solved} journalKey={journalKey} temporary={temporary}
-            demo={demoRide} choose={choose} project={project} onSolved={()=>{finish(stage+1);mark(true)}}/>
+          <Desk key={stage} story={story} stage={stage} level={level} solved={solved} journalKey={journalKey} confirmedLog={confirmedLog} checking={checking}
+            demo={demoRide} choose={choose} project={project} onSolved={async(answers,text)=>{await verify(answers,text);mark(true)}}/>
         </div>:done?<section className="lcPanel lcWon" data-testid="legacy-complete">
           <div className="lcMedal"><Trophy size={36}/></div>
           <div className="lcEyebrow">{demoRide?'Демонстрация · Python':missions.length+' из '+missions.length+' заданий'}</div>
@@ -314,15 +328,16 @@ export default function CityGame({seed,tone,explore,level,finish,profile,close,b
             <button type="button" onClick={()=>reveal(!hint)} aria-expanded={hint}><Lightbulb size={15}/>{hint?'Скрыть подсказку':'Дай подсказку'}</button>
             {hint&&<p>{current.hint}</p>}
           </details>
-          <Editor stage={stage} value={code} change={change} run={run} reset={()=>change(current.initial)}/>
+          {confirmedLog&&<small>Сервер проверит код без сохранения. Не указывай личные данные и пароли.</small>}
+          <div inert={checking}><Editor stage={stage} value={code} change={change} run={run} reset={()=>change(current.initial)}/></div>
           {result&&<div role="status" key={stamp} className={'lcFeedback '+(result.ok?'good':'oops')} data-testid="legacy-output">
             <div>{result.ok?<Check size={18}/>:<Lightbulb size={18}/>}{result.message}</div>
             {result.output&&<details><summary>Вывод программы</summary><pre>{result.output}</pre></details>}
           </div>}
           {result?.ok?<button type="button" className="lcRun" data-testid="legacy-next" onClick={()=>choose(stage+1)}>
             {stage===3?'Перейти к ночному рейсу':'Следующее задание'}<ArrowRight size={18}/>
-          </button>:<button type="button" className="lcRun" data-testid="legacy-run" onClick={run} title="Ctrl + Enter">
-            <Play size={16} fill="currentColor"/>Запустить код
+          </button>:<button type="button" className="lcRun" data-testid="legacy-run" disabled={checking} onClick={run} title="Ctrl + Enter">
+            <Play size={16} fill="currentColor"/>{checking?'Проверяем…':'Запустить код'}
           </button>}
           {level===missions.length&&<button type="button" className="lcReplay" onClick={()=>choose(level)}>К восстановленному городу</button>}
         </section>}

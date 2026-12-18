@@ -12,6 +12,7 @@ from cabinet_store import archive, latest, tenant, test_hr_session
 from catalogue import BY_ID
 from interview import Strict
 from student_auth import LegacyOwner
+from step_checks import marks
 
 
 router = APIRouter(prefix="/api/v1/cabinet", tags=["progress"], dependencies=[Depends(no_store)])
@@ -76,22 +77,23 @@ def _scores(user):
     started = set(journey.get("started") or [])
     selected = journey.get("selected")
     started.add(selected)
-    completed = total = 0
+    completed, total = set(), set()
     for track in journey.get("plan", {}).get("tracks", []):
         key = track["id"]
-        done = set(journey["done"].get(key, []))
-        if key not in started and not (track.get("added") or done or journey["played"].get(key)):
+        done = set(marks(user, key))
+        if key not in started and not (track.get("added") or done or journey["played"].get(key)
+                                       or journey["done"].get(key)):
             continue
         steps = {step["id"] for step in track["steps"]}
         count, length = len(done & steps), len(steps)
         # JS Math.round for non-negative numbers, including halfway cases.
         score = (2000 * count + length) // (2 * length) if length else 0
         scores[key] = (key, count, length, 0, score)
-        completed += count
-        total += length
+        completed.update(done & steps)
+        total.update(steps)
     projects = _project_points(user.get("portfolio", []))
     planet = selected if selected in scores else next(iter(scores), "all")
-    scores["all"] = (planet, completed, total, projects, completed + projects)
+    scores["all"] = (planet, len(completed), len(total), projects, len(completed) + projects)
     return scores
 
 
@@ -100,7 +102,7 @@ def _withdraw(db, owner, user):
     db.execute("DELETE FROM pulse_ranking WHERE tenant=? AND owner=?", (tenant(), owner))
 
 
-def sync_scores(db, owner, user):
+def sync_scores(db, owner, user, *, force=False):
     """Called under the account lock before storing a participating student's state."""
     if not user.get("login") or (user.get("minor") and not user.get("guardian")):
         _withdraw(db, owner, user)
@@ -109,8 +111,8 @@ def sync_scores(db, owner, user):
     scores = _scores(user)
     # A streak, game or inbox change generally leaves this projection unchanged.
     # In that case issue no extra SQL. Otherwise update only changed directions.
-    signature = hashlib.sha256(json.dumps([seed, scores], sort_keys=True).encode()).hexdigest()
-    if user.get("leaderboard") == signature:
+    signature = hashlib.sha256(json.dumps(["verified-v1", seed, scores], sort_keys=True).encode()).hexdigest()
+    if not force and user.get("leaderboard") == signature:
         return
     key = (tenant(), owner)
     existing = {row[0]:row[1:] for row in db.execute(
@@ -124,6 +126,37 @@ def sync_scores(db, owner, user):
                 seed=excluded.seed,track=excluded.track,completed=excluded.completed,
                 total=excluded.total,projects=excluded.projects,score=excluded.score""", (*key, scope, seed, *values))
     user["leaderboard"] = signature
+
+
+def _current(db):
+    table = ("SELECT to_regclass('pulse_ranking_versions')" if db.postgres else
+             "SELECT name FROM sqlite_master WHERE type='table' AND name='pulse_ranking_versions'")
+    row = db.execute(table).fetchone()
+    return bool(row and row[0] and db.execute(
+        "SELECT 1 FROM pulse_ranking_versions WHERE tenant=? AND version=2", (tenant(),)).fetchone())
+
+
+def _upgrade(db):
+    """Rebuild legacy public counters exactly once per tenant, before serving a board."""
+    if _current(db):
+        return
+    if db.postgres:
+        db.execute("SELECT pg_advisory_xact_lock(83891251)")
+        if _current(db):
+            return
+    _prepare(db)
+    db.execute("CREATE TABLE IF NOT EXISTS pulse_ranking_versions (tenant TEXT PRIMARY KEY, version INTEGER NOT NULL)")
+    owners = db.execute("SELECT owner FROM pulse_ranking WHERE tenant=? AND scope='all' ORDER BY owner",
+                        (tenant(),)).fetchall()
+    for (owner,) in owners:
+        user = db.one(owner)
+        if user and user.get("leaderboard"):
+            sync_scores(db, owner, user, force=True)
+            db.put_private(owner, user)
+        else:
+            _withdraw(db, owner, {})
+    db.execute("""INSERT INTO pulse_ranking_versions (tenant,version) VALUES (?,2)
+                  ON CONFLICT (tenant) DO UPDATE SET version=excluded.version""", (tenant(),))
 
 
 # Rank only the indexed page. For a viewer outside that page, count strictly
@@ -179,6 +212,11 @@ def _check(owner, track):
 def read_board(track: str = "all", owner: str = Depends(student)):
     _check(owner, track)
     with archive(write=False) as db:
+        legacy = _ready(db) and not _current(db)
+    if legacy:
+        with archive() as db:
+            _upgrade(db)
+    with archive(write=False) as db:
         # Return flags only. Polling should never transfer even the viewer's
         # login, game journal, portfolio or map archive to the ranking service.
         if db.postgres:
@@ -202,8 +240,7 @@ def read_board(track: str = "all", owner: str = Depends(student)):
 def participation(data: Participation, owner: str = Depends(student)):
     _check(owner, data.track)
     with archive() as db:
-        if data.enabled:
-            _prepare(db)
+        _upgrade(db)
         user = account(db, owner)
         if not user.get("login"):
             raise HTTPException(401, "Войди снова.")

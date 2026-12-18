@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
 import {launchBrowser} from './browser.mjs'
 import {makeSession,url} from './checks.mjs'
 
 assert.equal(process.env.PULSE_QA_DISPOSABLE,'1','Run node qa/isolated.mjs legacy-city')
 assert.equal(url.hostname,'127.0.0.1')
-const response=await fetch(new URL('/api/v1/plan',url),{
-  method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]})
-})
-assert.equal(response.status,200)
-const plan=await response.json()
-const python=plan.tracks.find(track=>track.id==='14')
-assert.ok(python,'Expected Python in the local plan')
+const hex=()=>randomBytes(16).toString('hex')
+async function api(path,token,body){
+  const response=await fetch(new URL('/api/v1/'+path,url),{
+    method:body?'POST':'GET',redirect:'error',headers:{'Content-Type':'application/json',
+      ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)
+  })
+  assert.equal(response.status,200,path)
+  return response.json()
+}
+async function register(seed){
+  const result=await api('cabinet/register',null,{login:'City_'+hex().slice(0,12),password:hex(),consent:true,planet_seed:seed})
+  return result.token
+}
 const programs=[
   'print("Аврора")',
   'power = 100\nprint(power)',
@@ -41,8 +47,17 @@ async function check(width,height){
   const game=by('legacy-game'),code=by('legacy-code'),next=by('legacy-next')
   const sceneSelector='canvas[data-testid="legacy-scene"][data-site], [data-testid="legacy-scene"] canvas[data-site]'
   const scene=page.locator(sceneSelector)
-  const guestKey='pulse.planet.guest.v1'
-  const saved=seed=>page.evaluate(key=>Number(localStorage.getItem('pulse.aurora.v1.'+key)),seed)
+  const seed=hex()
+  const token=await register(seed)
+  const plan=await api('plan',token,{minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]})
+  const python=plan.tracks.find(track=>track.id==='14')
+  assert.ok(python,'Expected Python in the local plan')
+  const saveMap=key=>api('cabinet/versions',key,{version:0,journey:{plan,selected:python.id,started:[python.id],done:{},played:{}}})
+  async function enter(key){
+    await page.evaluate(value=>sessionStorage.setItem('pulse.cabinet.session',value),key)
+    await page.reload()
+  }
+  const saved=async()=>(await api('cabinet/game',token)).cities[14]??0
   async function press(target){
     await target.waitFor()
     await target.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
@@ -182,14 +197,10 @@ async function check(width,height){
     await checkDraft()
   }
   try{
+    await saveMap(token)
     await page.goto(url.href)
-    await by('stage-student').waitFor()
-    const seed=await page.evaluate(key=>localStorage.getItem(key),guestKey)
-    assert.match(seed,/^[a-f0-9]{32}$/)
-    await page.evaluate(journey=>sessionStorage.setItem('pulse.gallery.v1',JSON.stringify({
-      step:'results',restored:true,person:{minor:false,year:'1'},answers:[],journey
-    })),{plan,selected:python.id,started:[python.id],done:{},played:{}})
-    await page.reload()
+    await by('auth-consent').waitFor()
+    await enter(token)
     await open('legacy-open',0)
     const firstSite=await site()
     assert.match(await scene.getAttribute('aria-label'),/\S/)
@@ -219,7 +230,7 @@ async function check(width,height){
     assert.ok((await by('legacy-output').innerText()).trim())
     assert.equal(await next.isVisible(),false)
     await level(0)
-    assert.equal(await saved(seed),0)
+    assert.equal(await saved(),0)
     await press(by('legacy-reset'))
     assert.equal(await code.inputValue(),starter)
 
@@ -233,14 +244,14 @@ async function check(width,height){
         assert.equal(await next.isVisible(),false)
         assert.equal(await by('legacy-complete').isVisible(),false)
         await level(n)
-        assert.equal(await saved(seed),n)
+        assert.equal(await saved(),n)
       }
       await code.fill(program)
       await press(by('legacy-run'))
       if(n===programs.length-1)break
       await next.waitFor()
       await night(n+1)
-      assert.equal(await saved(seed),n+1)
+      assert.equal(await saved(),n+1)
       if(n===0)assert.equal(await scene.getAttribute('data-sign'),'Аврора')
       if(n===1)assert.equal(await scene.getAttribute('data-power'),'100')
       assert.ok((await by('legacy-output').innerText()).trim())
@@ -250,14 +261,14 @@ async function check(width,height){
         // has to open the first bus task, including through the planet marker.
         await level(n+1)
         await close()
-        assert.equal(await saved(seed),n+1)
+        assert.equal(await saved(),n+1)
         await page.reload()
         await open('city-marker',n+1)
         if(n===3)assert.match(await code.inputValue(),/capacity/)
       }
     }
     await level(programs.length)
-    assert.equal(await saved(seed),programs.length)
+    assert.equal(await saved(),programs.length)
     const ride=by('legacy-replay-bus')
     assert.ok(await ride.isEnabled())
     await press(ride)
@@ -270,7 +281,7 @@ async function check(width,height){
     await press(replay)
     // makeSession uses reduced motion. Replay should retain the fully lit scene.
     await level(programs.length)
-    assert.equal(await saved(seed),programs.length)
+    assert.equal(await saved(),programs.length)
     // Reviewing a mission previews its own state without lowering saved progress.
     await press(by('legacy-step-3'))
     await code.waitFor()
@@ -282,20 +293,20 @@ async function check(width,height){
     await by('legacy-output').waitFor()
     await night(0)
     assert.equal(await game.getAttribute('data-level'),String(programs.length))
-    assert.equal(await saved(seed),programs.length)
+    assert.equal(await saved(),programs.length)
     await close()
-    assert.equal(await saved(seed),programs.length)
-    const journey=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('pulse.gallery.v1')).journey)
+    assert.equal(await saved(),programs.length)
+    const journey=await api('cabinet/versions/1',token)
     assert.equal(journey.selected,python.id)
     assert.equal(journey.plan.signature,plan.signature)
     assert.deepEqual(journey.done[python.id]??[],[],'City practice must stay separate from the study plan')
 
-    // Two anonymous owners can share a browser and the very same signed Python plan.
-    // Changing only the planet seed must isolate their city progress.
-    const otherSeed=seed[0]==='0'?'1'.repeat(32):'0'.repeat(32)
-    for(const [owner,n] of [[otherSeed,0],[seed,programs.length]]){
-      await page.evaluate(([key,value])=>localStorage.setItem(key,value),[guestKey,owner])
-      await page.reload()
+    // Sharing a browser, a signed plan and even a cosmetic seed must not
+    // let the second student inherit the first student's progress.
+    const other=await register(seed)
+    await saveMap(other)
+    for(const [owner,n] of [[other,0],[token,programs.length]]){
+      await enter(owner)
       await open('legacy-open',n)
       await close()
     }

@@ -31,6 +31,7 @@ from cabinet import router as cabinet
 from portfolio import router as portfolio
 from repository_review import router as repositories
 from streaks import router as streaks_router
+from step_checks import router as step_checks_router
 from leaderboard import router as leaderboard_router
 from game_progress import router as game_router
 from method_api import router as method_router
@@ -60,6 +61,7 @@ app.include_router(cabinet)
 app.include_router(portfolio)
 app.include_router(repositories)
 app.include_router(streaks_router)
+app.include_router(step_checks_router)
 app.include_router(leaderboard_router)
 app.include_router(game_router)
 app.include_router(progress_router)
@@ -242,24 +244,44 @@ def ai_usage():
     return ai_audit.totals()
 
 
+# Files are public only by explicit release convention, even if a runtime
+# volume, report or database is accidentally copied into the build directory.
+PUBLIC_FILES = frozenset({
+    "index.html", "calendar.html", "logos.html", "demo.html", "partner.html",
+    "manifest.webmanifest", "pulse-widget.js", "sw.js", "mark.svg", "step.png",
+    "pulse-192.png", "pulse-512.png", "brand/nova.svg", "brand/orbit.svg",
+    "brand/signal.svg", "brand/terra.svg", "demo/protocol.pdf", "demo/pulse-map.pdf",
+    "demo/pulse-map.pptx", "demo/pulse-next.ics", "demo/standard-calendar-gnome.png",
+    "demo/standard-calendar-month.png", "demo/technical.csv",
+})
+BUILD_ASSET = re.compile(r"assets/[\w.-]+-[\w-]{8}\.(?:css|js|webp|svg|png|woff2?)")
+PRIVATE_DIRS = {"backend", "runtime", "backups", "backup", "database", "db",
+                "secrets", "logs", "stats", "config", "postgres", "pgdata"}
+
+
 @app.api_route("/{path:path}", methods=["GET","HEAD"], include_in_schema=False)
 async def frontend(path: str):
-    if path == "api" or path.startswith("api/") or any(
-        part.startswith(".") for part in path.replace("\\","/").split("/")
+    if "\\" in path or "\0" in path or path == "api" or path.startswith("api/") or any(
+        part.startswith(".") or part.casefold() in PRIVATE_DIRS for part in path.split("/")
     ):
         raise HTTPException(404)
+    public = path in PUBLIC_FILES or BUILD_ASSET.fullmatch(path)
+    if not public and (Path(path).suffix or path.startswith("assets/")):
+        raise HTTPException(404)
     candidate = (DIST / path).resolve()
-    if not candidate.is_relative_to(DIST):
+    if not candidate.is_relative_to(DIST) or candidate != DIST / path:
         raise HTTPException(404)
     if candidate.is_file():
+        if not public:
+            raise HTTPException(404)
         if candidate.suffix == ".ics":
             return FileResponse(candidate, media_type="text/calendar; charset=utf-8", filename=candidate.name)
         if candidate.suffix == ".pptx":
             return FileResponse(candidate, media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation", filename=candidate.name)
         return FileResponse(candidate)
-    if candidate.suffix or path.startswith("assets/"):
+    if public:
         raise HTTPException(404)
     index = DIST / "index.html"
-    if not index.is_file():
+    if index.is_symlink() or not index.is_file():
         raise HTTPException(503, "Сначала собери клиент в frontend.")
     return FileResponse(index, headers={"Cache-Control": "no-cache"})

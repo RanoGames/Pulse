@@ -60,6 +60,7 @@ test('У каждого задания есть условие, подсказк
     strings([t.prompt,t.hint])
     assert.ok(t.prompt.length<=180,'Длина условия '+t.prompt.length)
     strings(t.answers)
+    assert.ok(t.answers.length<=36&&t.answers.join('').length<=1500,'Ответ должен умещаться в запрос проверки')
     assert.equal(ready(t,[]),false)
     reject(t,[])
     if(!['pick','grid'].includes(t.kind)){
@@ -140,6 +141,8 @@ const mechanics={
       assert.ok(terms.some(s=>normalize(example).includes(normalize(s))),'В примере пропущено '+terms.join('/'))
     }
     accept(t,['  '+example.toUpperCase().replaceAll('Ё','Е').replaceAll(' ','  ')+'  '])
+    reject(t,[example,'лишний ответ'])
+    reject(t,[example.padEnd(701)])
     reject(t,['…'])
     assert.equal(transcript(t,t.answers),example)
   },

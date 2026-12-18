@@ -87,7 +87,7 @@ def lab(data: Attempt, request: Request):
     # or applying yesterday's results does not count as today's activity.
     if data.action == "answer" and attempt["review"][-1]["right"] == data.answer:
         from streaks import credit_session
-        credit_session(request)
+        credit_session(request, data.track_id, [f'lab-{len(attempt["review"])-1}'])
     if data.action == "apply":
         track["lab"] = attempt["result"]
         track["labReview"] = attempt["review"]

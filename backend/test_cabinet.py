@@ -60,6 +60,7 @@ def isolated(monkeypatch, tmp_path):
             control.execute(sql.SQL("DROP TABLE IF EXISTS {}.pulse_evidence_files").format(name))
             control.execute(sql.SQL("DROP TABLE IF EXISTS {}.pulse_progress_grants").format(name))
             control.execute(sql.SQL("DROP TABLE IF EXISTS {}.pulse_ranking").format(name))
+            control.execute(sql.SQL("DROP TABLE IF EXISTS {}.pulse_ranking_versions").format(name))
             control.execute(sql.SQL("DROP TABLE IF EXISTS {}.pulse_student_sessions").format(name))
             control.execute(sql.SQL("DROP TABLE IF EXISTS {}.pulse_student_logins").format(name))
             control.execute(sql.SQL("DROP TABLE IF EXISTS {}.pulse_auth_limits").format(name))

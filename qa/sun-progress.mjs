@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {launchBrowser} from './browser.mjs'
 import {makeSession,url} from './checks.mjs'
+import {passStep} from './step-checks.mjs'
 
 // node qa/isolated.mjs sun-progress
 assert.equal(process.env.PULSE_QA_DISPOSABLE,'1')
@@ -60,8 +61,19 @@ try{
         const title=page.locator('.gMapTop h1')
         await title.waitFor()
         assert.equal(await title.innerText(),track.title)
-        await press(by('step-done'))
-        await page.locator('.gCheck[aria-checked=true]').first().waitFor()
+        const target=track===first?first.steps.find(step=>step.id!==second.steps[0].id):track.steps[0]
+        const row=page.locator('.gStep').filter({has:by('step-open').filter({hasText:target.title})})
+        await press(row.locator('.gCheck'))
+        await row.locator('.gCheck[aria-checked=true]').waitFor()
+        await row.getByTestId('step-test-start').waitFor()
+        // A mark on its own produces no activity. The authenticated game
+        // response following the successful test triggers the flight.
+        const confirmed=page.waitForResponse(async response=>{
+          if(!response.url().endsWith('/cabinet/game')||response.request().method()!=='GET')return false
+          return (await response.json()).verified[track.id]?.includes(target.id)
+        })
+        await passStep(page,track,target)
+        await confirmed
         await press(by(mode==='paths'?'all-roles':'cabinet-open'))
         const sky=by(mode+'-solar')
         await sky.waitFor()
@@ -97,9 +109,10 @@ try{
       await press(by('map-top'))
       assert.equal(await summary('paths',2,[first,second]),next)
       await page.reload()
+      await by('paths-sun').and(page.locator('[data-level="'+next+'"]')).waitFor()
       assert.equal(await summary('paths',2,[first,second]),next)
       assert.equal(await by('paths-solar').locator('canvas[data-energy]').count(),0)
-      // Reverting a mark must remove its XP. A mark immediately undone
+      // Reverting a mark must keep verified XP. A mark immediately undone
       // should not emit a phantom flight when returning to the sky.
       await press(by('paths-sun'))
       await press(by('sun-direction').and(page.locator('[data-direction="'+first.id+'"]')))
@@ -109,13 +122,13 @@ try{
       await press(by('step-done'))
       await press(page.locator('.gCheck[aria-checked=true]').first())
       await press(by('all-roles'))
-      assert.equal(await summary('paths',1,[first,second]),level)
+      assert.equal(await summary('paths',2,[first,second]),next)
       assert.equal(await by('paths-solar').locator('canvas[data-energy]').count(),0)
       await press(by('paths-sun'))
       await press(overview.locator('.sunRecords>button'))
       await press(by('ranking-join'))
       await by('ranking-training').waitFor()
-      assert.equal(await by('ranking-training').innerText(),'1')
+      assert.equal(await by('ranking-training').innerText(),'2')
       await press(by('ranking-leave'))
       await by('ranking-join').waitFor()
       await press(by('ranking-close'))

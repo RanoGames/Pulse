@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {launchBrowser} from './browser.mjs'
 import {makeSession,url} from './checks.mjs'
+import {passStep,verifyStep} from './step-checks.mjs'
+import {setGlass} from './glass-controls.mjs'
 
 // node qa/isolated.mjs leaderboard
 assert.equal(process.env.PULSE_QA_DISPOSABLE,'1','Use a disposable local site')
@@ -32,6 +34,7 @@ async function account(count,existing){
 }
 const join=(token,enabled)=>post('cabinet/leaderboard',{enabled},token)
 const [peer,third,fourth]=await Promise.all([account(1,first),account(2),account(0)])
+await verifyStep(post,third,plan,design,design.steps[0])
 const browser=await launchBrowser()
 try{
   for(const [width,height] of [[390,844],[320,568],[1440,900]])await check(width,height)
@@ -115,6 +118,12 @@ async function check(width,height){
     },token)
     await page.reload()
     await by('ranking-open').waitFor()
+    if(width===1440){
+      await by('cabinet-open').click()
+      await setGlass(page,true)
+      await page.goBack()
+      await by('ranking-open').waitFor()
+    }
     const moon=by('planet-progress').locator('[data-place=moon] canvas').first()
     await moon.waitFor({state:'attached'})
     const [planet]=await moon.evaluateAll(surfaces)
@@ -128,7 +137,8 @@ async function check(width,height){
     await mine.waitFor()
     assert.equal(await rows.count(),1)
     assert.equal(await mine.getAttribute('data-place'),'1')
-    assert.equal(await mine.getAttribute('data-score'),String(Math.round(1000/design.steps.length)))
+    assert.equal(await mine.getAttribute('data-score'),'0','Personal marks grant no ranking credit')
+    assert.equal(await by('ranking-training').innerText(),'0')
     const alias=await mine.locator('strong').textContent()
     assert.match(alias,/ · [A-F0-9]{6}/)
     assert.deepEqual(await mine.locator('canvas').evaluateAll(surfaces),[planet])
@@ -148,18 +158,32 @@ async function check(width,height){
     await Promise.all([join(third,true),join(fourth,true)])
     await focus()
     await rows.nth(3).waitFor()
-    assert.deepEqual(await rows.evaluateAll(items=>items.map(row=>row.dataset.place)),['1','2','2','4'])
+    assert.deepEqual(await rows.evaluateAll(items=>items.map(row=>row.dataset.place)),['1','2','2','2'])
     const icons=await rows.locator('canvas').evaluateAll(surfaces)
     assert.equal(new Set(icons).size,4,'Students share the same terrain')
     await fits()
     await press(rows.first())
     await viewer.locator('.globeCanvas[data-ready]').waitFor()
     await press(viewer.getByRole('button',{name:'Предыдущий участник'}))
-    assert.equal(await viewer.getAttribute('data-place'),'4')
+    assert.equal(await viewer.getAttribute('data-place'),'2')
     await press(page.getByRole('button',{name:'Закрыть',exact:true}))
     await close()
     await by('ranking-open').filter({hasText:'2-е место'}).waitFor()
     for(let i=1;i<design.steps.length;i++)await press(by('step-done'))
+    await passStep(page,design,design.steps[0],false)
+    assert.equal(await by('study-streak').getAttribute('data-today'),'false')
+    assert.equal(await by('step-confirmed-count').innerText(),'0 из '+design.steps.length)
+    await by('ranking-open').filter({hasText:'2-е место'}).waitFor()
+    for(const step of design.steps)await passStep(page,design,step)
+    await by('study-streak').and(page.locator('[data-today=true]')).waitFor()
+    await by('ranking-open').filter({hasText:'1-е место'}).waitFor()
+    const saved=page.waitForResponse(r=>r.url().endsWith('/cabinet/versions')&&r.request().method()==='POST')
+    await press(page.locator('.gCheck').first())
+    assert.equal((await saved).status(),200)
+    await page.reload()
+    await by('step-confirmed-count').filter({hasText:design.steps.length+' из '+design.steps.length}).waitFor()
+    assert.equal(await page.locator('.gCheck').first().getAttribute('aria-checked'),'false')
+    assert.equal(await by('step-verified').count(),design.steps.length)
     await press(by('ranking-open'))
     await mine.waitFor()
     assert.equal(await mine.getAttribute('data-score'),'1000')

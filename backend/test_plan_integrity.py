@@ -57,7 +57,7 @@ def test_invalid_progress_never_reaches_ranking(api, student):
     save(key, journey)
     url = "/api/v1/cabinet/leaderboard"
     mine = api.post(url, json={"enabled":True}).json()["mine"]
-    assert mine["score"] == 1
+    assert mine["score"] == 0
     for ids in ([step, step], [step, "unknown"]):
         save(key, {**journey, "done":{role:ids}}, version=1, code=422)
     for field, value in (("skills", []), ("lab", {"score":6, "total":6})):
@@ -108,6 +108,7 @@ def test_lab_credits_only_a_fresh_correct_response(api, student, monkeypatch):
     anonymous = api.post(path, json=correct, headers={"Authorization":""}).json()
     restored = {**payload, "action":"show", "selected":anonymous["selected"], "proof":anonymous["proof"]}
     assert api.post(path, json=restored).status_code == 200
+    assert api.post(path, json=correct, headers={"X-Pulse-Practice":"demo"}).status_code == 200
     assert calendar(api) == []
     now = streaks.today()
     monkeypatch.setattr(streaks, "today", lambda:now)
@@ -119,7 +120,7 @@ def test_lab_credits_only_a_fresh_correct_response(api, student, monkeypatch):
     assert api.post(path, json=restored).status_code == 200
     assert calendar(api) == [now.isoformat()]
     assert api.post(path, json=correct).status_code == 200
-    assert calendar(api) == [now.isoformat(), tomorrow.isoformat()]
+    assert calendar(api) == [now.isoformat()]
 
 
 def test_full_interview_response_required_to_credit_practice(api, student):
