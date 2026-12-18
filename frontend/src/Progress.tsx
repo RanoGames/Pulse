@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {request,session} from './Cabinet'
 import type {Journey,Item} from './api'
+import {stepVerified} from './StepChecks'
 
 type Progress={matched:boolean,revision:number,done:string[],telegram:boolean,courses:Record<string,number>,course_enabled:boolean,sources:Record<string,string>}
 type Grant={enrollment:string,material_id:string}
@@ -33,6 +34,8 @@ export function useProgress(j:Journey,save:(j:Journey)=>void,enabled:boolean){
    previous.current=r
    set(r.matched?r:undefined)
    if(!r.matched)return
+   if(old?.matched&&Object.keys(r.sources).some(id=>r.sources[id]==='partner'&&old.sources[id]!=='partner'))stepVerified()
+   else if(r.telegram&&(explicit||old?.matched&&old.revision!==r.revision))window.dispatchEvent(new Event('pulse:step-sync'))
    const local=current.done[track]??[]
    if(same(local,r.done))return
    if(explicit||r.telegram||old?.telegram){

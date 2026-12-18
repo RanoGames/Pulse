@@ -147,6 +147,10 @@ def update(db,owner,a,step,checked,source,revision=None):
     elif not checked and step in done:
         done.remove(step)
     sources=a.setdefault("progress_sources",{})
+    from step_checks import confirm_step, retain_receipts
+    retain_receipts(a)
+    if checked and source=="partner":
+        confirm_step(a,j["selected"],step,"partner")
     if checked and (source=="partner" or step not in sources):
         sources[step]=source
     if not checked:

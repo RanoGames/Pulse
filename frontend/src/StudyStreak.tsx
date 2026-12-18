@@ -2,7 +2,9 @@ import {createContext,useContext,useEffect,useMemo,useState} from 'react'
 import {ChevronDown,Flame,Snowflake} from 'lucide-react'
 import {creditDay,initialFreezes,localDay,readStreak,studyCalendar,type StreakLog,type StreakSnapshot} from './streak'
 import {usePlanetSeed} from './PlanetIdentity'
-import {energize,type SunActivity} from './sunActivity'
+import {DemoPractice,practiceChecked,recordGuestActivity,type SunActivity} from './sunActivity'
+import {session} from './cabinetClient'
+import {registered} from './studentSession'
 import './StudyStreak.css'
 
 // The local design viewer has a tab-only calendar and no cabinet access.
@@ -21,16 +23,24 @@ function savePreview(log:StreakLog){
 
 export function useRecordStudy(){
   const owner=useContext(StreakOwner)
+  const demo=useContext(DemoPractice)
   const seed=usePlanetSeed()
+  const login=session()
   return (step?:string,activity?:SunActivity)=>{
-    if(activity)energize(seed,activity)
+    if(login!==session())return
+    if(!demo&&registered(login)){
+      if(activity&&['lab','interview','quiz','scene'].includes(activity.kind))
+        window.dispatchEvent(new Event(practiceChecked))
+      return
+    }
+    if(activity)recordGuestActivity(seed,activity)
     if(owner===previewKey){
       const log=loadPreview()
       const next=creditDay(log,localDay(),step)
       if(next===log)return
       savePreview(next)
     }
-    // A refresh hint only. The server records completion on the actual save.
+    // This event only updates the demo calendar.
     window.dispatchEvent(new Event(earnedEvent))
   }
 }
@@ -103,7 +113,8 @@ export default function StudyStreak({profile=false}:{profile?:boolean}){
     <div className="streakNote">
       {key===previewKey?<span>Демо · Отметки останутся в этой вкладке.</span>:<span>Дни считаются по времени Екатеринбурга (UTC+5).</span>}
       <strong>{earned?'Сегодня огонёк уже твой.':!length&&!freezes?'Серия прервалась.':'Зажги огонёк сегодня.'}</strong>{' '}
-      {earned?'Следующий можно получить завтра.':'Выполни задание в любом направлении или в игре.'}
+      {earned?'Следующий можно получить завтра.':key===previewKey?'Выполни задание в любом направлении или в игре.':
+        'Подтверди шаг тестом или на учебной платформе, реши задание практики или пройди новую миссию в Авроре. Одна галочка серию не продлевает.'}
       <span>{freezes?'За каждый пропуск уходит одна заморозка. В длину серии входят только дни с заданиями.':'Заморозки закончились. После пропуска серия начнётся заново.'}</span>
     </div>
   </details>

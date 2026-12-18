@@ -71,6 +71,9 @@
 !backend/repository_review.py
 !backend/public_git.py
 !backend/streaks.py
+!backend/step_checks.py
+!backend/game_python.py
+!backend/data/game_tasks.json
 !backend/leaderboard.py
 !backend/game_progress.py
 !backend/site_stats.py

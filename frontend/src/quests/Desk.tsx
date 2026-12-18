@@ -10,7 +10,8 @@ import './Desk.css'
 type Story=typeof stories[number]
 type Props={
   story:Story,stage:number,level:number,solved:boolean,choose:(step:number)=>void,
-  project?:(picture:string)=>void,demo?:boolean,journalKey?:string,temporary?:boolean,onSolved:()=>void
+  project?:(picture:string)=>void,demo?:boolean,journalKey?:string,confirmedLog?:()=>string[],checking?:boolean,
+  onSolved:(answers:string[],ownText?:string)=>Promise<void>|void
 }
 const labels={
   pick:'Выбор',slots:'Конструктор',number:'Расчёт',grid:'Сетка',
@@ -19,7 +20,7 @@ const labels={
 function download(story:Story,rows:string[]){
   const text=['Пульс  /  Аврора     •     Журнал практики',story.name+'  /  '+story.title,story.story,
     ...story.steps.map((s,i)=>[i+1+'. '+s.title,rows[i]??(decks[story.id][i].kind==='write'
-      ?'Свой ответ доступен только на устройстве, где он был написан.':'Запись ответа недоступна'),'Навык — '+s.skill].join('\n')),
+      ?'Свой ответ доступен только в том сеансе, где он был написан.':'Запись ответа недоступна'),'Навык — '+s.skill].join('\n')),
     'Идея для портфолио',story.reward].join('\n\n')
   const link=document.createElement('a')
   link.download='Аврора — '+story.name.replace(/[\\/:*?"<>|]/g,'-')+'.txt'
@@ -51,7 +52,7 @@ function Controls({task:t,values:v,change}:{task:Task,values:string[],change:(v:
   const undo=(index:number)=>change(v.filter((_,i)=>i!==index))
   if(t.kind==='write')return <>
     <textarea placeholder="Напиши свой вариант…" aria-label="Твой ответ" maxLength={700} value={v[0]??''} onChange={e=>field(0,e.target.value)}/>
-    <small>Проверка по ключевым словам. Используй вымышленные данные. Текст ответа останется на этом устройстве.</small>
+    <small>Проверка по ключевым словам. Используй вымышленные данные.</small>
   </>
   if(t.kind==='number'||t.kind==='match')return <div className="qFields">
     {t.fields!.map((name,i)=><label key={i}><span>{name}</span>{t.kind==='number'?
@@ -100,7 +101,7 @@ function Controls({task:t,values:v,change}:{task:Task,values:string[],change:(v:
   </>
 }
 
-export function Desk({story,stage,level,solved,project,onSolved,choose,journalKey,temporary,demo}:Props){
+export function Desk({story,stage,level,solved,project,onSolved,choose,journalKey,confirmedLog,checking,demo}:Props){
   const task=decks[story.id][stage]
   const [values,set]=useState<string[]>([])
   const [error,warn]=useState('')
@@ -120,19 +121,22 @@ export function Desk({story,stage,level,solved,project,onSolved,choose,journalKe
     <div className="lcEyebrow">{demo?'Просмотр финала · без зачёта':'10 из 10 заданий'}</div>
     <h2>{story.title}</h2><p>{route.changes[9]}</p>
     <div className="qIdea"><b>Идея для портфолио</b>{story.reward}</div>
-    {!demo&&<button className="lcRun" onClick={()=>download(story,journal(key,temporary))}><Download size={18}/>Скачать журнал решений</button>}
+    {!demo&&<button className="lcRun" onClick={()=>download(story,confirmedLog?confirmedLog():journal(key))}><Download size={18}/>Скачать журнал решений</button>}
     <button className={demo?'lcRun':'lcReplay'} data-testid="quest-recap" onClick={()=>choose(0)}><RotateCcw size={16}/>{demo?'Посмотреть все 10 изменений':'Пройти ещё раз'}</button>
   </section>
   function change(v:string[]){set(v);warn('')}
-  function submit(){
+  async function submit(){
+    if(checking)return
     const msg=grade(task,values)
     if(msg){warn(msg);count(n=>n+1);return}
-    if(!demo){
-      const rows=journal(key,temporary)
+    warn('')
+    if(!demo&&!confirmedLog){
+      const rows=journal(key)
       rows[stage]=transcript(task,values)
-      saveJournal(key,rows,temporary)
+      saveJournal(key,rows)
     }
-    onSolved()
+    try{await onSolved(values,task.kind==='write'?values[0]:undefined)}
+    catch(e){warn(e instanceof Error?e.message:'Повтори проверку ответа.')}
   }
   return <section className="lcPanel" data-kind={task.kind}>
     {level>stage&&level<story.steps.length&&!solved&&<button type="button" className="lcReplay" onClick={()=>choose(level)}>Продолжить с задания {level+1}<ArrowRight size={16}/></button>}
@@ -150,15 +154,16 @@ export function Desk({story,stage,level,solved,project,onSolved,choose,journalKe
           {Array.from(task.pattern!.join(''),(v,i)=><i key={i} data-lit={v}/>)}
         </div></div>:<p>{task.prompt}</p>}
       {task.kind==='grid'&&<small className="qNote">Клетки загораются в городе по мере заполнения.</small>}
+      {confirmedLog&&task.kind==='write'&&<small>Сервер проверит текст без сохранения. В журнале он будет доступен до обновления страницы.</small>}
       <div className="qTools"><details className="lcDocs">
         <summary><Lightbulb size={15}/>Подсказка<ChevronDown size={15}/></summary><p>{task.hint}</p>
         <div className="qIdea qBrief"><b>{story.title}</b>{story.story}</div>
-      </details><button onClick={()=>change([])} disabled={!values.length}><RotateCcw size={14}/>Сбросить</button></div>
+      </details><button onClick={()=>change([])} disabled={checking||!values.length}><RotateCcw size={14}/>Сбросить</button></div>
       {story.id===16&&<Ticket task={task} stage={stage} values={values}/>}
-      <div className="qControl"><Controls task={task} values={values} change={change}/></div>
+      <div className="qControl" inert={checking}><Controls task={task} values={values} change={change}/></div>
       {error&&<div className="lcFeedback" role="status" data-testid="quest-error">{error}</div>}
       {attempts>=2&&<details className="lcDocs"><summary>Разобрать ответ<ChevronDown size={16}/></summary><p>{task.hint}</p><pre>{transcript(task,task.answers)}</pre></details>}
-      <button className="lcRun" data-testid="quest-run" disabled={!ready(task,values)} onClick={submit}>Проверить<ArrowRight size={18}/></button>
+      <button className="lcRun" data-testid="quest-run" disabled={checking||!ready(task,values)} onClick={submit}>{checking?'Проверяем…':'Проверить'}<ArrowRight size={18}/></button>
     </>}
     {level===10&&!solved&&<button className="lcReplay" onClick={()=>choose(10)}>К результату</button>}
   </section>

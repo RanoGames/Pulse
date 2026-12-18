@@ -466,6 +466,8 @@ def append_version(a,j):
     previous=latest(a)
     if j==previous:
         return
+    from step_checks import retain_receipts
+    retain_receipts(a)
     credit_journey(a,j)
     revision=versions[0]["version"]+1 if versions else 1
     versions.insert(0, {"journey":j, "version":revision, "when":now()})

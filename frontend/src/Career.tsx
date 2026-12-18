@@ -16,6 +16,8 @@ const Rehearsal=lazy(()=>import('./Rehearsal'))
 const CareerLife=lazy(()=>import('./CareerLife'))
 import TelegramLink from './TelegramLink'
 import {ConfirmCourse,useProgress} from './Progress'
+import {CheckSummary,StepCheck,useStepChecks} from './StepChecks'
+import {registered} from './studentSession'
 import CalendarActions from './CalendarActions'
 import CatalogLink from './CatalogLink'
 import SkillLab from './SkillLab'
@@ -31,7 +33,7 @@ import {Leaderboard,RankingButton} from './Leaderboard'
 import {useLegacyCity} from './LegacyCity'
 
 export type CoursePanel='plan'|'skills'|'extra'|'materials'
-type Props={panel:CoursePanel,panelShow:(panel:CoursePanel)=>void,embedded?:boolean,nav:MapNavigation,ranking?:{active:boolean,open:()=>void,back:()=>void,general:boolean,scope:(all:boolean)=>void},journey:Journey,save:(v:Journey)=>void,edit:()=>void,reset:()=>void,onChoice?:(role:string)=>void,notify?:(r:Track)=>void,refresh:()=>void,restored?:boolean,still:boolean,onPlaying:(v:boolean)=>void,settings:ReactNode}
+type Props={panel:CoursePanel,panelShow:(panel:CoursePanel)=>void,embedded?:boolean,sampleMode?:boolean,nav:MapNavigation,ranking?:{active:boolean,open:()=>void,back:()=>void,general:boolean,scope:(all:boolean)=>void},journey:Journey,save:(v:Journey)=>void,edit:()=>void,reset:()=>void,onChoice?:(role:string)=>void,notify?:(r:Track)=>void,refresh:()=>void,restored?:boolean,still:boolean,onPlaying:(v:boolean)=>void,settings:ReactNode}
 type Adjustment={proposal:{plan:Plan,track_id:string,reason:string},reason:string}
 const CalendarView=lazy(()=>import('./CalendarView'))
 const noStepsDone:string[]=[]
@@ -163,7 +165,7 @@ function SpokenChoice({plan,track,position,done,commit}:{plan:Plan,track:Track,p
     {result.choice!=null&&<button className="gPlay" disabled={dictating} data-testid="commit-answer" type="button" onClick={()=>commit(result.choice!)}>Выбрать вариант «{'АБВГ'[result.choice]}»</button>}</div>}
  </div>
 }
-export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,save,edit,onChoice,notify,refresh,restored,still,onPlaying,settings}:Props){
+export default function Career({panel,panelShow,embedded,sampleMode,nav,ranking,journey:j,save,edit,onChoice,notify,refresh,restored,still,onPlaying,settings}:Props){
  const {plan}=j
  const [narrow,setNarrow]=useState(()=>matchMedia('(max-width:720px)').matches)
  useEffect(()=>{
@@ -219,7 +221,9 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
  const done=track?j.done[track.id]??noStepsDone:noStepsDone
  const study=track?previewStudy(j,track):undefined
  const city=useLegacyCity(stage==='map'&&!embedded?track:undefined)
- const progress=useProgress(j,save,!demoStudent&&!embedded&&stage==='map')
+ const syncPlan=!demoStudent&&!embedded&&!sampleMode&&!study?.toggle&&stage==='map'
+ const progress=useProgress(j,save,syncPlan)
+ const checks=useStepChecks(syncPlan?track?.id:undefined,plan.signature)
  const recordStudy=useRecordStudy()
  const today=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})()
  const overdue=track&&!track.paused?track.steps.filter(s=>s.due&&s.due<today&&!done.includes(s.id)).length:0
@@ -411,15 +415,13 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
    if(!track)return
    const preview=study?.toggle?.(s.id)
    const checked=!(study?.done??done).includes(s.id)
-   const step=track.id+'/'+s.id
-   const credit=()=>recordStudy(step,{track:track.id,kind:'step',id:s.id})
    if(!preview&&progress.state?.telegram){
-     void progress.toggle(s.id,checked).then(saved=>{if(checked&&saved)credit()})
+     void progress.toggle(s.id,checked)
      return
    }
    const next=checked?[...done,s.id]:done.filter(id=>id!==s.id)
    update(preview??{...j,done:{...j.done,[track.id]:next}})
-   if(checked)credit()
+   if(checked&&!registered())recordStudy(track.id+'/'+s.id,{track:track.id,kind:'step',id:s.id})
  }
  if(play&&track?.scene.length){
    const moment=track.scene[position]
@@ -491,6 +493,7 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
         {panel==='plan'?<div className="gRoad" id="plan-steps">
          <div className="split"><h2>{completed===total&&total?'План выполнен':'Твои шаги'}</h2>{!!total&&<span className="gCount" aria-live="polite">{completed} из {total}</span>}</div>
          <StudyStreak/>
+         {checks&&!!total&&<CheckSummary checks={checks} steps={study.track.steps} done={study.done}/>}
          <PracticeReview key={track.id} track={track} openItem={openItem}/>
          {progress.error&&<p className="gTip" role="alert">{progress.error}</p>}
          {progress.state?.telegram&&<small role="status">{progress.busy?'Сохраняю…':'Отметки связаны с Telegram'}</small>}
@@ -501,13 +504,14 @@ export default function Career({panel,panelShow,embedded,nav,ranking,journey:j,s
           return <article className={'gStep'+(checked?' done':'')+(next===s?' active':'')+(s.id===topicId?' topicStep':'')} key={s.id}>
             <button role="checkbox" aria-label={'Шаг '+(i+1)+' · '+s.title} aria-checked={checked} className="gCheck" onClick={()=>toggle(s)} title={checked?'Вернуть шаг в работу':'Отметить выполненным'}>{checked?<Check size={18}/>:i+1}</button>
             <div className="gTask">
-             {checked&&progress.state?.sources[s.id]==='partner'&&<small>Подтвердила учебная платформа</small>}
+             {!checks&&checked&&progress.state?.sources[s.id]==='partner'&&<small>Подтвердила учебная платформа</small>}
              {checked&&progress.state?.sources[s.id]==='telegram'&&<small>Отмечено в Telegram</small>}
              <button className="gStepHead" onClick={()=>openItem(s)} data-testid="step-open"><span>{next===s&&<small>Сейчас · {!!s.week&&!checked&&!track.paused&&<>Неделя {s.week} · {s.due&&<>до {s.due.split('-').reverse().join('.')} · </>}</>}{s.kind}</small>}<strong>{s.title}</strong></span><ChevronRight size={18}/></button>
              {next===s&&<div className="gNow">
               <CatalogLink item={s}/>
               <button className="softAction" data-testid="step-done" onClick={()=>toggle(s)}><Check size={17}/>Готово</button>
              </div>}
+             {checks&&<StepCheck key={track.id+plan.signature} checks={checks} step={s} checked={checked}/>}
             </div>
           </article>
          })}

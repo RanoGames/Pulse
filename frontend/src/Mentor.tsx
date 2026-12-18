@@ -1,13 +1,15 @@
 import {demoHeaders} from './demoStudent'
 import {isMaterialLink} from './safeLink'
 import {createPortal} from 'react-dom'
-import {useEffect,useImperativeHandle,useLayoutEffect,useRef,useState,type ReactNode,type Ref} from 'react'
+import {useContext,useEffect,useImperativeHandle,useLayoutEffect,useRef,useState,type ReactNode,type Ref} from 'react'
 import {ArrowUp,ArrowUpRight,Check,Copy,ChevronRight,FileUp,MessagesSquare,Presentation,RotateCcw,X,UserRound,ArrowLeft,ChevronDown,BookOpen,CalendarClock,ListChecks,BriefcaseBusiness,Bell,Sparkles,Mic2} from 'lucide-react'
 import type {PhoneMenu} from './PhoneNav'
 import type {Item,Journey,Plan,Track} from './api'
 import {planRequest,sensitive} from './api'
 import {previewStudy} from './previewStudy'
 import {useRecordStudy} from './StudyStreak'
+import {DemoPractice} from './sunActivity'
+import {session} from './cabinetClient'
 import Voice from './Voice'
 import {ChatPanel,ChatQuestion,WelcomeChat} from './ChatPanel'
 import {activeThread,chatBook,chatId,recentTurns,removeThread,updatedBook,type ChatScope,type ChatThread,type ChatBook} from './chatThreads'
@@ -261,6 +263,8 @@ export default function Mentor({ref,nav,materials,materialsTarget,onScene,onPrac
  const [soft,quiz]=useState<{question:string,options:string[]}[]>([])
  const [feedback,grade]=useState<Feedback>()
  const recordStudy=useRecordStudy()
+ const demoPractice=useContext(DemoPractice)
+ const login=session()
  const [dictating,mic]=useState(false)
  const [selectedKind,filter]=useState('')
  const done=j.done[t.id]??[]
@@ -391,7 +395,9 @@ export default function Mentor({ref,nav,materials,materialsTarget,onScene,onPrac
  }
  function adjust(softAnswers:number[]=[],hours?:number){
    void request(async()=>{
-     const r=await planRequest<Feedback>('adjust',plan,t.id,done,{soft:softAnswers,played,hours})
+     if(login!==session())return
+     const r=await planRequest<Feedback>('adjust',plan,t.id,done,{soft:softAnswers,played,hours},demoPractice)
+     if(login!==session())return
      if(softAnswers.length)r.feedback.forEach((item,id)=>{
        if(item.correct)recordStudy(undefined,{track:t.id,kind:'quiz',id})
      })

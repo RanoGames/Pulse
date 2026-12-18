@@ -1,0 +1,5 @@
+# Include inside the Pulse TLS server, before proxy locations.
+# Keep the separate HTTP ACME challenge location in the existing HTTP server.
+location ~* "(?:^|/)(?:\.|(?:backend|runtime|backups?|database|db|secrets|logs|stats|config|postgres|pgdata)(?:/|$))" { return 404; }
+location ~* "\.(?:db[0-9]*|sqlite[0-9]*|sql|pgdump|dump|backup|bak|old|log|ini|env|conf|toml|pem|key|py|pyc|ya?ml|map|tgz|zip|tar)(?:[./~-]|$)" { return 404; }
+location ~* "^/(?!demo/technical\.csv$).*\.csv$" { return 404; }

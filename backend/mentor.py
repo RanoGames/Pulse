@@ -1076,7 +1076,8 @@ async def adjust(data:Adjust,request:Request):
     # A timetable change or a replay of earlier role choices is not a quiz.
     if data.soft and any(row["correct"] for row in result["feedback"]):
         from streaks import credit_session
-        await run_in_threadpool(credit_session, request)
+        exercises = [f"quiz-{i}" for i, row in enumerate(result["feedback"]) if row["correct"]]
+        await run_in_threadpool(credit_session, request, data.track_id, exercises)
     return result
 
 

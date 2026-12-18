@@ -9,8 +9,12 @@ function fresh():Visit{
 }
 function restore():Visit{
   try{
-    const old=JSON.parse(sessionStorage.getItem(key)??'null')
-    if(old&&/^[a-f0-9]{32}$/.test(old.id)&&Date.now()-old.seen<expiry&&Number.isFinite(old.ms))return old
+    const raw=sessionStorage.getItem(key)
+    if(!raw||raw.length>192)return fresh()
+    const old=JSON.parse(raw),age=Date.now()-old?.seen
+    if(typeof old?.id==='string'&&/^[a-f0-9]{32}$/.test(old.id)&&Number.isSafeInteger(old.seen)
+      &&age>=0&&age<expiry&&Number.isFinite(old.ms)&&old.ms>=0&&old.ms<86_400_000)
+      return {id:old.id,seen:old.seen,ms:old.ms}
   }catch{/* In private browsing, use a temporary visit. */}
   return fresh()
 }

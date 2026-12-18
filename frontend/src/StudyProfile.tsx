@@ -12,6 +12,7 @@ import {Planet,planetTone} from './Planet'
 import {Tuning} from './Career'
 import {useLegacyCity} from './LegacyCity'
 import StudyStreak from './StudyStreak'
+import {LegacyCache} from './LegacyCache'
 
 type Props={journey:Journey,save:(next:Journey)=>void,openJobs:()=>void,openRanking?:()=>void,openMap:(id:string)=>void,still:boolean,identity:ReactNode,
   direction?:string,flight?:PlanetFlight,inspect:(id:string,flight?:PlanetFlight)=>void,returnTrip:RefObject<PlanetReturn|undefined>}
@@ -113,7 +114,7 @@ export default function StudyProfile({journey:j,save,openJobs,openRanking,openMa
       <div className="profileFocusArt" ref={art}><Planet tone={planetTone(focus.track)} orbit pose={pose} arrival={flight?.longitude} city={city?.marker}/></div>
       {scores?.[focus.track.id]!==undefined&&<div className="focusFit"><FitBadge score={scores[focus.track.id]} label/></div>}
       <div className="profileProgress">
-        <strong>{focus.completed} из {focus.total} шагов</strong><b>{focus.percent}%</b>
+        <strong>Отмечено {focus.completed} из {focus.total} шагов</strong><b>{focus.percent}%</b>
         <progress value={focus.completed} max={focus.total||1} aria-label="Прогресс направления"/>
       </div>
       <p>{focus.track.why.replace(/^(Для сравнения попробуй другую задачу — |Пока мало данных\. Для пробы можно )/,'В этой роли предстоит ')}</p>
@@ -125,12 +126,12 @@ export default function StudyProfile({journey:j,save,openJobs,openRanking,openMa
       open={(t,arrival)=>inspect(t.id,arrival)}/>}
     <StudyStreak profile/>
     <section className="profileReport profileSection" data-testid="profile-achievements">
-      <h3><Trophy size={18}/>{focus?'Достижения в направлении':'Твои достижения'}</h3>
+      <h3><Trophy size={18}/>{focus?'Прогресс в направлении':'Личный прогресс'}</h3>
       {city&&!city.explore&&city.entry('profile-city')}
       {city?.game}
       {!focus&&<div className="profileTotals">
         <div><b>{rows.length}</b>Направления</div>
-        <div><b>{completed}</b>Шаги</div>
+        <div><b>{completed}</b>Мои отметки</div>
         <div><b>{topicsDone.size}</b>Темы</div>
       </div>}
       {!focus&&openRanking&&<button type="button" className="profileLink profileOffers" data-testid="profile-ranking" onClick={openRanking}>Общий рейтинг<ChevronRight size={17}/></button>}
@@ -164,6 +165,7 @@ export default function StudyProfile({journey:j,save,openJobs,openRanking,openMa
       <AxisList axes={topics} onCorrect={tune}/>
       <button type="button" className="profileLink profileOffers" data-testid="tune" onClick={()=>tune()}>Уточнить интересы<PenLine size={16}/></button>
     </details>
+    <LegacyCache/>
     {edit==='search'&&<SearchSettings journey={j} save={save} close={()=>show(undefined)}/>}
     {edit==='interests'&&<Tuning journey={j} save={save} track={track} still={still} initialAxis={axis} close={()=>show(undefined)}/>}
     </>}

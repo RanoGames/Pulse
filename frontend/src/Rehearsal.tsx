@@ -1,9 +1,11 @@
-import {useEffect,useRef,useState} from 'react'
+import {useContext,useEffect,useRef,useState} from 'react'
 import {ArrowRight,ArrowUp,Check,ChevronDown,RefreshCw,ArrowUpRight} from 'lucide-react'
 import {planRequest,sensitive,type Journey,type Track} from './api'
 import {Sheet} from './GalleryUI'
 import Voice from './Voice'
 import {useRecordStudy} from './StudyStreak'
+import {DemoPractice} from './sunActivity'
+import {session} from './cabinetClient'
 import {studentKey} from './StudentStorage'
 import {isMaterialLink} from './safeLink'
 
@@ -13,7 +15,8 @@ type Props={journey:Journey,track:Track,close:()=>void}
 type Log={topic:string,feedback:Feedback}[]
 function previous(key:string):Log{
  try{
-   const stored=JSON.parse(sessionStorage.getItem(key)??'[]')
+   const raw=sessionStorage.getItem(key)
+   const stored=raw&&raw.length<=24000?JSON.parse(raw):[]
    if(Array.isArray(stored)&&stored.length<=6&&stored.every(r=>typeof r?.topic==='string'&&typeof r.feedback?.hint==='string'&&
       [r.feedback.found,r.feedback.missing].every(a=>Array.isArray(a)&&a.every(s=>typeof s==='string'))))return stored
  }catch{/* No personal text is saved */}
@@ -21,7 +24,9 @@ function previous(key:string):Log{
 }
 export default function Rehearsal({journey:j,track:t,close}:Props){
  const recordStudy=useRecordStudy()
- const key=studentKey('pulse.rehearsal.'+j.plan.signature+'.'+t.id)
+ const demo=useContext(DemoPractice)
+ const login=session()
+ const key=studentKey('pulse.rehearsal.'+(demo?'demo.':'')+j.plan.signature+'.'+t.id)
  const [log,setLog]=useState<Log>(()=>previous(key))
  const [turn,setTurn]=useState<Turn>()
  const [draft,setDraft]=useState('')
@@ -35,10 +40,12 @@ export default function Rehearsal({journey:j,track:t,close}:Props){
  const done=j.done[t.id]??[]
  const finish=log.length===6
  async function request(text?:string){
+   if(login!==session())return
    const id=++active.current
    warn('');work(true)
    try{
-      const data=await planRequest<Turn>('rehearse',j.plan,t.id,done,{position:log.length,answer:text})
+      const data=await planRequest<Turn>('rehearse',j.plan,t.id,done,{position:log.length,answer:text},demo)
+      if(login!==session())return
       if(id===active.current&&text&&data.feedback?.found.length&&!data.feedback.missing.length)
         recordStudy(undefined,{track:t.id,kind:'interview',id:log.length})
       if(id===active.current)setTurn(data)

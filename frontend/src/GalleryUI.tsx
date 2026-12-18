@@ -10,7 +10,14 @@ const defaults:Prefs={contrast:false,large:false,still:false,simple:false}
 const allEnabled=(v:Prefs)=>v.contrast&&v.still&&v.large&&v.simple
 export function useAccess(){
  const [key]=useState(()=>studentKey('pulse.access.v1'))
- const [access,set]=useState<Prefs>(()=>{try{return {...defaults,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{return defaults}})
+ const [access,set]=useState<Prefs>(()=>{
+  try{
+   const raw=localStorage.getItem(key)
+   if(!raw||raw.length>256)return defaults
+   const p=JSON.parse(raw)
+   return {contrast:p?.contrast===true,large:p?.large===true,still:p?.still===true,simple:p?.simple===true}
+  }catch{return defaults}
+ })
  useEffect(()=>{
   const html=document.documentElement
   html.dataset.theme=access.contrast?'a11y-high-contrast':html.hasAttribute('data-simulation')?'simulation-dark':'gallery-light'

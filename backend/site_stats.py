@@ -28,6 +28,11 @@ HARD_LIMIT = ("/api/v1/plan/ask", "/api/v1/cabinet/hr/catalog/draft", "/api/v1/c
 EXHAUSTED = "Для этого IP-адреса использованы все 5 запросов к ИИ. Лимит не обновляется. Разбор Git-проектов, обучение и игра доступны."
 UNAVAILABLE = "Не удалось проверить лимит ИИ. Попробуй позже."
 ZONE = timezone(timedelta(hours=5))
+# Several classes can share an external address. Only new tabs consume
+# these rolling allowances. Existing sessions can still send heartbeats.
+VISITS_PER_5_MINUTES = 60
+VISITS_PER_HOUR = 300
+VISIT_GRACE = 2
 router = APIRouter(prefix="/api/v1", tags=["statistics"], dependencies=[Depends(no_store)])
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS pulse_ai_quota (
@@ -38,13 +43,15 @@ SCHEMA = (
         visit TEXT PRIMARY KEY, ip TEXT NOT NULL, device TEXT NOT NULL, began BIGINT NOT NULL,
         last_seen BIGINT NOT NULL, seconds INTEGER NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS pulse_site_recent ON pulse_site_visits(began DESC)",
+    "CREATE INDEX IF NOT EXISTS pulse_site_ip_began ON pulse_site_visits(ip,began)",
 )
 
 
 def _initialized(db):
+    # Check the latest index so existing installations receive it too.
     if db.postgres:
-        return bool(db.execute("SELECT to_regclass('pulse_site_visits') AS name").fetchone()["name"])
-    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pulse_site_visits'").fetchone()
+        return bool(db.execute("SELECT to_regclass('pulse_site_ip_began') AS name").fetchone()["name"])
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='pulse_site_ip_began'").fetchone()
 
 
 @contextmanager
@@ -226,6 +233,36 @@ def _midnight(day):
     return int(datetime.combine(day, datetime.min.time(), ZONE).timestamp())
 
 
+def _pulse(db, key, ip, device, now, seconds):
+    # SQLite already holds BEGIN IMMEDIATE. Serialize the count and insert
+    # across Postgres workers even when this IP has no rows to lock yet.
+    if db.postgres:
+        db.execute("SELECT pg_advisory_xact_lock(83891254, hashtext(?))", (ip,))
+    row = db.execute("SELECT last_seen,seconds FROM pulse_site_visits WHERE visit=?", (key,)).fetchone()
+    if row is None:
+        counts = db.execute("""SELECT count(*) AS hourly,
+            count(CASE WHEN began>? THEN 1 END) AS recent
+            FROM pulse_site_visits WHERE ip=? AND began>?""", (now-300, ip, now-3600)).fetchone()
+        if counts["hourly"] >= VISITS_PER_HOUR or counts["recent"] >= VISITS_PER_5_MINUTES:
+            return
+        db.execute("""INSERT INTO pulse_site_visits(visit,ip,device,began,last_seen,seconds)
+            VALUES (?,?,?,?,?,0)""", (key, ip, device, now, now))
+        return
+
+    elapsed = now - row["last_seen"]
+    previous = row["seconds"]
+    if elapsed < 0:
+        return
+    # The browser reports cumulative visible time. A hidden tab cannot bank
+    # idle time for a later burst. Tolerate rounding without granting extra
+    # seconds on every pulse, including rapid retries in the same second.
+    if not previous <= seconds <= previous + elapsed + VISIT_GRACE:
+        seconds = previous
+    seconds = min(seconds, max(previous, VISIT_GRACE) + elapsed)
+    if elapsed or seconds != previous:
+        db.execute("UPDATE pulse_site_visits SET last_seen=?,seconds=? WHERE visit=?", (now, seconds, key))
+
+
 @router.post("/visits", status_code=204)
 def record(data:Visit, request:Request):
     if request.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
@@ -239,13 +276,7 @@ def record(data:Visit, request:Request):
     try:
         with _store() as db:
             _prune(db, now)
-            # Ignore replayed, out-of-order and implausibly long pulses.
-            db.execute("""INSERT INTO pulse_site_visits(visit,ip,device,began,last_seen,seconds)
-                VALUES (?,?,?,?,?,0) ON CONFLICT(visit) DO UPDATE SET
-                seconds=CASE WHEN ?>pulse_site_visits.seconds AND ?<=excluded.last_seen-pulse_site_visits.began+2
-                    THEN ? ELSE pulse_site_visits.seconds END,
-                last_seen=excluded.last_seen WHERE pulse_site_visits.last_seen<=excluded.last_seen""",
-                (key,ip,device,now,now,data.seconds,data.seconds,data.seconds))
+            _pulse(db, key, ip, device, now, data.seconds)
     except DB_ERRORS:
         raise HTTPException(503, "Статистика временно недоступна.") from None
 

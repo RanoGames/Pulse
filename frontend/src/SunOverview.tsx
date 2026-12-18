@@ -6,10 +6,11 @@ import type {summaryFor} from './Pathways'
 import {usePlanetSeed} from './PlanetIdentity'
 import {PlanetStill,planetTone} from './PlanetPalette'
 import {previewStudy} from './previewStudy'
-import {cityLevel} from './LegacyCity'
+import {guestLevel} from './gameStorage'
+import {confirmedGame,useAccountGame} from './gameSync'
 import {solarScene} from './ChatSolar'
 import {starStage,starStages} from './StarLight'
-import {exercises,practiceLog,sunChange,type SunActivity} from './sunActivity'
+import {exercises,guestPractice,sunChange,type SunActivity} from './sunActivity'
 import {dayCount,useStudyCalendar} from './StudyStreak'
 import {useProjectSummary} from './projectPoints'
 import {useRanking} from './Leaderboard'
@@ -17,24 +18,36 @@ import './SunOverview.css'
 
 type Rows=ReturnType<typeof summaryFor>[]
 
-function summarize(j:Journey,rows:Rows,seed:string){
+function summarize(j:Journey,rows:Rows,seed:string,account:boolean){
   const topics=new Set<string>()
-  const log=practiceLog(seed)
-  const directions=rows.map(row=>{
-    const {track,steps}=row
+  const confirmed=account?confirmedGame(seed):undefined
+  const log=account?confirmed?.practice??{}:guestPractice(seed)
+  // Only the server can award credit in a cabinet. The local plan supplies
+  // titles and ordering, never step, scene, lab or city scores.
+  const unique=new Map(rows.filter(r=>!account||typeof r.track.id==='string'&&String(planetTone(r.track))===r.track.id)
+    .map(row=>[row.track.id,row]))
+  const directions=[...unique.values()].map(row=>{
+    const {track}=row
     const study=previewStudy(j,track)
-    const next=study.track.steps.find(s=>!study.done.includes(s.id))
+    const done=new Set(account?confirmed?.verified[track.id]:study.done)
+    const next=study.track.steps.find(s=>!done.has(s.id))
+    const steps=study.track.steps.filter(s=>done.delete(s.id))
     const solved=track.scene.flatMap((scene,index)=>{
-      const answer=j.played[track.id]?.[index]
-      if(answer===undefined||!scene.choices[answer]?.correct)return []
+      if(account){
+        if(!confirmed?.scenes[track.id]?.includes(index))return []
+      }else{
+        const answer=j.played[track.id]?.[index]
+        if(answer===undefined||!scene.choices[answer]?.correct)return []
+      }
       if(scene.skill)topics.add(scene.skill)
       return [index]
     })
     for(const step of steps)if(step.skill)topics.add(step.skill)
     const practice=exercises(log,track.id)
     const lab=[...practice].filter(key=>key.startsWith('lab-')).length
-    const correct=solved.length+practice.size+Math.max(0,(track.lab?.score??0)-lab)
-    return {...row,next,solved,practice,correct,city:cityLevel(planetTone(track),seed)}
+    const correct=solved.length+practice.size+(account?0:Math.max(0,(track.lab?.score??0)-lab))
+    const city=account?confirmed?.cities[track.id]??0:guestLevel(planetTone(track),seed)
+    return {...row,next,steps,completed:steps.length,solved,practice,correct,city}
   })
   const total=directions.reduce((n,r)=>n+r.total,0)
   const steps=directions.reduce((n,r)=>n+r.completed,0)
@@ -50,22 +63,23 @@ function summarize(j:Journey,rows:Rows,seed:string){
     if(event.kind==='city')return row.city>=Number(event.id)
     return row.practice.has(event.kind+'-'+event.id)
   }
-  return {directions,topics:[...topics],finished,total,steps,practice,city,earned,level:Math.min(100,earned),xp:earned*10,valid}
+  return {account,directions,topics:[...topics],finished,total,steps,practice,city,earned,level:Math.min(100,earned),xp:earned*10,valid}
 }
 
 export function useSunProgress(j:Journey,rows:Rows,seed:string){
+  const account=useAccountGame()
   const [revision,refresh]=useState(0)
   useEffect(()=>{
     const sync=()=>refresh(n=>n+1)
     window.addEventListener(sunChange,sync)
-    window.addEventListener('storage',sync)
+    window.addEventListener('pulse:progress-changed',sync)
     return ()=>{
       window.removeEventListener(sunChange,sync)
-      window.removeEventListener('storage',sync)
+      window.removeEventListener('pulse:progress-changed',sync)
     }
   },[])
   // The query only changes the orbit, never the totals or progression.
-  return useMemo(()=>({...summarize(j,rows,seed),revision}),[j,rows,seed,revision])
+  return useMemo(()=>({...summarize(j,rows,seed,account),revision}),[j,rows,seed,revision,account])
 }
 
 type Props={
@@ -136,13 +150,14 @@ export function SunOverview({progress:p,origin,paused,close,resume,openRanking}:
         </div>
       </div>
       <div className="sunMetrics">
-        <div><GraduationCap size={19}/><strong data-testid="sun-steps" data-completed={p.steps}>{p.steps} из {p.total}</strong><span>Шаги плана</span></div>
+        <div><GraduationCap size={19}/><strong data-testid="sun-steps" data-completed={p.steps}>{p.steps} из {p.total}</strong><span>{p.account?'Проверенные шаги':'Шаги плана'}</span></div>
         <div><Target size={19}/><strong>{p.practice}</strong><span>Верные решения</span></div>
         <div><Gamepad2 size={19}/><strong>{p.city}</strong><span>Задания в игре</span></div>
       </div>
       <details className="sunDetails">
         <summary>Как растёт Солнце<ChevronDown size={16}/></summary>
-        <p>Каждый пройденный шаг, верное решение или задание в Авроре даёт 10 XP и один уровень. Повторы не суммируются. Если вернуть шаг в работу, его опыт вычитается. После 100-го уровня опыт продолжает расти.</p>
+        <p>{p.account?'Ты получаешь 10 XP за подтверждённый шаг, верное решение или новую миссию в Авроре. Подтверди шаг тестом или на учебной платформе. Галочка помогает вести план и не даёт опыта.':
+          'Каждый пройденный шаг, верное решение или задание в Авроре даёт 10 XP. Если вернуть шаг в работу, его опыт вычитается.'} Повторы не суммируются. Каждые 10 XP дают один уровень до 100-го. Затем опыт продолжает расти.</p>
         <ol>{starStages.map(({title,level},i)=><li key={title} aria-current={i===stage?'step':undefined}>
           <span>{level}</span>{title}{i<=stage&&<Check size={15}/>}</li>)}</ol>
       </details>
@@ -158,7 +173,7 @@ export function SunOverview({progress:p,origin,paused,close,resume,openRanking}:
       <div className="sunRecords">
         <div><FolderGit2 size={18}/><span>Проекты в портфолио</span><strong>{projects?.count??(projects===null?'—':'…')}</strong></div>
         {openRanking&&<button type="button" onClick={()=>{close();openRanking()}}>
-          <Trophy aria-hidden size={18}/><span>Общий рейтинг<small>Шаги и баллы за проекты</small></span>
+          <Trophy aria-hidden size={18}/><span>Общий рейтинг<small>Проверенные шаги и Git-проекты</small></span>
           {rank&&<strong>{rank.place}-е место</strong>}<ChevronRight size={17}/>
         </button>}
         {projects===null&&<small>Не удалось загрузить проекты. <button type="button" onClick={()=>window.dispatchEvent(new Event('pulse:portfolio-changed'))}>Повторить</button></small>}

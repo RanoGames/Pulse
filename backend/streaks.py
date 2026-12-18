@@ -105,19 +105,22 @@ def credit(user):
     return True
 
 
-def credit_session(request):
+def credit_session(request, track, exercises):
     """Optional session on practice routes. A demo never updates a student."""
     values = request.headers.getlist("Authorization")
     scheme, _, token = (values[0] if len(values) == 1 else "").partition(" ")
-    if (test_hr_session.get() or scheme.lower() != "bearer"
+    if (test_hr_session.get() or request.headers.get("X-Pulse-Practice", "").lower() == "demo"
+            or scheme.lower() != "bearer"
             or not token.startswith(SESSION_PREFIX) or len(token) > 256):
         return False
     try:
         owner = resolve(token)
         with archive() as db:
             user = account(db, owner)
-            if user.get("login") and credit(user):
-                db.put(owner, user)
+            from game_progress import record_practice
+            if any([record_practice(user, track, item) for item in exercises]):
+                credit(user)
+                db.put_private(owner, user)
                 return True
     except (HTTPException, *DB_ERRORS):
         # A session may expire while an exercise is being graded.
@@ -129,12 +132,10 @@ def credit_journey(user, journey):
     """The caller holds the lock and has validated the signed map and answers."""
     now = today()
     days, steps, scenes = _history(user, now)
-    done, correct = _milestones(journey)
-    if done - steps or correct - scenes:
+    _, correct = _milestones(journey)
+    if correct - scenes:
         days.add(now.isoformat())
-    # Remember every credited step even if it is later unchecked or its
-    # original map version is rotated out of the cabinet.
-    _save(user, days, steps | done, scenes | correct)
+    _save(user, days, steps, scenes | correct)
 
 
 def calendar_state(user):

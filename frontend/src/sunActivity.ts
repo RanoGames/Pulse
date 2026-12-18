@@ -1,53 +1,54 @@
-import {demoStudent} from './demoStudent'
-import {gameDirty} from './gameStorage'
+import {createContext} from 'react'
 
-// Points are derived from the learner's current work. Only the short exercises
-// without a lasting result in the study plan need a separate completion marker.
+// An example questionnaire uses its own random planet, including when a
+// signed-in student opens the example from the welcome page.
+export const DemoPractice=createContext(false)
 type Practice='lab'|'interview'|'quiz'
 export type SunActivity={track:string,kind:Practice|'city'|'scene'|'step',id:string|number}
 type Log=Record<string,string[]>
 export const sunChange='pulse:sun-activity'
+export const practiceChecked='pulse:practice-checked'
 const pending=new Map<string,Map<string,SunActivity>>()
 const memory=new Map<string,Log>()
-const storage=()=>demoStudent?sessionStorage:localStorage
-export const practiceKey=(seed:string)=>'pulse.sun.exercises.v1.'+seed
-export function practiceLog(seed:string):Log{
+const practiceKey=(seed:string)=>'pulse.demo.exercises.v1.'+seed
+export function guestPractice(seed:string):Log{
   const fallback=memory.get(seed)
   if(fallback)return fallback
   try{
-    const log=JSON.parse(storage().getItem(practiceKey(seed))??'{}')
+    const raw=sessionStorage.getItem(practiceKey(seed))
+    const log=raw&&raw.length<=12000?JSON.parse(raw):null
     if(log&&typeof log==='object'&&!Array.isArray(log))return log
-  }catch{/* Local progress is optional. */}
+  }catch{/* Demo progress is optional. */}
   return {}
-}
-export function savePractice(seed:string,log:Log){
-  try{storage().setItem(practiceKey(seed),JSON.stringify(log));memory.delete(seed)}
-  catch{memory.set(seed,log)}
 }
 export function exercises(log:Log,track:string){
   const values=log[track]
-  return new Set<string>(Array.isArray(values)?values.filter(v=>typeof v==='string'&&/^(?:(?:lab|interview)-[0-5]|quiz-[0-2])$/.test(v)):[])
+  return new Set<string>(Array.isArray(values)?values.slice(0,15).filter(v=>typeof v==='string'&&/^(?:(?:lab|interview)-[0-5]|quiz-[0-2])$/.test(v)):[])
 }
 
-export function energize(seed:string,activity:SunActivity){
+export function recordGuestActivity(seed:string,activity:SunActivity){
   if(!seed)return
   const {track,kind,id}=activity
-  const key=kind+'-'+id
   if(kind==='lab'||kind==='interview'||kind==='quiz'){
-    const log=practiceLog(seed)
+    const log=guestPractice(seed)
     const done=exercises(log,track)
+    const key=kind+'-'+id
     if(done.has(key))return
     done.add(key)
     log[track]=Array.from(done)
-    savePractice(seed,log)
-    if(!demoStudent)window.dispatchEvent(new Event(gameDirty))
+    try{sessionStorage.setItem(practiceKey(seed),JSON.stringify(log));memory.delete(seed)}
+    catch{memory.set(seed,log)}
   }
-  // The planet overview is usually unmounted while a lesson is open. Keep
-  // only visual events here, never a second balance or any submitted answers.
-  const queue=pending.get(seed)??new Map<string,SunActivity>()
-  queue.set(track+'/'+key,activity)
-  pending.set(seed,queue)
+  queueEnergy(seed,activity)
   window.dispatchEvent(new Event(sunChange))
+}
+
+export function clearEnergy(seed:string){pending.delete(seed)}
+export function queueEnergy(seed:string,activity:SunActivity){
+  // Temporary animation hints only. These never change the score.
+  const queue=pending.get(seed)??new Map<string,SunActivity>()
+  queue.set(activity.track+'/'+activity.kind+'-'+activity.id,activity)
+  pending.set(seed,queue)
 }
 
 // A lesson can unmount the map. Reconstruct only its starting appearance

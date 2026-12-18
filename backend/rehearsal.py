@@ -93,7 +93,7 @@ async def rehearse(data:PracticeTurn,request:Request):
     response["feedback"]=feedback
     if feedback["found"] and not feedback["missing"]:
         from streaks import credit_session
-        await run_in_threadpool(credit_session, request)
+        await run_in_threadpool(credit_session, request, data.track_id, [f"interview-{data.position}"])
     coach=request.app.state.coach
     if feedback["missing"] and coach.engine=="gigachat" and not (
             snapshot.get("portrait",{}).get("minor") or t.get("school_area")):

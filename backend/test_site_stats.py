@@ -184,6 +184,88 @@ def test_visits_and_ip_trust(monkeypatch):
     assert req(url,key=EDITOR)["recent"]==[]
 
 
+def test_new_tabs_share_limits_but_existing_visits_continue(monkeypatch):
+    now = site._midnight(site._day(time.time())) + 3600
+    monkeypatch.setattr(site, "time", SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr(site, "VISITS_PER_5_MINUTES", 3)
+    monkeypatch.setattr(site, "VISITS_PER_HOUR", 5)
+
+    def pulse(i, seconds=0, ip=IP):
+        req("/api/v1/visits", {"id": f"{i:032x}", "seconds": seconds}, ip=ip, status=204,
+            headers={"X-Forwarded-For": f"192.0.2.{i+1}", "User-Agent": f"Browser {i}"})
+
+    for i in range(4):
+        pulse(i)
+    pulse(3, ip="192.0.2.8")
+    now += 30
+    pulse(0, 30)
+    report = site.report(1)
+    assert (report["visits"], report["unique_ips"]) == (4, 2)
+    assert sum(r["seconds"] for r in report["recent"]) == 30
+    now += 269
+    pulse(3)
+    assert site.report(1)["visits"] == 4
+    now += 1
+    pulse(3)
+    pulse(4)
+    pulse(5)
+    assert site.report(1)["visits"] == 6
+    now += 300
+    pulse(5)
+    assert site.report(1)["visits"] == 6
+    now += 3000
+    pulse(5)
+    assert site.report(1)["visits"] == 7
+
+
+def test_visit_duration_cannot_bank_idle_time_or_accumulate_rounding(monkeypatch):
+    base = site._midnight(site._day(time.time())) + 3600
+    now = base
+    monkeypatch.setattr(site, "time", SimpleNamespace(time=lambda: now))
+
+    def pulse(offset, seconds):
+        nonlocal now
+        now = base + offset
+        req("/api/v1/visits", {"id": "a"*32, "seconds": seconds}, status=204)
+        return site.report(1)["recent"][0]["seconds"]
+
+    assert pulse(0, 10_000) == 0
+    assert pulse(30, 30) == 30
+    assert pulse(300, 30) == 30  # Tab was hidden.
+    assert pulse(301, 240) == 30  # Plausible since arrival, impossible since the previous pulse.
+    assert pulse(331, 60) == 60
+    for seconds in (61, 62, 1, 62):
+        assert pulse(331, seconds) == 60
+    assert pulse(330, 61) == 60
+    assert pulse(333, 64) == 62
+    assert pulse(363, 92) == 92
+
+
+def test_parallel_new_visits_cannot_exceed_address_limit(monkeypatch):
+    monkeypatch.setattr(site, "VISITS_PER_5_MINUTES", 3)
+    start = Barrier(8)
+
+    def enter(i):
+        start.wait(timeout=10)
+        req("/api/v1/visits", {"id": f"{i:032x}", "seconds": 0}, status=204)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(enter, range(8)))
+    assert site.report(1)["visits"] == 3
+
+
+def test_existing_visit_table_gets_index_without_reset():
+    now = int(time.time())
+    with economy.tx() as db:
+        for statement in site.SCHEMA:
+            if "pulse_site_ip_began" not in statement:
+                db.execute(statement)
+        db.execute("INSERT INTO pulse_site_visits VALUES (?,?,?,?,?,?)", ("old", IP, "other", now, now, 7))
+    with site._store() as db:
+        assert [row["name"] for row in db.execute("PRAGMA index_info(pulse_site_ip_began)")] == ["ip", "began"]
+    assert site.report(7)["avg_seconds"] == 7
+
+
 def test_load_measurements_and_drilldown(tmp_path,monkeypatch):
     url="/api/v1/method/load"
     req(url,status=401)

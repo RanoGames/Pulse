@@ -65,7 +65,7 @@ try{
   await by('legacy-run').click()
   const save=await posted
   assert.equal(save.status(),200)
-  assert.deepEqual(save.request().postDataJSON().active,{kind:'city',track:'14',id:1})
+  assert.deepEqual(save.request().postDataJSON(),{planet_seed:seed,track:'14',id:1,answers:['print("Аврора")']})
   await by('legacy-next').waitFor()
   await by('legacy-back').click()
   await check(1)
@@ -80,7 +80,7 @@ try{
   await phone.check(1,true)
   const card=phone.by('profile-streak')
   await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
-  await card.screenshot({path:'qa/reports/streak-390/calendar-card.png',animations:'disabled'})
+  if(process.env.QA_CAPTURE==='1')await card.screenshot({path:'qa/reports/streak-390/calendar-card.png',animations:'disabled'})
   await page.clock.setFixedTime(new Date(2031,1,7,12))
   await page.reload()
   await check(1)

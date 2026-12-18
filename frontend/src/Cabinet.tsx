@@ -394,7 +394,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
          sampleMode?'Учебный пример. Изменения не сохраняются автоматически.':'Карта сохраняется автоматически после выбора направления.'}</small>
        {!sampleMode&&gameStatus!=='idle'&&<small data-testid="game-sync" data-status={gameStatus} role="status">
          {gameStatus==='saved'?'Игра и практика синхронизированы.':gameStatus==='saving'?'Синхронизируем игру и практику…':
-           'Игра и практика пока на этом устройстве. Повторим синхронизацию при подключении.'}
+           'Нет связи с сервером. Для зачёта задания нужна сеть. Повтори проверку после подключения.'}
        </small>}</div>
      <button type="button" className="cbLink" data-testid="account-logout" disabled={busy} onClick={signOut}><LogOut size={16}/>Выйти</button>
    </section>

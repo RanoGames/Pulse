@@ -1,0 +1,9 @@
+# Apache 2.4 fallback for a static public directory only. Nginx ignores this file.
+Options -Indexes
+<FilesMatch "(?i)(^\.|\.(?:db[0-9]*|sqlite[0-9]*|sql|pgdump|dump|backup|bak|old|log|ini|env|conf|toml|pem|key|py|pyc|ya?ml|map|tgz|zip|tar)(?:[.~-]|$))">
+    Require all denied
+</FilesMatch>
+RewriteEngine On
+RewriteRule "(^|/)(\.|(?:backend|runtime|backups?|database|db|secrets|logs|stats|config|postgres|pgdata)(?:/|$))" - [F,NC]
+RewriteCond %{REQUEST_URI} !^/demo/technical\.csv$
+RewriteRule "\.csv$" - [F,NC]

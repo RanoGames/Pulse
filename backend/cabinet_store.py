@@ -482,6 +482,14 @@ class Store:
                      (tenant(),owner,private))
         self._insert_profile(owner,state["id"],learning,projection)
 
+    def put_private(self, owner, state):
+        """Under the account lock, persist private changes without rewriting the map archive."""
+        if state.get("leaderboard"):
+            from leaderboard import sync_scores
+            sync_scores(self, owner, state)
+        private = {k:v for k,v in state.items() if k != "id" and k not in PROFILE_KEYS}
+        self.execute("UPDATE pulse_accounts SET state=? WHERE tenant=? AND owner=?", (dump(private),tenant(),owner))
+
     def put(self, owner, state):
         if state.get("leaderboard"):
             # Keep published scores and the student's saved work in one transaction.

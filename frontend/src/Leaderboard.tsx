@@ -92,6 +92,7 @@ export function useRanking(track?:string,saveFirst=false){
     projects?.addEventListener('message',refresh)
     if(track==='all')window.addEventListener('pulse:portfolio-changed',refresh)
     window.addEventListener('pulse:map-saved',refresh)
+    window.addEventListener('pulse:step-verified',refresh)
     window.addEventListener('pulse:progress-changed',refresh)
     window.addEventListener('focus',refresh)
     document.addEventListener('visibilitychange',refresh)
@@ -105,6 +106,7 @@ export function useRanking(track?:string,saveFirst=false){
       projects?.close()
       window.removeEventListener('pulse:portfolio-changed',refresh)
       window.removeEventListener('pulse:map-saved',refresh)
+      window.removeEventListener('pulse:step-verified',refresh)
       window.removeEventListener('pulse:progress-changed',refresh)
       window.removeEventListener('focus',refresh)
       document.removeEventListener('visibilitychange',refresh)
@@ -135,7 +137,7 @@ export function RankingWithdrawal(){
   if(!board?.enabled)return leaving&&board?<p role="status">Участие отключено. Прогресс сохранён.</p>:null
   return <section className="cbBlock">
     <h3>Участие в рейтинге</h3>
-    <p>Другие ученики видят твой псевдоним, планеты и результаты сохранённой карты. Выход скроет их во всех направлениях.</p>
+    <p>Другие ученики видят твой псевдоним, планеты, число подтверждённых шагов и баллы. Выход скроет их во всех направлениях.</p>
     <button type="button" className="cbLink" data-testid="ranking-leave" disabled={busy}
       onClick={()=>{leave(true);reload(false)}}>{busy?'Сохраняю…':'Выйти из рейтинга'}</button>
   </section>
@@ -188,8 +190,10 @@ export function Leaderboard({title,track,close,still,journey,general,scope,openP
 function Rules({general}:{general:boolean}){
   return <details className="rankRules">
     <summary>Как считаются баллы?<ChevronDown size={16} aria-hidden/></summary>
-    {general?<p>Каждый пройденный шаг в любом направлении даёт 1 балл. За Git-проект можно получить до 5 баллов. Подтверди доступ на запись и сохрани разбор в портфолио. Повторы и форки баллов не дают. При ручной правке или удалении работы её баллы снимаются.</p>:
-      <p>За весь план можно получить 1 000 баллов. Каждый шаг стоит одинаково в пределах твоего плана.</p>}
+    <p>Галочки показывают личный прогресс. Для рейтинга пройди тест под шагом в плане или получи подтверждение учебной платформы. Снятие галочки сохранит результат.</p>
+    {general?<><p>Каждый подтверждённый материал в сохранённой карте даёт 1 балл. Если он встречается в нескольких направлениях, считаем его один раз.</p>
+      <p>За Git-проект можно получить до 5 баллов. Подтверди доступ на запись и сохрани разбор в портфолио. Повторы и форки баллов не дают. При ручной правке или удалении работы её баллы снимаются.</p></>:
+      <p>Умножаем долю подтверждённых шагов в направлении на 1 000. За половину плана получишь 500 баллов. Git-проекты учитываются только в общем рейтинге.</p>}
     <p>При равном счёте участники делят место. Опыт Солнца и задания в игре учитываются отдельно.</p>
   </details>
 }
@@ -203,7 +207,7 @@ function GuestRanking({journey,track,general,still,openProfile}:Pick<Props,'jour
       <div className="rankTable rankPreview">
         <div className="rankPodium"><Orbits/><Planet tone={planetTone({id:track})} turning={!still}/></div>
         <strong>Твой прогресс на устройстве</strong>
-        <div className="rankBreakdown"><span>Шаги обучения <b data-testid="ranking-training">{completed}</b> из {total}</span></div>
+        <div className="rankBreakdown"><span>Отмечено для себя <b data-testid="ranking-personal">{completed}</b> из {total}</span></div>
       </div>
       <Rules general={general}/>
     </div>
@@ -262,8 +266,8 @@ function RankingTable({title,board,still,general,busy,toggle}:TableProps){
               <b>{points(mine.score)}</b><ChevronRight size={17} aria-hidden/>
             </button>
             <div className="rankBreakdown" aria-live="polite">
-              <span>Шаги обучения <b data-testid="ranking-training">{mine.completed}</b> из {mine.total}</span>
-              {general&&mine.projects!==undefined&&<span>Git-проекты <b data-testid="ranking-projects">+{mine.projects}</b></span>}
+              <span>Подтверждено <b data-testid="ranking-training">{mine.completed}</b> из {mine.total}</span>
+              {general&&mine.projects!==undefined&&<span>Проверенные Git-проекты <b data-testid="ranking-projects">+{mine.projects}</b></span>}
             </div>
           </>}
         </section>
@@ -275,7 +279,7 @@ function RankingTable({title,board,still,general,busy,toggle}:TableProps){
           <h2>{enabled?mine?'Ты в рейтинге · '+mine.name:'Участие включено':'Участвовать в рейтинге?'}</h2>
           {enabled&&!mine&&<p>В этом направлении пока нет сохранённого результата.</p>}
           <p>{enabled?'Участие действует для всех направлений. Можно выйти в любой момент без потери прогресса.':
-            'Ученики увидят твой постоянный псевдоним, планеты, число шагов и баллы в общем рейтинге и по направлениям. Логин останется скрытым.'}</p>
+            'Ученики увидят твой постоянный псевдоним, планеты, число подтверждённых шагов и баллы в общем рейтинге и по направлениям. Логин останется скрытым.'}</p>
           <button type="button" className={enabled?'gText':'gPrimary'} disabled={busy}
             data-testid={enabled?'ranking-leave':'ranking-join'} onClick={toggle}>
             {busy?'Сохраняю…':enabled?'Выйти из рейтинга':'Участвовать'}
@@ -299,8 +303,8 @@ function RankingTable({title,board,still,general,busy,toggle}:TableProps){
           {people.length>1&&<button type="button" aria-label="Предыдущий участник" onClick={()=>inspect(personKey(people[(detail+people.length-1)%people.length]))}><ChevronLeft size={20}/></button>}
           <div aria-live="polite">
             <strong>{person.place}-е место · {points(person.score)}</strong>
-            <span>Пройдено шагов — {person.completed} из {person.total}</span>
-            {person.projects!==undefined&&<span>Git-проекты · +{person.projects}</span>}
+            <span>Подтверждено {person.completed} из {person.total}</span>
+            {general&&person.projects!==undefined&&<span>Проверенные Git-проекты · +{person.projects}</span>}
           </div>
           {people.length>1&&<button type="button" aria-label="Следующий участник" onClick={()=>inspect(personKey(people[(detail+1)%people.length]))}><ChevronRight size={20}/></button>}
         </div>
