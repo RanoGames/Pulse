@@ -32,7 +32,7 @@ function draftKeys(id?:string){
   const practice=['pulse.lab.','pulse.rehearsal.','pulse.admission.'].map(k=>scoped(k,id))
   const exercises=Object.keys(sessionStorage).filter(k=>practice.some(prefix=>k.startsWith(prefix)))
   const gallery=['pulse.gallery.v1'+partnerSuffix,'pulse.dialogue.v1'+partnerSuffix,'pulse.design.jobs.v1']
-  if(id)gallery.push('pulse.map.pending')
+  if(id)gallery.push('pulse.map.pending','pulse.training.jobs.v1.student')
   return {exercises,gallery:gallery.map(k=>scoped(k,id))}
 }
 export function clearStudentPractice(){

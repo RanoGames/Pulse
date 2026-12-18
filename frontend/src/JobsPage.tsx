@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState} from 'react'
-import {ArrowUpRight,BriefcaseBusiness,Check,ChevronDown,GraduationCap,Send} from 'lucide-react'
+import {lazy,Suspense,useEffect,useRef,useState} from 'react'
+import {ArrowRight,ArrowUpRight,BriefcaseBusiness,Check,ChevronDown,GraduationCap,MessagesSquare,Send} from 'lucide-react'
 import {planRequest,sensitive,type Journey} from './api'
 import {payload,request,session} from './Cabinet'
 import {Sheet} from './GalleryUI'
@@ -7,6 +7,8 @@ import {previewStudy} from './previewStudy'
 import {studentKey} from './StudentStorage'
 import {isHttpsLink} from './safeLink'
 import './JobsPage.css'
+
+const PracticeBoard=lazy(()=>import('./PracticeBoard'))
 
 type Props={journey:Journey,started:string[],openProfile:()=>void}
 type Posting={id:string,title:string,kind:'vacancy'|'internship',url?:string,deadline?:string}
@@ -74,7 +76,7 @@ function Heading({post,when}:{post:Posting,when?:string}){
   </div>
 }
 
-function ApplyForm({post,send,busy,employer}:{post:Posting,send:(letter:string)=>void,busy:boolean,employer?:string}){
+export function ApplyForm({post,send,busy,employer,practice=false}:{post:Posting,send:(letter:string)=>void,busy:boolean,employer?:string,practice?:boolean}){
   const [withLetter,choose]=useState(false)
   const [letter,write]=useState('')
   const field=useRef<HTMLTextAreaElement>(null)
@@ -85,7 +87,7 @@ function ApplyForm({post,send,busy,employer}:{post:Posting,send:(letter:string)=
   return <form className="jobForm" onSubmit={e=>{e.preventDefault();if(!blocked)send(text)}}>
     <Heading post={post}/>
     {employer&&<strong>Получатель отклика · {employer}</strong>}
-    <p>{preview?'Это пробный отклик. Он останется в этой вкладке.':
+    <p>{practice?'Учебный отклик останется в этой вкладке. Письмо и профиль никому не отправятся.':preview?'Это пробный отклик. Он останется в этой вкладке.':
       'Пульс сохранит текущую карту. Работодатель увидит общий профиль, навыки по всем начатым направлениям и отклик.'}</p>
     <div className="jobSwitch" role="group" aria-label="Сопроводительное письмо">
       <button type="button" disabled={busy} aria-pressed={!withLetter} data-testid="job-without-letter"
@@ -114,6 +116,7 @@ function ApplyForm({post,send,busy,employer}:{post:Posting,send:(letter:string)=
 }
 
 export default function JobsPage({journey:j,started,openProfile}:Props){
+  const [training,setTraining]=useState(false)
   const [offers,setOffers]=useState<Offer[]>()
   const [account,setAccount]=useState<Account>()
   const [responses,showResponses]=useState(false)
@@ -218,10 +221,20 @@ export default function JobsPage({journey:j,started,openProfile}:Props){
   }
   const showBlocked=restricted||account?.minor
   const needsProfile=!preview&&choice?.action==='apply'&&!account?.share
+  if(training)return <section className="phoneSection jobsPage" data-testid="jobs-page">
+    <Suspense fallback={<p role="status">Открываем учебные вакансии…</p>}>
+      <PracticeBoard journey={j} started={started} close={()=>setTraining(false)}/>
+    </Suspense>
+  </section>
   return <section className="phoneSection jobsPage" data-testid="jobs-page">
     <h1 tabIndex={-1}>Работа</h1>
+    {!preview&&<button type="button" className="jobDemoStart" data-testid="job-demo-start" onClick={()=>setTraining(true)}>
+      <i><MessagesSquare size={22}/></i>
+      <span><b>Попробовать откликнуться</b><small>Учебные вакансии и переписка с вымышленными HR</small></span>
+      <ArrowRight size={20}/>
+    </button>}
     {account?.partner&&<small>Работодатель · {account.partner.name}</small>}
-    {showBlocked?<p>Вакансии и отклики доступны совершеннолетним после окончания школы.</p>:
+    {showBlocked?<p>Можно потренироваться на учебных вакансиях. Отклики работодателям доступны с 18 лет после окончания школы.</p>:
       !j.selected?<p>Выбери направление, чтобы посмотреть вакансии.</p>:<>
       <p className="jobIntro">{preview?'Демо · Вакансии вымышлены. Отклики остаются в этой вкладке.':'Вакансии и стажировки по всем начатым направлениям.'}</p>
       <div className="jobSwitch" role="group" aria-label="Работа">

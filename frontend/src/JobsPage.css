@@ -1,4 +1,16 @@
 .gallery .phoneSection.jobsPage>h1{margin-bottom:6px}
+.gallery .jobDemoStart{
+  display:flex;align-items:center;text-align:left;width:100%;margin:12px 0 20px;gap:14px;
+  padding:15px 17px;border-radius:20px;border:1px solid color-mix(in srgb,var(--green) 24%,transparent);
+  color:var(--green);background:linear-gradient(115deg,color-mix(in srgb,var(--green) 12%,transparent),color-mix(in srgb,var(--green) 3%,transparent))
+}
+.gallery .jobDemoStart:hover{border-color:var(--green)}
+.jobDemoStart span{flex:1;min-width:0}
+.jobDemoStart i{border-radius:16px;flex:none;width:46px;height:46px;background:var(--green);color:white;display:grid;place-items:center}
+.jobDemoStart b{font-size:1.04rem;line-height:1.25;font-weight:620}
+.jobDemoStart small{display:block;color:var(--muted);font-size:.87rem;font-weight:430;line-height:1.36;margin-top:3px}
+.jobDemoStart>svg{flex:none}
+@media(max-width:400px){.gallery .jobDemoStart{padding:12px;gap:10px}.jobDemoStart i{width:37px;height:37px;border-radius:13px}}
 .jobsPage .jobIntro,.jobsPage .jobGroup p,.jobsPage .jobEmpty p,.gallery .jobForm p{
   color:var(--muted);font-size:.92rem;line-height:1.42;margin:0
 }
