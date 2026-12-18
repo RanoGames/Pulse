@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Pulse
+Name[ru]=Пульс
+Comment=Explore career paths, courses and training
+Comment[ru]=Карьерные направления, обучение и практика
+Exec=/usr/bin/pulse-track
+TryExec=/usr/bin/pulse-track
+Icon=pulse-track
+StartupWMClass=pulse-track
+Terminal=false
+Categories=Education;
+Keywords=career;education;courses;
+Keywords[ru]=карьера;обучение;курсы;
