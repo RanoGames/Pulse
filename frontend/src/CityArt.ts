@@ -258,7 +258,7 @@ export function mountCity(canvas:HTMLCanvasElement,patch:ReturnType<typeof cityP
         }
       }else if(plan){delete canvas.dataset.carX;delete canvas.dataset.carZ}
       if(dirty||flight||district==='line'||!map?.hidden)pinRoute()
-      gpu.draw(view,t,phase,traffic(view,t,phase,ride,patch.tone,project,sketch,elapsedTrip,0,life),ride)
+      gpu.draw(view,t,phase,traffic(view,t,phase,ride,patch.tone,project,sketch,elapsedTrip,0,life),ride,project)
       canvas.dataset.yaw=String(view.yaw)
       canvas.dataset.tilt=String(view.tilt)
       canvas.dataset.x=String(view.x)

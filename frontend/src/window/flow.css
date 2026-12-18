@@ -8,7 +8,7 @@ html:is([data-window-preview],[data-glass=desktop]) .gallery.hasDeskNav :is(.pla
   isolation: isolate;
 }
 
-@media (forced-colors: none) {
+@media screen {
   html:is([data-window-preview],[data-glass=desktop]):not([data-contrast]) .gallery.hasDeskNav [data-flow]::before {
     content: "";
     position: absolute;
@@ -35,7 +35,7 @@ html:is([data-window-preview],[data-glass=desktop]) .gallery.hasDeskNav :is(.pla
   from { opacity: .48 }
 }
 
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+@media screen and (prefers-reduced-motion: no-preference) {
   html:is([data-window-preview],[data-glass=desktop]):not([data-contrast],[data-still],[data-window-still],[data-simulation]) .gallery.hasDeskNav [data-flow]::before {
     transition: transform .18s cubic-bezier(.2,.8,.24,1), width .15s ease-out;
   }

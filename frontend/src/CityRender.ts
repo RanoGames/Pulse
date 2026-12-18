@@ -98,15 +98,19 @@ function lightField(mesh:Float32Array){
       }
     }
   }
-  // The alpha channel is scratch space during contact-shadow blurring.
-  // Reuse it for soft pools beneath the outer streetlights.
-  for(let i=3;i<pixels.length;i+=4)pixels[i]=0
+  // The top-down height in G has served its purpose once AO is baked.
+  // Keep the atlas opaque and put lamp intensity in G. A missing texture
+  // samples as opaque black, so even a failed upload now means no lamps.
+  for(let i=0;i<pixels.length;i+=4){
+    pixels[i+1]=0
+    pixels[i+3]=255
+  }
   const radius=2.45*step
   for(let i=0;i<lights.length;i+=2){
     const u=(lights[i]+span/2)*step,v=(lights[i+1]+span/2-originZ)*step
     for(let y=Math.max(0,Math.floor(v-radius));y<=Math.min(size-1,v+radius);y++){
       for(let x=Math.max(0,Math.floor(u-radius));x<=Math.min(size-1,u+radius);x++){
-        const index=(y*size+x)*4+3
+        const index=(y*size+x)*4+1
         const k=Math.max(0,1-Math.hypot(x-u,y-v)/radius)
         pixels[index]=Math.max(pixels[index],255*k*k)
       }
@@ -212,7 +216,7 @@ void main(){
   // Keep the architecture and the higher tree canopies distinct from the ground.
   rgb=mix(rgb,lit,landLight.a*(1.-.24*smoothstep(.11,2.45,v.y)));
   if(surface.y==22.)rgb=mix(rgb,base,.54);
-  rgb+=vec3(.025,.055,.1)*pow(1.-abs(dot(normal,front)),3.);
+  rgb+=vec3(.025,.055,.1)*pow(max(0.,1.-abs(dot(normal,front))),3.);
   if(surface.x<=-1.5)rgb=ink;
   tag=surface;
 }`
@@ -283,7 +287,7 @@ void main(){
     vec3 shadow=mix(vec3(.51,.58,.75),vec3(.54,.55,.67),landLight.a);
     color*=mix(shadow,vec3(1.),shade/9.)*(1.-.24*ao);
     float on=switchOn(2.1+min(.69,length(world.xz+vec2(0.,18.))*.0056));
-    color+=vec3(.69,.43,.14)*field.a*on;
+    color+=vec3(.69,.43,.14)*field.g*on;
     color=mix(color,rgb,smoothstep(.462,.499,max(offset.x,offset.y)/${span}.));
   }
   float distanceToTown=length(world.xz*vec2(.85,1.08));
@@ -403,7 +407,7 @@ function webgl(gl:WebGLRenderingContext){
   const blur=link(`attribute vec2 p;
     varying vec2 uv;
     void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`,
-  `precision mediump float;
+  `precision highp float;
     uniform sampler2D frame;
     uniform vec2 stepSize;
     uniform float extract;
@@ -447,7 +451,7 @@ function webgl(gl:WebGLRenderingContext){
   })
   const reflected=gl.createFramebuffer(),horizontal=gl.createFramebuffer(),depth=gl.createRenderbuffer()
   let regions:ReturnType<typeof batches>
-  let width=0,height=0,sceneKey=''
+  let width=0,height=0,sceneKey='',bloomStage:number|undefined
   function bind(unit:number,index:number){
     gl.activeTexture(gl.TEXTURE0+unit)
     gl.bindTexture(gl.TEXTURE_2D,textures[index])
@@ -455,8 +459,8 @@ function webgl(gl:WebGLRenderingContext){
   function allocate(w:number,h:number){
     width=w;height=h
     for(const i of [2,3,4]){
-      const x=i===2?width>>1:i===3?width:Math.ceil(width/4)
-      const y=i===2?height>>1:i===3?height:Math.ceil(height/4)
+      const x=i===2?Math.max(1,width>>1):i===3?width:Math.ceil(width/4)
+      const y=i===2?Math.max(1,height>>1):i===3?height:Math.ceil(height/4)
       bind(i,i)
       // The canvas backbuffer is RGB because alpha is disabled.
       const format=i===3?gl.RGB:gl.RGBA
@@ -496,10 +500,16 @@ function webgl(gl:WebGLRenderingContext){
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
       gl.uniform4fv(u('lamps'),[1,2,3,4].map(n=>Number(state.lamps.includes(String(n)))))
     },
-    draw(frame:Frame,w:number,h:number,t:number,light:number,street:Float32Array,ride?:Ride){
+    draw(frame:Frame,w:number,h:number,t:number,light:number,street:Float32Array,ride?:Ride,project?:number){
+      if(!w||!h||gl.isContextLost())return
       if(width!==w||height!==h)allocate(w,h)
+      // Re-establish the scene inputs after canvas uploads, resizes and
+      // compositing. No additive pass should carry into the next frame.
+      gl.disable(gl.BLEND)
       gl.enable(gl.DEPTH_TEST)
       gl.useProgram(program)
+      bind(0,0)
+      bind(1,1)
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
       attr.forEach((p,i)=>{
         gl.enableVertexAttribArray(p)
@@ -526,7 +536,7 @@ function webgl(gl:WebGLRenderingContext){
         // Reflect across y = -1. Skip the two triangles of the lake itself.
         bind(2,0)
         gl.bindFramebuffer(gl.FRAMEBUFFER,reflected)
-        gl.viewport(0,0,w>>1,h>>1)
+        gl.viewport(0,0,Math.max(1,w>>1),Math.max(1,h>>1))
         gl.clearColor(.034,.074,.187,1)
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
         gl.uniform1f(mirrorMode,1)
@@ -552,7 +562,9 @@ function webgl(gl:WebGLRenderingContext){
       for(const pos of attr.slice(1))gl.disableVertexAttribArray(pos)
       gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)
       const radius=Math.max(2.1,Math.min(.13*frame.scale,8))
-      if(changed){
+      // The quest building is part of the street stream. Its windows can
+      // change without moving the camera or rebuilding the static town.
+      if(changed||bloomStage!==project){
         bind(3,3)
         gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h)
         gl.bindFramebuffer(gl.FRAMEBUFFER,horizontal)
@@ -562,6 +574,7 @@ function webgl(gl:WebGLRenderingContext){
         gl.drawArrays(gl.TRIANGLES,0,3)
         gl.bindFramebuffer(gl.FRAMEBUFFER,null)
         gl.viewport(0,0,w,h)
+        bloomStage=project
       }
       bind(3,4)
       gl.uniform2f(delta,0,radius/h)
@@ -572,6 +585,7 @@ function webgl(gl:WebGLRenderingContext){
       gl.disable(gl.BLEND)
     },
     dispose(){
+      gl.useProgram(null)
       gl.deleteBuffer(buffer);gl.deleteBuffer(quad);gl.deleteBuffer(people)
       gl.deleteFramebuffer(reflected);gl.deleteFramebuffer(horizontal)
       gl.deleteRenderbuffer(depth)
@@ -655,9 +669,9 @@ export function renderer(canvas:HTMLCanvasElement){
   return {
     hardware:!!gl,
     load(mesh:Float32Array,state:TownState,tone=14){gpu.upload(mesh,lightField(mesh),state,signTexture(state),nightPalette(tone))},
-    draw(view:View,t:number,phase:number,street:Float32Array=new Float32Array(0),ride?:Ride){
+    draw(view:View,t:number,phase:number,street:Float32Array=new Float32Array(0),ride?:Ride,project?:number){
       const {width:w,height:h}=canvas
-      gpu.draw(camera(view,w,h),w,h,t,phase,street,ride)
+      gpu.draw(camera(view,w,h),w,h,t,phase,street,ride,project)
     },
     dispose:gpu.dispose
   }

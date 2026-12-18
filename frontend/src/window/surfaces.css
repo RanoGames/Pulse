@@ -1,6 +1,6 @@
 /* Desktop only. The theme chunk stays loaded when the user turns glass off.
    Keep every rule under the root attribute, including dialogs in document.body. */
-@media (forced-colors:none) {
+@media screen {
   html[data-glass=desktop] {
     --glass-wash:linear-gradient(128deg,#e1f1ff51,#f4fbff14 62%,#fff4);
     --glass-panel:var(--glass-wash),var(--clear-gleam),var(--clear-body);
@@ -43,6 +43,22 @@
   html[data-glass=desktop] .windowSurface .gallery dialog .dialogBody>.gMenu{
     border-radius:18px;padding:4px 12px;
     background:var(--glass-field);box-shadow:var(--clear-button);backdrop-filter:none;
+  }
+
+  /* The selected direction needs the same transparent surface as the orbit
+     list. Keep the globe canvas, orbit and hit targets free of clipping and
+     backdrop reads. The sticky panel is already sized by learning.css. */
+  html[data-glass=desktop] .windowSurface .gallery .gMap .learningPlanet {
+    padding:clamp(10px,1vw,16px);
+    border-radius:26px;
+    background:radial-gradient(ellipse at 50% 40%,#5fdabd2e,transparent 65%),var(--glass-panel);
+    box-shadow:var(--clear-depth);
+  }
+  html[data-glass=desktop] .windowSurface .gallery .learningPlanet .planetCaption {
+    color:var(--glass-text);text-shadow:0 1px 3px #ffffff57;
+  }
+  html[data-glass=desktop] .windowSurface .gallery .learningPlanet .planetCaption .planetLabel {
+    color:var(--glass-strong);
   }
 
   /* Primary surfaces. Avoid replacing the static optical lens on the study map. */

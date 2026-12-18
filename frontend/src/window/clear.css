@@ -1,5 +1,7 @@
 /* The comparison switch changes the material only, never layout or text opacity. */
-@media (forced-colors:none) {
+/* StudentAppearance already removes the theme for active forced colors.
+   WebKit builds without that media feature cannot match an explicit "none". */
+@media screen {
   /* Portalled dialogs inherit the same material from the document. */
   html[data-glass],
   html:not([data-contrast],[data-simulation]) .windowFrame[data-clear] {
@@ -136,7 +138,7 @@
     position:sticky;top:18px;
   }
 }
-@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+@media screen and (prefers-reduced-motion:no-preference) {
   html:not([data-window-still],[data-still],[data-contrast],[data-simulation]) .windowFrame[data-clear] .cbPage {
     & details>summary>svg:last-child{
       transition:transform .34s var(--curve),color .2s;
