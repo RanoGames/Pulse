@@ -73,16 +73,13 @@ export function chatTexture(tone:number,seed:string){
 }
 
 // Reuse the last full-size atlas across onboarding steps and page switches.
-let lastAtlas:{key:string,canvas:HTMLCanvasElement}|undefined
+let lastAtlas:{key:string,pixels:Uint8ClampedArray}|undefined
 export function planetMap(tone:number,seed:string){
   const key=seed+':'+tone
-  if(lastAtlas?.key===key)return lastAtlas.canvas
-  const canvas=document.createElement('canvas')
-  canvas.width=1024;canvas.height=512
-  const pixels=paintTerrain(surface(tone,seed).field,tone,planetRelief(tone),canvas.width)
-  canvas.getContext('2d')!.putImageData(new ImageData(pixels,canvas.width,canvas.height),0,0)
-  lastAtlas={key,canvas}
-  return canvas
+  if(lastAtlas?.key===key)return lastAtlas.pixels
+  const pixels=paintTerrain(surface(tone,seed).field,tone,planetRelief(tone),1024)
+  lastAtlas={key,pixels}
+  return pixels
 }
 
 export function planetIcon(tone:number,seed:string){

@@ -57,7 +57,9 @@ export interface GlobeRenderer {
   dispose():void
 }
 
-type GlobeSource=HTMLImageElement|HTMLCanvasElement
+// Keep a CPU copy. A canvas-to-GL copy on WebKitGTK may silently upload black
+// tiles, and reading the same backing canvas again cannot restore them.
+type GlobeSource=Uint8ClampedArray
 
 function accelerated(gl:WebGLRenderingContext,image:GlobeSource,tone:number):GlobeRenderer{
   function shader(type:number,source:string){
@@ -87,7 +89,9 @@ function accelerated(gl:WebGLRenderingContext,image:GlobeSource,tone:number):Glo
   gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0)
   const texture=gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D,texture)
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+  const bytes=new Uint8Array(image.buffer,image.byteOffset,image.byteLength)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,512,0,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
+  if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('Globe texture upload failed')
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
   // At ±π adjacent fragments jump from u=1 to u=0. Implicit mip LOD would
@@ -125,12 +129,7 @@ function software(canvas:HTMLCanvasElement,image:GlobeSource,tone:number):GlobeR
   const [sea,land]=planetRelief(tone)
   const clay=tone?land.map((v,i)=>.72*v+.28*sea[i]):[126,248,225]
   const c=canvas.getContext('2d')!
-  const sample=document.createElement('canvas')
-  sample.width=1024
-  sample.height=512
-  const source=sample.getContext('2d')!
-  source.drawImage(image,0,0,1024,512)
-  const map=source.getImageData(0,0,1024,512).data
+  const map=image
   let pixels:ImageData,uv:Int32Array,light:Float32Array,prevView:number[]|undefined,prevShape=NaN
   return {
     render(view,angle,_yaw,amount,size){
@@ -183,13 +182,16 @@ function software(canvas:HTMLCanvasElement,image:GlobeSource,tone:number):GlobeR
 
 export function makeRenderer(holder:HTMLElement,image:GlobeSource,force2D:boolean,tone:number):GlobeRenderer{
   let canvas=document.createElement('canvas'),renderer:GlobeRenderer|undefined
-  if(!force2D){
+  const linuxWebKit=/Linux/.test(navigator.userAgent)&&/AppleWebKit/.test(navigator.userAgent)
+    && !/Chrom(?:e|ium)\/|Android/.test(navigator.userAgent)
+  if(!force2D&&!linuxWebKit&&new URLSearchParams(location.search).get('desktop')!=='linux'){
     const gl=canvas.getContext('webgl',{antialias:false,depth:false,alpha:true,premultipliedAlpha:false})
     if(gl){
       try{renderer=accelerated(gl,image,tone)}
       catch{canvas=document.createElement('canvas')}
     }
   }
+  canvas.dataset.renderer=renderer?'webgl':'canvas'
   if(!renderer)renderer=software(canvas,image,tone)
   holder.replaceChildren(canvas)
   return renderer

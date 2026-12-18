@@ -44,10 +44,7 @@ function solarMap(){
 // Cache the ray/sphere intersections. A frame only needs a longitude shift
 // plus lighting in view space, shared by every globe.
 function sphere(n:number,axis:number){
-  const disc=document.createElement('canvas')
-  disc.width=disc.height=n
-  const ctx=disc.getContext('2d')!
-  const image=ctx.createImageData(n,n),out=image.data
+  const mask=new Uint8ClampedArray(n*n*4)
   const normals=new Float32Array(n*n*4)
   const row=new Int32Array(n*n)
   const c=Math.cos(axis),s=Math.sin(axis)
@@ -60,8 +57,19 @@ function sphere(n:number,axis:number){
     // Sample texel centres, as the full-sized WebGL globe does.
     normals[k+3]=(Math.atan2(x*c+y*s,z)/tau+.5)*256-.5
     row[i]=Math.min(127,Math.floor((Math.asin(y*c-x*s)/Math.PI+.5)*128))*256
-    out[k+3]=h*n*95
+    mask[k+3]=h*n*95
   }
+  return ()=>discPainter(n,normals,row,mask)
+}
+
+// WebKit can defer compositing drawImage until after the next putImageData.
+// Each orbiting body needs a stable source canvas, including while it moves.
+function discPainter(n:number,normals:Float32Array,row:Int32Array,mask:Uint8ClampedArray){
+  const disc=document.createElement('canvas')
+  disc.width=disc.height=n
+  const ctx=disc.getContext('2d')!
+  const image=ctx.createImageData(n,n),out=image.data
+  out.set(mask)
   return (texture:Texture,spin:number,lx:number,ly:number,lz:number,star:boolean|StarEffects=false)=>{
     const spectrum=typeof star==='object'?star.spectrum:undefined
     const gold=typeof star==='object'?star.gold:0
@@ -101,8 +109,7 @@ function sphere(n:number,axis:number){
   }
 }
 
-// drawImage consumes each disc synchronously. The three fixed projections
-// can share scratch canvases across desktop pages, without retaining a scene.
+// Only the read-only projection geometry is shared across scenes.
 const projectors=new Map<number,ReturnType<typeof sphere>>()
 function projector(size:number,desktop:boolean){
   const cached=desktop&&projectors.get(size)
@@ -113,7 +120,7 @@ function projector(size:number,desktop:boolean){
 }
 
 type Layer={start:number,end:number,r:number,speed:number}
-type Body=Direction&{offset:number,target:number,scale:number,layer:Layer,distance:number,texture:Texture}
+type Body=Direction&{offset:number,target:number,scale:number,layer:Layer,distance:number,texture:Texture,draw:ReturnType<typeof discPainter>}
 
 // The spacing is measured on the short axis of the projected ellipse.
 function orbits(n:number,wide:boolean):Layer[]{
@@ -136,7 +143,7 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
   let layers:Layer[]=[],count=0
   const ctx=canvas.getContext('2d')!
   const desktop=!!canvas.closest('.gallery.hasDeskNav')
-  const surface=solarMap(),sun=projector(144,desktop),globe=projector(wide&&!navigation?56:88,desktop)
+  const surface=solarMap(),sun=projector(144,desktop)(),globe=projector(wide&&!navigation?56:88,desktop)
   const still=matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)')
   const reduced=()=>still.matches||document.documentElement.hasAttribute('data-still')||document.documentElement.hasAttribute('data-contrast')
   const paused=()=>manualPause||covered||reduced()
@@ -264,7 +271,7 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
         body.targetNode.dataset.longitude=String((spin>128?spin-256:spin)*tau/256)
       }
       if(body.id===returning)return
-      const disc=globe(body.texture,spin,-x,-y,-z)
+      const disc=body.draw(body.texture,spin,-x,-y,-z)
       ctx.shadowBlur=(wide?3:6)*ratio;ctx.shadowOffsetY=(wide?1.5:3)*ratio;ctx.shadowColor='#104b6530'
       ctx.drawImage(disc,x*orbit-r,y*orbit-r,r*2,r*2)
       ctx.shadowColor='transparent'
@@ -378,7 +385,7 @@ export function solarScene(canvas:HTMLCanvasElement,wide:boolean,navigation=fals
         const old=members.get(d.id)
         const texture=chatTexture(d.tone,seed)
         if(old&&old.tone===d.tone){old.texture=texture;old.targetNode=d.targetNode;old.target=target;old.layer=layer;return old}
-        const body:Body={...d,layer,distance:layer.r,offset:target,target,scale:time===0?1:0,texture}
+        const body:Body={...d,layer,distance:layer.r,offset:target,target,scale:time===0?1:0,texture,draw:globe()}
         members.set(d.id,body)
         return body
       })
