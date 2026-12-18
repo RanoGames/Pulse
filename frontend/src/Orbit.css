@@ -58,7 +58,7 @@
  transform:translate(-50%,-50%);transition:none
 }
 .planet.system button.cityMarker,.planet.system button.cityMarker:active{
-  --city-size:clamp(28px,15cqw,68px);
+  --city-size:clamp(44px,22cqw,112px);
   display:grid;place-items:center;position:absolute;z-index:3;left:50%;top:50%;
   width:max(44px,var(--city-size));height:max(44px,var(--city-size));min-width:0;min-height:0;
   padding:0;border:0;border-radius:50%;touch-action:none;cursor:pointer;opacity:0;
@@ -66,16 +66,15 @@
   -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none
 }
 .cityMarker canvas{
-  --aura:#e3fcffcd;display:block;width:var(--city-size);height:var(--city-size);pointer-events:none;
-  transform:scale(var(--city-scale,1));filter:drop-shadow(0 1px 2px #122b6c) drop-shadow(0 0 3px var(--aura))
+  /* Match the 216-unit globe radius of SurfaceCity to the 69% earth. */
+  position:absolute;display:block;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:40.8889cqw;height:40.8889cqw;pointer-events:none;max-width:none
 }
-.cityMarker:is([data-level="1"],[data-level="2"]) canvas{--aura:#62ffdc}
-.cityMarker[data-level]:not([data-level="0"],[data-level="1"],[data-level="2"]) canvas{
-  --aura:#ffd56c;filter:drop-shadow(0 2px 2px #122b6c) drop-shadow(0 0 4px var(--aura)) drop-shadow(0 0 5px #69ffdcb0)
+.planet.system button.cityMarker:is(:focus-visible,[data-peek]){
+  outline:2px solid #fff;outline-offset:3px;box-shadow:0 0 0 6px #1637637a
 }
-.cityMarker[data-peek] canvas{--aura:#fff;transform:scale(1.13)}
-:root[data-contrast] .cityMarker canvas{border:2px solid currentColor;border-radius:50%;background:white}
-@media(forced-colors:active){.cityMarker canvas{border:2px solid ButtonText;border-radius:50%;background:ButtonFace}}
+:root[data-contrast] .planet.system button.cityMarker{outline:2px solid currentColor}
+@media(forced-colors:active){.planet.system button.cityMarker{outline:2px solid ButtonText}}
 .planet.system button.satellite[data-filled]{cursor:pointer;z-index:5;min-width:44px;min-height:44px}
 .planet.system .satellite[data-filled] canvas{box-shadow:0 0 0 3px #fff,0 0 0 5px #13875a,0 4px 12px #174c4d47}
 .planet.system .pinHead{
