@@ -3,6 +3,7 @@ import asyncio
 import re
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field, StrictInt
+from starlette.concurrency import run_in_threadpool
 from routes import Export, resolve
 from catalogue import BY_ID
 from interview import input_error, normalize, PRIVACY, HEALTH, INJECTION, ABUSE
@@ -90,6 +91,9 @@ async def rehearse(data:PracticeTurn,request:Request):
         raise HTTPException(422,"Убери личные сведения. Достаточно анонимного примера.")
     feedback=evaluate(t,data.position,answer)
     response["feedback"]=feedback
+    if feedback["found"] and not feedback["missing"]:
+        from streaks import credit_session
+        await run_in_threadpool(credit_session, request)
     coach=request.app.state.coach
     if feedback["missing"] and coach.engine=="gigachat" and not (
             snapshot.get("portrait",{}).get("minor") or t.get("school_area")):

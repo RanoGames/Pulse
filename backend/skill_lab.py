@@ -83,6 +83,11 @@ def lab(data: Attempt, request: Request):
     if track.get("lab"):
         raise HTTPException(409, "Итог уже учтён в этой карте.")
     attempt = evaluate(data, track)
+    # Only the newest response was answered now. Restoring a signed draft
+    # or applying yesterday's results does not count as today's activity.
+    if data.action == "answer" and attempt["review"][-1]["right"] == data.answer:
+        from streaks import credit_session
+        credit_session(request)
     if data.action == "apply":
         track["lab"] = attempt["result"]
         track["labReview"] = attempt["review"]

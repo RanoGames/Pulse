@@ -1,135 +1,94 @@
-// node qa/isolated.mjs streak-ui — disposable cabinets, local time and local assets only.
+// node qa/isolated.mjs streak-ui — disposable local accounts only.
 import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
 import {launchBrowser} from './browser.mjs'
 import {makeSession,url} from './checks.mjs'
-
 assert.equal(process.env.PULSE_QA_DISPOSABLE,'1')
 assert.equal(url.hostname,'127.0.0.1')
-const endpoint=route=>new URL('/api/v1/'+route,url).href
-const response=await fetch(endpoint('plan'),{method:'POST',redirect:'error',
-  headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]})})
-assert.equal(response.status,200)
-const plan=await response.json()
-const python='14',other=plan.tracks.find(track=>track.id!==python)?.id
-assert.ok(other&&plan.tracks.some(track=>track.id===python))
-const browser=await launchBrowser()
-const devices=[]
-
-async function device(width){
-  const checks=await makeSession(browser,{width,height:820,mobile:width<920,name:'streak-'+width})
-  const {page}=checks
-  devices.push(checks)
-  const by=id=>page.getByTestId(id)
-  const card=by('study-streak')
-  const press=async target=>{
-    await target.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
-    if(width<920)await target.tap()
-    else await target.click()
-  }
-  const day=n=>page.clock.setFixedTime(new Date(2024,1,n,12))
-  async function check(length,freezes,today,target=card){
-    const state='[data-days="'+length+'"][data-freezes="'+freezes+'"][data-today="'+today+'"]'
-    await target.and(page.locator(state)).waitFor({state:'attached'})
-    if(await target.isVisible())assert.ok(await target.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
-  }
-  async function select(selected){
-    await page.evaluate(selected=>{
-      const current=JSON.parse(sessionStorage.getItem('pulse.gallery.v1'))
-      sessionStorage.setItem('pulse.gallery.v1',JSON.stringify({...current,journey:{...current.journey,selected}}))
-    },selected)
-    await page.goto(url.href)
-    await page.reload()
-    await card.waitFor()
-  }
-  async function login(token,seed){
-    await page.evaluate(({token,seed})=>{
-      sessionStorage.setItem('pulse.cabinet.session',token)
-      sessionStorage.setItem('pulse.planet.account.v1',seed)
-    },{token,seed})
-    const received=page.waitForResponse(endpoint('cabinet/streak'))
-    await page.reload()
-    assert.equal((await received).status(),200)
-  }
-  await day(1)
-  await page.goto(url.href)
-  await by('stage-student').waitFor()
-  await page.evaluate(({plan,python,other})=>sessionStorage.setItem('pulse.gallery.v1',JSON.stringify({
-    step:'results',restored:true,person:{minor:false,year:'1'},answers:[],
-    journey:{plan,selected:python,started:[python,other],done:{},played:{}}
-  })),{plan,python,other})
-  await page.reload()
-  await check(0,5,false)
-  return {page,by,card,press,day,select,login,check}
+const hex=()=>randomBytes(16).toString('hex')
+const seed=hex()
+const credentials={login:'Test_'+hex().slice(0,12),password:hex()}
+async function api(path,token,body){
+  const res=await fetch(new URL('/api/v1/'+path,url),{method:body?'POST':'GET',redirect:'error',
+    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+    body:body?JSON.stringify(body):undefined})
+  assert.equal(res.status,200,path)
+  return res.json()
 }
-
-try{
-  const desktop=await device(1280)
-  const {page,by,card,press,day,select,login,check}=desktop
-  await press(by('legacy-open'))
-  await by('legacy-code').fill('print("Другой город")')
-  await press(by('legacy-run'))
-  await by('legacy-output').waitFor()
-  await check(0,5,false)
-  await by('legacy-code').fill('print("Аврора")')
-  await press(by('legacy-run'))
-  await by('legacy-next').waitFor()
-  await press(by('legacy-back'))
-  await by('legacy-game').waitFor({state:'hidden'})
-  await check(1,5,true)
-  await press(by('all-roles'))
-  await press(by('paths-sun'))
-  assert.equal(await by('paths-sun').getAttribute('data-level'),'1')
-  assert.equal(await by('sun-steps').getAttribute('data-completed'),'0')
-  await press(by('sun-direction').and(page.locator('[data-direction="'+python+'"]')))
-  await check(1,5,true)
-  await press(by('step-done'))
-  await page.reload()
-  await check(1,5,true)
-  await day(3)
-  await page.reload()
-  await check(1,4,false)
-  await press(page.locator('.gCheck[aria-checked=true]').first())
-  await press(by('step-done'))
-  await check(1,4,false)
-  await select(other)
-  await press(by('step-done'))
-  await check(2,4,true)
-  await press(card.locator('summary'))
-  assert.equal(await card.locator('[data-state=frozen]').count(),1)
-  const seed=await page.evaluate(()=>localStorage.getItem('pulse.planet.guest.v1'))
-  const created=await page.request.post(endpoint('cabinet/create'),{data:{consent:true,planet_seed:seed}})
-  assert.equal(created.status(),200)
-  const {token}=await created.json()
-  await login(token,seed)
-  await check(2,4,true)
-
-  const phone=await device(320)
-  await phone.day(8)
-  await phone.login(token,seed)
-  await phone.check(2,0,false)
-  await phone.press(phone.by('cabinet-open'))
-  const profile=phone.by('profile-streak')
-  await phone.check(2,0,false,profile)
-  assert.equal(await profile.locator('[data-state=frozen]').count(),5)
-  await phone.day(9)
-  await phone.page.reload()
-  await phone.check(0,0,false)
-  await phone.select(other)
-  const saved=phone.page.waitForResponse(endpoint('cabinet/streak'))
-  await phone.press(phone.page.locator('.gCheck').nth(1))
-  assert.equal((await saved).status(),200)
-  await phone.check(1,0,true)
-  await day(9)
-  await page.reload()
-  await check(1,0,true)
-  await page.goto(new URL('?design=plan',url).href)
-  await check(0,5,false)
-  await press(by('step-done'))
-  await check(1,5,true)
+const {token}=await api('cabinet/register',null,{...credentials,consent:true,planet_seed:seed})
+const plan=await api('plan',token,{minor:false,answers:[{id:'interest',text:'Хочу писать код на Python и создавать сервисы'}]})
+await api('cabinet/versions',token,{version:0,journey:{plan,selected:'14',started:['14'],done:{},played:{}}})
+const server=()=>api('cabinet/streak',token)
+const initial=await server()
+assert.equal(initial.length,0)
+const days=Array.from({length:352},(_,i)=>new Date(Date.parse(initial.today)-86400000*i).toISOString().slice(0,10)).reverse()
+const legacy={days,steps:[]}
+assert.deepEqual(await api('cabinet/streak',token,{planet_seed:seed,...legacy}),initial)
+const browser=await launchBrowser()
+const sessions=[]
+async function device(width,key){
+  const client=await makeSession(browser,{width,height:840,mobile:width<920,name:'streak-'+width})
+  sessions.push(client)
+  const {page}=client
+  page.setDefaultTimeout(15000)
+  const reads=[]
+  page.on('request',req=>{if(req.url().endsWith('/cabinet/streak'))reads.push(req.method())})
+  await page.addInitScript(({key,seed,legacy})=>{
+    sessionStorage.setItem('pulse.cabinet.session',key)
+    localStorage.setItem('pulse.streak.v1.'+seed,JSON.stringify(legacy))
+  },{key,seed,legacy})
   await page.goto(url.href)
-  await check(1,0,true)
-  for(const d of devices)await d.checkResults()
+  const by=id=>page.getByTestId(id)
+  const check=async (n,profile=false)=>{
+    await by(profile?'profile-streak':'study-streak').and(
+      page.locator('[data-days="'+n+'"][data-freezes="5"][data-today="'+(n>0)+'"]')
+    ).waitFor({state:'attached'})
+    assert.ok(reads.length>0&&reads.every(m=>m==='GET'))
+  }
+  await by('ask').waitFor()
+  return {...client,by,check}
+}
+try{
+  const {page,by,check}=await device(1280,token)
+  await check(0)
+  await page.reload()
+  await check(0)
+  assert.deepEqual(await server(),initial)
+  console.log('PASS 352 locally stored days ignored after a reload and a legacy sync')
+  await by('legacy-open').click()
+  await by('legacy-code').fill('print("Другой город")')
+  await by('legacy-run').click()
+  await by('legacy-output').waitFor()
+  assert.equal((await server()).length,0)
+  await by('legacy-code').fill('print("Аврора")')
+  const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/cabinet/game'))
+  await by('legacy-run').click()
+  const save=await posted
+  assert.equal(save.status(),200)
+  assert.deepEqual(save.request().postDataJSON().active,{kind:'city',track:'14',id:1})
+  await by('legacy-next').waitFor()
+  await by('legacy-back').click()
+  await check(1)
+  const version=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/cabinet/versions'))
+  await page.locator('.gStep .gCheck').first().click()
+  assert.equal((await version).status(),200)
+  assert.equal((await server()).length,1)
+  const login=await api('cabinet/login',null,credentials)
+  const phone=await device(390,login.token)
+  await phone.check(1)
+  await phone.by('cabinet-open').click()
+  await phone.check(1,true)
+  const card=phone.by('profile-streak')
+  await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+  await card.screenshot({path:'qa/reports/streak-390/calendar-card.png',animations:'disabled'})
+  await page.clock.setFixedTime(new Date(2031,1,7,12))
+  await page.reload()
+  await check(1)
+  await by('cabinet-open').click()
+  await check(1,true)
+  assert.deepEqual((await server()).days,[initial.today])
+  for(const client of sessions)await client.checkResults()
+  console.log('PASS city credit, once per day, second device, profile and local clock isolation')
 }finally{
   await browser.close()
 }

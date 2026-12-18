@@ -65,6 +65,12 @@ async def organizer(token: str = Depends(auth)):
         hr_partners.current.reset(partner)
 
 
+async def administrator(_desk=Depends(organizer)):
+    """Only the main organizer may open analytics or change the model budget."""
+    if hr_partners.current.get() != "" or test_hr_session.get():
+        raise HTTPException(403, "Для аналитики нужен основной ключ организатора.")
+
+
 def account(db, owner, *, allow_locked=False):
     data = db.one(owner)
     # Check after locking the account so an old key cannot write over a
@@ -455,10 +461,12 @@ def delete(owner: str = Depends(student)):
 
 
 def append_version(a,j):
+    from streaks import credit_journey
     versions=a["versions"]
     previous=latest(a)
     if j==previous:
         return
+    credit_journey(a,j)
     revision=versions[0]["version"]+1 if versions else 1
     versions.insert(0, {"journey":j, "version":revision, "when":now()})
     if previous:
@@ -542,7 +550,7 @@ def visit(owner: str = Depends(student)):
         return {"hint":hint}
 
 
-@router.get("/hr/pilot",dependencies=[Depends(organizer)])
+@router.get("/hr/pilot",dependencies=[Depends(administrator)])
 def pilot_metrics():
     with archive(write=False) as db:
         return {"groups":pilot.report(db)}

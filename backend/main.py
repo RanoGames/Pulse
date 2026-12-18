@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import time
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -77,6 +78,27 @@ app.include_router(room_checkin_router)
 app.include_router(career_life_router)
 
 
+def frame_policy(request:Request):
+    # Query parameters may select one exact configured parent, never grant access.
+    own = "frame-ancestors 'self'"
+    if request.url.path != "/embed":
+        return own
+    requested = request.query_params.getlist("origin")
+    if len(requested) != 1:
+        return own
+    origin = requested[0]
+    allowed = (item.strip() for item in os.getenv("PULSE_EMBED_ORIGINS", "").split(","))
+    if origin not in allowed or not re.fullmatch(
+            r"https?://(?:[a-z0-9][a-z0-9.-]*|\[[a-f0-9:]+\])(?::[0-9]{1,5})?", origin):
+        return own
+    try:
+        if urlsplit(origin).port == 0:
+            return own
+    except ValueError:
+        return own
+    return f"{own} {origin}"
+
+
 @app.middleware("http")
 async def framing(request:Request, call_next):
     if os.getenv("PULSE_TELEGRAM_ENABLED")=="0" and request.url.path.startswith((
@@ -150,13 +172,7 @@ async def framing(request:Request, call_next):
     if access.refused and access.path in site_stats.HARD_LIMIT:
         return site_stats.limit_response(access)
     if "text/html" in response.headers.get("content-type",""):
-        trusted=[]
-        for origin in os.environ.get("PULSE_EMBED_ORIGINS","").split(","):
-            part=urlsplit(origin.strip())
-            if part.scheme in ("https","http") and part.netloc and not part.username and all(c not in part.netloc for c in "; *'"):
-                trusted.append(f"{part.scheme}://{part.netloc}")
-        hosts=" ".join(trusted) if request.url.path=="/embed" else ""
-        response.headers["Content-Security-Policy"]=("frame-ancestors 'self' "+hosts).strip()
+        response.headers["Content-Security-Policy"]=frame_policy(request)
     response.headers["X-Content-Type-Options"]="nosniff"
     if request.method=="POST":response.headers["Cache-Control"]="no-store"
     return response

@@ -15,6 +15,17 @@ def check_letter(letter):
         raise HTTPException(422, "В письме оставь опыт и мотивацию. Убери контакты, ссылки и личные данные.")
 
 
+def validate_answers(track, answers):
+    scenes = track["scene"]
+    if len(answers) > len(scenes) or any(
+            n < 0 or n >= len(scene["choices"]) for scene, n in zip(scenes, answers)):
+        raise HTTPException(422, "Проверь ответы примерки.")
+    # The current tab may have extra, unsaved answers. A plan transferred
+    # without local history can omit them. Neither can replace a signed answer.
+    if any(saved != answer for saved, answer in zip(track.get("attempt", []), answers)):
+        raise HTTPException(409, "Ответы примерки расходятся с картой. Обнови карту.")
+
+
 def validate_progress(tracks, done, played, started):
     if (set(done) | set(played) | set(started)) - set(tracks):
         raise HTTPException(422, "Этих направлений нет в карте.")
@@ -24,9 +35,7 @@ def validate_progress(tracks, done, played, started):
         ids, answers = done.get(key, []), played.get(key, [])
         if len(ids) != len(set(ids)) or set(ids) - {s["id"] for s in track["steps"]}:
             raise HTTPException(422, "Проверь пройденные шаги.")
-        if len(answers) > len(track["scene"]) or any(
-                n < 0 or n >= len(track["scene"][i]["choices"]) for i, n in enumerate(answers)):
-            raise HTTPException(422, "Проверь ответы примерки.")
+        validate_answers(track, answers)
 
 
 def learning(j):

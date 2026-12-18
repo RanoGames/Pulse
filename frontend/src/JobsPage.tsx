@@ -5,6 +5,7 @@ import {payload,request,session} from './Cabinet'
 import {Sheet} from './GalleryUI'
 import {previewStudy} from './previewStudy'
 import {studentKey} from './StudentStorage'
+import {isHttpsLink} from './safeLink'
 import './JobsPage.css'
 
 type Props={journey:Journey,started:string[],openProfile:()=>void}
@@ -206,7 +207,7 @@ export default function JobsPage({journey:j,started,openProfile}:Props){
           <details>
             <summary>О позиции <ChevronDown size={16}/></summary>
             <p>{post.description}</p>
-            {!preview&&post.url?.startsWith('https://')&&<a href={post.url} target="_blank" rel="noopener noreferrer">
+            {!preview&&isHttpsLink(post.url)&&<a href={post.url} target="_blank" rel="noopener noreferrer">
               У работодателя <ArrowUpRight size={17}/></a>}
           </details>
           {current?result(current):<button className="gPrimary" type="button" disabled={busy} data-testid="job-apply"

@@ -40,7 +40,9 @@ export function useLegacyCity(track?:{id:string,title:string},profile=false){
     const advanced=advanceCity(tone,seed,next)
     if(previewLevel===undefined)recordStudy(undefined,advanced?{track:track!.id,kind:'city',id:next}:undefined)
     window.dispatchEvent(new Event(cityChange))
-    if(!demoStudent&&previewLevel===undefined)window.dispatchEvent(new Event(gameDirty))
+    if(!demoStudent&&previewLevel===undefined)window.dispatchEvent(new CustomEvent(gameDirty,{
+      detail:advanced?{track:String(tone),kind:'city',id:next}:undefined
+    }))
   }
   function entry(id='legacy-open'){
     return <button type="button" className="legacyEntry" data-testid={id} onClick={open}>

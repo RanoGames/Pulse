@@ -120,7 +120,7 @@ def test_legacy_and_key_rotation(api, journey, monkeypatch):
     assert post(api, "/hr/search", headers(replacement), {})["candidates"] == []
 
 
-def test_no_workspace_override_and_separate_budgets(api):
+def test_no_workspace_override(api):
     for code in ("north", "south", "unknown", "hr-test:campus-a"):
         assert api.get(BASE + "/hr/catalog", headers=headers(NORTH, code)).status_code == 403
     assert api.get(BASE + "/hr", headers=[("Authorization", "Bearer "+NORTH),
@@ -128,12 +128,25 @@ def test_no_workspace_override_and_separate_budgets(api):
     for value in ("", "NO", "north,south", "campus-a", "hr-test:campus-a"):
         post(api, "/create", {HEADER: value}, {"consent": True}, 403)
     post(api, "/create", [(HEADER, "north"), (HEADER, "south")], {"consent": True}, 403)
+
+
+def test_only_primary_organizer_has_analytics_and_budget(api, tmp_path):
+    demo = "synthetic-employer-demo-token"
+    (tmp_path/"hr-test.txt").write_text(demo, encoding="ascii")
     path = "/api/v1/hr/economy"
     policy = {"revision": 0, "cap": 1515, "reserve": 29, "rate": 12.0}
-    assert api.post(path + "/policy", headers=headers(NORTH), json=policy).status_code == 200
-    for key in (NORTH, SOUTH, ADMIN):
-        result = api.get(path, headers=headers(key)).json()
-        assert result["policy"]["revision"] == int(key == NORTH)
+    reports = (path, BASE + "/hr/pilot", BASE + "/hr/outcomes")
+    for key in (NORTH, SOUTH, demo):
+        assert api.get(BASE + "/hr/catalog", headers=headers(key)).status_code == 200
+        for endpoint in reports:
+            assert api.get(endpoint, headers=headers(key)).status_code == 403
+        assert api.post(path + "/policy", headers=headers(key), json=policy).status_code == 403
+    for endpoint in reports:
+        assert api.get(endpoint, headers=headers(ADMIN)).status_code == 200
+        assert api.get(endpoint, headers=headers(ADMIN,"north")).status_code == 403
+    assert api.get(path, headers=headers(ADMIN)).json()["policy"]["revision"] == 0
+    assert api.post(path + "/policy", headers=headers(ADMIN), json=policy).status_code == 200
+    assert api.get(path, headers=headers(ADMIN)).json()["policy"]["revision"] == 1
 
 
 def test_installation_feed_is_not_shared(api, journey, monkeypatch, tmp_path):

@@ -13,7 +13,6 @@ import { launchBrowser } from './browser.mjs'
 const backend=fileURLToPath(new URL('../backend/',import.meta.url))
 const py=join(backend,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python')
 const local='127.0.0.1'
-const fixed={area:'Бизнес-информатика',year:'3',project:'Сводные таблицы в Excel для студенческого проекта',logic:8,numeric:9}
 const sample={area:'Экономика',year:'2',project:'Анализ расходов в Excel',logic:7,numeric:11,minor:true}
 const ignored={email:'private@example.invalid',firstName:'hidden-name',lastName:'hidden-surname',passport:'private-doc',documentDemo:true,health:'hidden-sensitive',guardian:true,sber:true,telephone:'hidden-phone',userId:'hidden-id',university:'hidden-college',notes:'private-notes'}
 const localFetch=async (base,path)=>{
@@ -35,10 +34,15 @@ await once(host,'listening')
 const external='http://'+local+':'+host.address().port
 // Let the OS choose an available port. Stdin EOF also stops uvicorn on Windows.
 const script=`
-import sys, socket, threading, uvicorn, os, secrets, tempfile
+import sys, socket, threading, uvicorn, os, secrets, tempfile, pathlib
 temp = tempfile.TemporaryDirectory()
 os.environ.update(PULSE_CABINET_DB=temp.name+'/widget.db',PULSE_ECONOMY_DB=temp.name+'/usage.db',
                   PULSE_SIGNING_KEY=secrets.token_hex(32),PULSE_OPPORTUNITIES_PATH='')
+import cabinet_store
+cabinet_store.HOME=pathlib.Path(temp.name)
+import main
+if os.getenv('PULSE_QA_DIST'):
+    main.DIST=pathlib.Path(os.environ['PULSE_QA_DIST']).resolve()
 sock=socket.socket()
 sock.bind(("127.0.0.1",0))
 print(sock.getsockname()[1],flush=True)
@@ -70,12 +74,14 @@ try{
   }
   const policy=async path=>(await localFetch(widgetOrigin,path)).headers.get('content-security-policy')
   partnerHTML=await (await localFetch(widgetOrigin,'/partner.html')).text()
-  assert((await policy('/embed')).includes(external))
+  assert.equal(await policy('/embed'),"frame-ancestors 'self'")
+  assert.equal(await policy('/embed?origin='+encodeURIComponent(external)),"frame-ancestors 'self' "+external)
+  assert.equal(await policy('/embed?origin=https://unlisted.example'),"frame-ancestors 'self'")
   assert(!(await policy('/')).includes(external))
   assert(!(await policy('/partner.html')).includes(external))
   browser=await launchBrowser()
-  await exercise(widgetOrigin,widgetOrigin,fixed,1440)
-  await exercise(external,widgetOrigin,sample,390)
+  await exercise(widgetOrigin,widgetOrigin,1440)
+  await exercise(external,widgetOrigin,390)
 } finally {
   child.stdin.end()
   host.closeAllConnections();host.close()
@@ -86,7 +92,7 @@ try{
   }
 }
 
-async function exercise(origin,server,seed,width){
+async function exercise(origin,server,width){
   const ctx=await browser.newContext({locale:'ru-RU',viewport:{width,height:900},reducedMotion:'reduce',serviceWorkers:'block'})
   try{
     const page=await ctx.newPage(),violations=[],bodies=[],requests=[]
@@ -108,124 +114,22 @@ async function exercise(origin,server,seed,width){
         if(e.data?.type?.startsWith('pulse:'))window.received.push({origin:e.origin,data:e.data})
       })
     })
-    const first=page.waitForResponse(r=>r.url()===server+'/api/interview')
     await page.goto(origin+'/partner.html')
-    const frame=page.frameLocator('#helper iframe'),get=id=>frame.getByTestId(id)
-    let response=await (await first).json()
-    await frame.locator('textarea[name=answer]').waitFor()
+    const frame=page.frameLocator('#helper iframe')
+    const link=frame.getByRole('link',{name:'Открыть Пульс'})
+    await link.waitFor()
     const childFrame=page.frames().find(f=>f.url().startsWith(server+'/embed?'))
     assert(childFrame)
     assert.equal(new URL(childFrame.url()).searchParams.get('origin'),origin)
-    assert.deepEqual(await childFrame.evaluate(()=>window.received),[{origin,data:{type:'pulse:init',profile:seed}}])
-    assert.deepEqual(await page.evaluate(()=>window.received),[{origin:server,data:{type:'pulse:ready',version:1}}])
-    const check=async ()=>{
-      assert.equal(await frame.locator('input[name=firstName],input[name=email],.profileForm').count(),0)
-      for(const f of [page,childFrame]){
-        const w=await f.evaluate(()=>[document.documentElement.scrollWidth,window.innerWidth])
-        assert(w[0]<=w[1]+1,'Horizontal overflow '+w.join('/'))
-      }
-    }
-    await check()
-    assert.equal(await get('voice').count(),1)
-    assert.equal(await get('stage-student').count(),0)
-    const generated=page.waitForResponse(r=>r.url()===server+'/api/v1/plan',{timeout:45000})
-    const asked=[]
-    for(let i=0;i<12&&response.question;i++){
-      const q=response.question
-      asked.push(q.id)
-      await frame.getByRole('heading',{name:q.text,exact:true}).waitFor()
-      const sampleAnswer=get('example').first()
-      await sampleAnswer.scrollIntoViewIfNeeded()
-      assert.equal((await sampleAnswer.innerText()).trim(),q.examples[0])
-      const [next]=await Promise.all([page.waitForResponse(r=>r.url()===server+'/api/interview'),sampleAnswer.click()])
-      const answer=next.request().postDataJSON().answers.find(a=>a.id===q.id)
-      assert.equal(answer?.text,q.examples[0])
-      assert(next.ok())
-      response=await next.json()
-    }
-    assert.equal(asked[0],'goal')
-    assert(!asked.includes('experience'),'Prior project must be reused')
-    const plan=await generated
-    assert(plan.ok())
-    const snapshot=await plan.json()
-    const {tracks}=snapshot
-    await get('review').waitFor()
-    await get('review-edit').click()
-    assert((await get('review').innerText()).includes(seed.project))
-    if(seed.minor!==undefined)assert.equal(snapshot.portrait.minor,seed.minor)
-    await get('review-edit').click()
-    await check()
-    await get('match-5').click()
-    await get('confirm').click()
-    assert(tracks.length>=2)
-    const index=origin===server?0:1,track=tracks[index]
-    await get('results').waitFor();await check()
-    await get('choose').nth(index).click()
-    await get('map').waitFor();await check()
-    const choice={roleId:track.id,title:track.title,materialIds:track.steps.map(s=>s.id)}
-    assert.equal(choice.materialIds.length,3)
-    await page.waitForFunction(()=>document.querySelector('#choice').textContent.startsWith('Выбрано'))
-    assert((await page.locator('#choice').innerText()).includes(track.title))
-    const outward=await page.evaluate(()=>window.received)
-    assert.deepEqual(outward,[{origin:server,data:{type:'pulse:ready',version:1}},{origin:server,data:{type:'pulse:chosen',version:1,...choice}}])
-    if(origin!==server)assert.deepEqual(await page.evaluate(()=>window.selected),choice)
-    // The host gets the choice, never the chat transcript. Exercise the real
-    // signed plan and local dialogue endpoint while keeping provider keys off.
-    await get('ask').click()
-    const message='Как подготовиться к собеседованию?'
-    const field=frame.getByLabel('Вопрос наставнику')
-    await field.fill(message)
-    const [reply]=await Promise.all([
-      page.waitForResponse(r=>r.url()===server+'/api/v1/plan/ask'), field.press('Enter')
-    ])
-    assert(reply.ok())
-    const answer=await reply.json()
-    assert.equal(answer.track_id,track.id)
-    assert.equal(answer.engine,'local')
-    assert(answer.answer.length>20)
-    await frame.locator('.mMessage.assistant').getByText(answer.answer.slice(0,20),{exact:false}).first().waitFor()
-    assert.deepEqual(await page.evaluate(()=>window.received),outward)
-    await check()
-    assert.deepEqual(await childFrame.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('pulse.'))),[])
-    const primary=bodies.filter(x=>['/api/interview','/api/v1/plan'].includes(x.path))
-    assert.equal(primary.length,asked.length+2)
-    assert.equal(primary.filter(x=>x.path==='/api/v1/plan').length,1)
-    for(const {path,value} of bodies){
-      if(path==='/api/v1/plan/ask'){
-        assert.deepEqual(value.plan,snapshot)
-        assert.equal(value.track_id,track.id)
-        assert.equal(value.message,message)
-        assert(!value.share_question)
-        assert.match(value.client_message_id,/^[a-f0-9]{32}$/)
-        continue
-      }
-      if(path==='/api/v1/economy/choices'||path==='/api/v1/economy/map'){
-        assert.deepEqual(Object.keys(value).sort(),['plan','track_id'])
-        assert.deepEqual(value.plan,snapshot)
-        assert.equal(value.track_id,path.endsWith('/map')?track.id:tracks[0].id)
-        continue
-      }
-      if(path==='/api/v1/exports/calendar-links'){
-        assert.deepEqual(Object.keys(value).sort(),['done','plan','track_id'])
-        assert.deepEqual(value.plan,snapshot)
-        assert.equal(value.track_id,track.id)
-        assert.deepEqual(value.done,[])
-        continue
-      }
-      assert(['/api/interview','/api/v1/plan'].includes(path),'Unexpected POST to '+path)
-      const allowed=['answers','education','finish','tests']
-      if(seed.minor!==undefined)allowed.push('minor')
-      assert.deepEqual(Object.keys(value).sort(),allowed.sort())
-      assert.equal(value.minor,seed.minor)
-      assert.deepEqual(value.education,{area:seed.area,year:seed.year})
-      assert.deepEqual(value.tests,{logic:seed.logic,numeric:seed.numeric})
-      for(const a of value.answers)assert.deepEqual(Object.keys(a).sort(),['id','question','text'])
-    }
-    assert(primary.at(-1).value.answers.some(a=>a.id==='experience'&&a.text===seed.project))
-    const sent=JSON.stringify({requests,bodies,outward})
-    for(const val of Object.values(ignored))if(typeof val==='string')assert(!sent.includes(val),'Unexpected profile field transmitted')
+    assert.equal(await frame.locator('input,textarea,form').count(),0)
+    assert.equal(await link.getAttribute('target'),'_blank')
+    assert.match(await link.getAttribute('rel'),/noopener/)
+    // A login is required and is never performed inside a partner's frame.
+    assert.deepEqual(await childFrame.evaluate(()=>window.received),[])
+    assert.deepEqual(await page.evaluate(()=>window.received),[])
+    assert.ok(!requests.some(r=>/\/api\/(?:interview|v1\/(?:plan|cabinet))/.test(r)))
+    assert.ok(bodies.every(r=>r.path==='/api/v1/visits'))
     assert.deepEqual(violations,[])
-    console.log('PASS',width,origin===server?'same origin':'cross-origin',asked.length,'questions →',track.title,'→',choice.materialIds.length,'materials; private chat, callback, requests, no registration, no overflow')
+    console.log('PASS',width,'allowed frame, no forwarded profile, sign-in outside frame')
   }finally{await ctx.close()}
 }
-

@@ -21,6 +21,7 @@ import {RankingWithdrawal} from './Leaderboard'
 export {request,payload,session,clearCabinetSession} from './cabinetClient'
 import {RoomEntry} from './RoomCheckin'
 import {Portfolio,SavedChats,type Evidence} from './Portfolio'
+import {isHttpsLink,isMaterialLink} from './safeLink'
 import './StudentCabinet.css'
 
 type EventInfo = Pick<ScheduleEvent,'id'|'label'|'title'|'url'|'document_required'|'document_label'>
@@ -152,7 +153,7 @@ function EventJoin({event,busy,join}:{event:EventInfo,busy:boolean,join:(confirm
  const [confirmed,confirm]=useState(false)
  const required=event.document_required===true
  return <section className="cbGroup" data-testid="event-signup">
-  <a rel="noopener noreferrer" target="_blank" href={event.url}>{event.title} ↗</a>
+  {isHttpsLink(event.url)?<a rel="noopener noreferrer" target="_blank" href={event.url}>{event.title} ↗</a>:<strong>{event.title}</strong>}
   <small>{event.label}</small>
   {required&&review?<div className="cbGroup cbEventDocument" data-testid="event-document">
    <strong>Что взять с собой</strong>
@@ -639,7 +640,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
        {overview}
        {nudge&&account.pilot&&account.notify&&account.version===nudge.version&&<section className="cbBlock">
          <h3>Продолжить с этого шага?</h3>
-         <a className="cbAction" target="_blank" rel="noopener noreferrer" href={nudge.url}>{nudge.title} ↗</a>
+         {isMaterialLink(nudge.url)?<a className="cbAction" target="_blank" rel="noopener noreferrer" href={nudge.url}>{nudge.title} ↗</a>:<strong>{nudge.title}</strong>}
          {nudge.adaptive&&<button type="button" className="cbLink" onClick={()=>{info('Открой версию карты и выбери «Настроить темп» в меню карты. На телефоне нажми «Ещё».');remind(undefined)}}>Хочу изменить темп</button>}
          <button type="button" className="cbLink" onClick={()=>remind(undefined)}>Пока пропустить</button>
        </section>}
@@ -689,7 +690,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
            <EventJoin event={account.event} busy={busy} key={JSON.stringify([account.id,account.version,account.event])}
             join={confirmed=>eventAction(account.event!.id,'join',confirmed)}/>}
          {account.events.map(e=><section className="cbBlock" key={e.id}>
-           <a target="_blank" rel="noopener noreferrer" href={e.url}>{e.title} ↗</a><small>{e.label} · {status[e.status]}</small>
+           {isHttpsLink(e.url)?<a target="_blank" rel="noopener noreferrer" href={e.url}>{e.title} ↗</a>:<strong>{e.title}</strong>}<small>{e.label} · {status[e.status]}</small>
            {e.status==='joined'&&<div className="cbLine">
              <button className="cbAction" disabled={busy} onClick={()=>eventAction(e.id,'ticket')}><QrCode size={18}/>Пропуск</button>
              <button className="cbLink" disabled={busy} onClick={()=>eventAction(e.id,'cancel')}>Отменить запись</button></div>}
@@ -702,7 +703,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
        {chosen&&!child&&!chosen.school_area&&<button type="button" className="cbLink" onClick={openJobs}>Смотреть вакансии и стажировки <ArrowRight size={17}/></button>}
        <p>Заявку увидит организатор Пульса.</p>
        {account.applications.map(a=><section className="cbBlock" key={a.submission}>
-         {a.url?<a href={a.url} target="_blank" rel="noopener noreferrer">{a.title} ↗</a>:<strong>{a.title}</strong>}
+         {isHttpsLink(a.url)?<a href={a.url} target="_blank" rel="noopener noreferrer">{a.title} ↗</a>:<strong>{a.title}</strong>}
          <small>{kind[a.kind]} · {status[a.status]} · {date(a.when)}</small>
          {a.letter&&<details className="cbFold"><summary>Сопроводительное письмо<ChevronDown size={16}/></summary><p style={{whiteSpace:'pre-wrap'}}>{a.letter}</p></details>}
          {['pending','accepted'].includes(a.status)&&<button disabled={busy} className="cbLink" onClick={()=>update('/applications',{id:a.id,action:'cancel'},'Заявка в Пульсе отменена.')}>Отозвать заявку</button>}
@@ -711,7 +712,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
        {!account.share&&account.offers.length>0&&<button className="cbLink" onClick={()=>change('Доступ')}>Для подачи заявки разреши просмотр профиля работодателем →</button>}
        {account.offers.filter(o=>o.kind==='course'&&!account.applications.some(a=>a.id===o.id&&a.status!=='cancelled')).map(o=>
         <section className="cbBlock" key={o.id}><small>{kind[o.kind]} · до {deadline(o.deadline)} включительно</small>
-        {o.url?<a href={o.url} target="_blank" rel="noopener noreferrer">{o.title} ↗</a>:<strong>{o.title}</strong>}
+        {isHttpsLink(o.url)?<a href={o.url} target="_blank" rel="noopener noreferrer">{o.title} ↗</a>:<strong>{o.title}</strong>}
         {o.reason&&<small className="cbKey">{o.reason}</small>}
         {o.description.length<=120?<p>{o.description}</p>:<details className="cbFold"><summary>Описание<ChevronDown size={16}/></summary><p>{o.description}</p></details>}
         <button className="cbAction" disabled={busy||!account.share} onClick={()=>update('/applications',{id:o.id,action:'apply'},'Заявка доступна организатору в Пульсе.')}>Подать заявку в Пульсе</button>
@@ -727,7 +728,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
        {account.invites.length===0&&<small>{account.share?'Приглашений пока нет.':'Чтобы получать приглашения, открой профиль работодателю во вкладке «Доступ».'}</small>}
        {account.invites.slice(offset,offset+pageSize).map(i=><section key={i.id} className="cbBlock" data-testid="cabinet-invite">
          <strong>{i.topic}</strong>
-         {i.title&&(i.url?<a href={i.url} target="_blank" rel="noopener noreferrer">{i.title} ↗</a>:<strong>{i.title}</strong>)}
+         {i.title&&(isHttpsLink(i.url)?<a href={i.url} target="_blank" rel="noopener noreferrer">{i.title} ↗</a>:<strong>{i.title}</strong>)}
          {i.status==='pending'?<div className="cbLine">
           <button className="cbAction" disabled={busy} onClick={()=>update('/reply',{id:i.id,answer:'accepted'},'Приглашение принято.')}>Принять</button>
           <button className="cbLink" disabled={busy} onClick={()=>update('/reply',{id:i.id,answer:'declined'},'Приглашение отклонено.')}>Отклонить</button>
@@ -755,7 +756,7 @@ export default function Cabinet({gameStatus,ref,inNav,onPending,openPlan,onPlane
            {enabled?'Отписаться':'Сообщить, когда появится'}</button></div>
         })}
         {account.notes.map(n=><div key={n.id} className="cbRow">
-         {n.url?<a href={n.url} target="_blank" rel="noopener noreferrer">{n.text} ↗</a>:<p>{n.text}</p>}<small>{date(n.when)}</small>
+         {isMaterialLink(n.url)?<a href={n.url} target="_blank" rel="noopener noreferrer">{n.text} ↗</a>:<p>{n.text}</p>}<small>{date(n.when)}</small>
         </div>)}
        </div></details>
      </div>}

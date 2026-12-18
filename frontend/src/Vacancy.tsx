@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {ArrowRight,ArrowUpRight,ChevronDown,MessagesSquare,ScanSearch} from 'lucide-react'
 import type {Item,Journey,Track} from './api'
 import {planRequest,sensitive} from './api'
+import {isHttpsLink,isMaterialLink} from './safeLink'
 
 type Offer=Pick<Item,'id'|'title'|'url'>&{reason?:string}
 type Skill=Track['skills'][number]
@@ -42,7 +43,7 @@ export default function Vacancy({track:t,journey:j,offers,discuss,focus}:Props){
      </form>}
      {!expanded&&offers.map(x=><div key={x.id} className="jobListing">
        <button className="actionTile" disabled={busy} onClick={()=>select(x.id)}><span>{x.title}<small>{x.reason}</small></span><ArrowRight size={17}/></button>
-       {x.url&&<a target="_blank" rel="noopener noreferrer" href={x.url} title="Открыть у работодателя" aria-label={'Открыть «'+x.title+'»'}><ArrowUpRight size={18}/></a>}
+       {isHttpsLink(x.url)&&<a target="_blank" rel="noopener noreferrer" href={x.url} title="Открыть у работодателя" aria-label={'Открыть «'+x.title+'»'}><ArrowUpRight size={18}/></a>}
      </div>)}
      {!expanded&&!offers.length&&<p>{t.paused?'Подборка на паузе.':'Сейчас нет открытых вакансий по твоему направлению. Можешь проверить свою.'}</p>}
    </>}
@@ -51,7 +52,7 @@ export default function Vacancy({track:t,journey:j,offers,discuss,focus}:Props){
    {result&&<div data-testid="vacancy-review">
      <h3>{result.title}</h3>
      {offer&&<div className="workActions">
-       {offer.url&&<a className="gText" href={offer.url} target="_blank" rel="noopener noreferrer">К объявлению <ArrowUpRight size={16}/></a>}
+       {isHttpsLink(offer.url)&&<a className="gText" href={offer.url} target="_blank" rel="noopener noreferrer">К объявлению <ArrowUpRight size={16}/></a>}
        <button className="softAction" onClick={()=>discuss(offer,'offer')}><MessagesSquare size={16}/>Обсудить</button>
      </div>}
      {result.requirements.length?<><div className="jobRoles">{result.roles.map(r=><div key={r.id}><strong>{r.name}</strong>
@@ -64,7 +65,7 @@ export default function Vacancy({track:t,journey:j,offers,discuss,focus}:Props){
            <small>{labels[x.level]}</small>
            <strong>{x.skill} · {x.status}</strong>
            <p>«{x.quote}»</p>
-           {x.material?<a className="gText" target="_blank" rel="noopener noreferrer" href={x.material.url}>
+           {x.material&&isMaterialLink(x.material.url)?<a className="gText" target="_blank" rel="noopener noreferrer" href={x.material.url}>
              {x.material.title} <ArrowUpRight size={15}/></a>:<small>В каталоге пока нет материала</small>}
            {skill&&step&&!done.includes(step.id)&&step!==first&&<button className="softAction" onClick={()=>focus(skill)}>Начать с этого шага</button>}
            {step===first&&step&&<small>Твой следующий шаг</small>}

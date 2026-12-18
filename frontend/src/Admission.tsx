@@ -4,6 +4,7 @@ import {ArrowLeft, ArrowUpRight, Check, ChevronRight, GraduationCap, Search, X} 
 import type {Journey, ScheduleEvent, Track} from './api'
 import {planRequest} from './api'
 import {Sheet} from './GalleryUI'
+import {isHttpsLink,isMaterialLink} from './safeLink'
 import './Admission.css'
 
 type Props = {journey:Journey, track:Track, save:(next:Journey)=>void}
@@ -97,23 +98,23 @@ function Picker({journey,track,save}:Props){
        </div>
        {!isChosen&&<p>{program.reason}</p>}
        <div className="adBar">
-         {isChosen?<a className="gPrimary" href={program.admission} target="_blank" rel="noopener noreferrer" data-testid="admission-apply">
+         {isChosen?isHttpsLink(program.admission)&&<a className="gPrimary" href={program.admission} target="_blank" rel="noopener noreferrer" data-testid="admission-apply">
           {program.admission.includes('gosuslugi.ru')?'Подача на Госуслугах':'Как поступить'}<ArrowUpRight size={17}/>
          </a>:<button type="button" className="gPrimary" data-testid="admission-choose" onClick={()=>change(program)}>
           <Check size={17}/>{selected?'Заменить в карте':'Добавить в карту'}
          </button>}
-         <a className="adAction" href={program.url} target="_blank" rel="noopener noreferrer" data-testid="admission-site">О программе<ArrowUpRight size={16}/></a>
+         {isHttpsLink(program.url)&&<a className="adAction" href={program.url} target="_blank" rel="noopener noreferrer" data-testid="admission-site">О программе<ArrowUpRight size={16}/></a>}
        </div>
        {isChosen&&<>
          <ol className="adSteps">
            {options.preparation.map((step,i)=><li key={step}>
              {step}
-             {i===1&&resource&&<a href={resource.url} target="_blank" rel="noopener noreferrer">Материал из карты<ArrowUpRight size={15}/></a>}
+             {i===1&&resource&&isMaterialLink(resource.url)&&<a href={resource.url} target="_blank" rel="noopener noreferrer">Материал из карты<ArrowUpRight size={15}/></a>}
            </li>)}
          </ol>
          {options.event&&<details>
            <summary>Событие по теме<ChevronRight size={17}/></summary>
-           <a className="adAction" href={options.event.url} target="_blank" rel="noopener noreferrer">{options.event.title}<ArrowUpRight size={16}/></a>
+           {isHttpsLink(options.event.url)?<a className="adAction" href={options.event.url} target="_blank" rel="noopener noreferrer">{options.event.title}<ArrowUpRight size={16}/></a>:<strong>{options.event.title}</strong>}
            <small>{options.event.label} · Уточни возраст участников у организатора.</small>
          </details>}
        </>}

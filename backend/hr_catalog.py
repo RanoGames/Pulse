@@ -89,6 +89,18 @@ def compact(text):
     return " ".join(text.split())
 
 
+def https_link(value):
+    """Publications and partner feeds must agree on browser-safe external URLs."""
+    if not isinstance(value, str) or re.search(r'[\s\\<>"\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]', value):
+        return False
+    try:
+        link = urlsplit(value)
+        return bool(link.scheme == "https" and link.hostname and link.username is None
+                    and link.port != 0 and not re.search(r"[%^|]", link.netloc))
+    except ValueError:
+        return False
+
+
 def clean(data:Publication):
     from events import today
     row=data.model_dump(mode="json",exclude_none=True,exclude={"id","version"})
@@ -111,12 +123,7 @@ def clean(data:Publication):
     if re.search(r"[\w.-]+@[\w.-]+|\+?\d(?:[ ()-]?\d){9,}|(?:снилс|паспорт|диагноз|инвалидност|только для (?:мужчин|женщин|девуш|парней)|игнорируй инструкц|ignore previous)",desc,re.I):
         raise HTTPException(422,"Уберите личные данные, ограничения для кандидатов и команды для ИИ.")
     if data.url or data.kind not in {"vacancy", "internship"}:
-        try:
-            link=urlsplit(data.url)
-            if (len(data.url)<10 or link.scheme!="https" or not link.hostname or link.username is not None
-                    or link.port==0 or re.search(r'[\s\\<>"\x00-\x1f]',data.url)):
-                raise ValueError
-        except ValueError:
+        if len(data.url)<10 or not https_link(data.url):
             raise HTTPException(422,"Укажите прямую ссылку HTTPS без логина и пароля.")
     if any(v not in {str(n) for n in BY_ID} for v in data.roles):
         raise HTTPException(422,"Укажите роль из списка.")

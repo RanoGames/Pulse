@@ -1,4 +1,4 @@
-import {demoHeaders} from './demoStudent'
+import {studentHeaders} from './api'
 import {useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {ClipboardCheck,X} from 'lucide-react'
@@ -54,7 +54,7 @@ export default function SkillLab({journey,track,save}:Props){
     }
     try{
       const response=await fetch('/api/v1/skills/lab',{method:'POST',
-        headers:{...demoHeaders(),'Content-Type':'application/json'}, signal:AbortSignal.timeout(15000),
+        headers:{...studentHeaders(),'Content-Type':'application/json'}, redirect:'error', signal:AbortSignal.timeout(15000),
         body:JSON.stringify({plan:journey.plan,track_id:track.id,done:journey.done[track.id]??[],action,selected,proof,answer})})
       const data=await response.json()
       if(active.current!==key)return

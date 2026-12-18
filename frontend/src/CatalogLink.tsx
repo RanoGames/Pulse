@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {ArrowUpRight} from 'lucide-react'
 import type {Item} from './api'
+import {isHttpsLink} from './safeLink'
 
 type Props={item:Item,detail?:boolean}
 type Status='checking'|'missing'|'changed'|'offline'|'ok'
@@ -12,7 +13,7 @@ export default function CatalogLink({item,detail=false}:Props){
   const label=detail?'material':'next-material'
   const style=detail?'gOpen':'gPrimary'
   if(!id.startsWith('dev-')){
-    return /^https:\/\//.test(url)
+    return isHttpsLink(url)
       ?<a className={style} href={url} target="_blank" rel="noopener noreferrer" data-testid={label}>Открыть материал <ArrowUpRight size={17}/></a>
       :<span role="status">Для этого шага нет ссылки.</span>
   }

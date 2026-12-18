@@ -4,11 +4,10 @@ import os
 import re
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import events
 import hr_partners
-from hr_catalog import rows as publications, search_materials
+from hr_catalog import https_link, rows as publications, search_materials
 
 KINDS = {"course", "internship", "vacancy"}
 
@@ -39,10 +38,7 @@ def _clean(row, *, internal=False):
         raise ValueError
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", item["deadline"]) or date.fromisoformat(item["deadline"]) < events.today():
         raise ValueError
-    link = urlsplit(item["url"])
-    if item["url"] and (link.scheme != "https" or not link.hostname or link.username is not None
-            or "\\" in item["url"] or re.search(r"[\s\x00-\x1f]", item["url"])
-            or link.port == 0):
+    if item["url"] and not https_link(item["url"]):
         raise ValueError
     item["roles"] = _tags(row.get("roles", []))
     item["skills"] = _tags(row.get("skills", []))
