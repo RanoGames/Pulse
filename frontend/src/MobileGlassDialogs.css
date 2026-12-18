@@ -1,0 +1,113 @@
+/* Native dialogs can live in document.body as well as inside the gallery.
+   The game keeps its own night palette and full-screen camera. */
+@media (forced-colors:none) {
+  html[data-glass=mobile] dialog[open]:not(.lcGame,.hrSheet),
+  html[data-glass=mobile] .gallery .gMap dialog.mDialog.aiPanel[open] {
+    --fg:var(--glass-text);--label:var(--glass-soft);--muted:var(--glass-soft);
+    --green:#00503d;--edge:var(--glass-hair);
+    --sheet-pad:clamp(14px,4vw,24px);
+    --sheet-gap:clamp(6px,1.6vmin,16px);
+    --sheet-top:max(env(safe-area-inset-top,0px),var(--glass-top,0px) + var(--sheet-gap));
+    --sheet-bottom:max(env(safe-area-inset-bottom,0px),env(keyboard-inset-height,0px),
+      100dvh - var(--glass-height,100dvh) - var(--glass-top,0px) + var(--sheet-gap),var(--sheet-gap));
+    --sheet-left:max(env(safe-area-inset-left,0px),var(--sheet-gap));
+    --sheet-right:max(env(safe-area-inset-right,0px),var(--sheet-gap));
+    inset:var(--sheet-top) var(--sheet-right) var(--sheet-bottom) var(--sheet-left);
+    max-height:min(960px,100dvh - var(--sheet-top) - var(--sheet-bottom));
+    max-width:calc(100vw - var(--sheet-left) - var(--sheet-right));
+    overflow:auto;overscroll-behavior:contain;scroll-padding-block:5rem 1rem;
+    color:var(--glass-text);border:0;border-radius:clamp(20px,5.5vw,28px);
+    background:var(--glass-panel),var(--sheet-tint,linear-gradient(135deg,#dcf1fa,#d1e4ee));
+    box-shadow:var(--clear-depth),0 18px 48px -16px #0f233e85;
+  }
+  html[data-glass=mobile] dialog[open]:not(.lcGame,.hrSheet)::backdrop {
+    background:linear-gradient(145deg,#1327395e,#20395242 55%,#0a1d3466);
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+  }
+  /* Keep the fallback opaque and sample the background only on the innermost sheet. */
+  @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
+    html[data-glass=mobile] dialog[open]:not(.lcGame,.hrSheet):not(:has(dialog[open])) {
+      --sheet-tint:linear-gradient(135deg,#e1f3fbb3,#d3e6ee9e);
+      -webkit-backdrop-filter:blur(14px) saturate(115%);
+      backdrop-filter:blur(14px) saturate(115%);
+    }
+  }
+
+  html[data-glass=mobile] dialog[open] > :is(.dialogBody,.idBody,.sunBody) {
+    padding:0 var(--sheet-pad) var(--sheet-pad);
+  }
+  html[data-glass=mobile] dialog[open] :is(.dialogBody>.split:first-child,.idBody>.idRow:first-child,.sunTitle) {
+    position:sticky;top:0;z-index:3;gap:8px;
+    margin-inline:calc(-1 * var(--sheet-pad));padding:10px var(--sheet-pad);
+    background:var(--glass-field),#dcebf2;border-bottom:1px solid var(--glass-hair);
+  }
+  html[data-glass=mobile] dialog[open] :is(.cbHeading,.mTop,.aiOverlayTop,.aiHeader,.labFooter) {
+    flex:none;min-width:0;color:var(--glass-text);overflow-wrap:anywhere;
+    background:var(--clear-gleam);border-color:var(--glass-hair);
+  }
+  html[data-glass=mobile] dialog[open] .cbStudent .cbHeading {background:var(--glass-field),#dcebf2}
+  html[data-glass=mobile] dialog[open] :is(.mScroll,.aiOptionList,.aiHistoryList,.tryInterview,.cbContent) {
+    min-width:0;min-height:0;scroll-padding-block:12px;overscroll-behavior:contain;
+  }
+  html[data-glass=mobile] dialog.aiOverlay[open] :is(.aiOptionList,.aiHistoryList) {
+    min-height:clamp(96px,calc(var(--glass-height,100dvh) * .4),140px);
+  }
+  html[data-glass=mobile] dialog[open] :is(
+    .split>.iconBtn,.idRow>.iconBtn,.mTop>.iconBtn,.cbHeading>.iconBtn:last-child,
+    .sunIcon,.aiOverlayTop>.aiIcon,.skillLab .mTop>button
+  ) {
+    flex:none;width:44px;min-height:44px;border-radius:50%;
+    background:var(--glass-field);color:var(--glass-text);box-shadow:var(--clear-button);
+  }
+  html[data-glass=mobile] dialog[open]:not(.lcGame) :is(
+    .idCard,.idArt,.idButtons button,.labOption,.aiNewChat,.aiSearch,.aiHistoryRow[data-active=true],
+    .jobSwitch,.softAction,.mChoice,.mPills button,.mProposal,.mExercise,.lfNav,.lfGrid button,
+    .adAction,.adSearch,.adResults button,.gitTabs,.gitSource,.gitCheck,.gitReport,.gComposer
+  ) {
+    background:var(--glass-field);color:var(--glass-text);
+    border-color:var(--glass-hair);box-shadow:var(--clear-button);
+  }
+  html[data-glass=mobile] dialog[open]:not(.lcGame) :is(
+    .gPrimary,.send,.idButtons button:last-child,.idApply,.lfMain,.gitPrimary,
+    .jobSwitch button[aria-pressed=true],.life button[aria-pressed=true],.mPills button[aria-pressed=true],
+    .gitTabs button[aria-pressed=true],.adFilters [aria-pressed=true]
+  ):not(:disabled,.labWrong),
+  html[data-glass=mobile] dialog.skillLab[open] .labOption.labGood {
+    color:var(--glass-strong);background:var(--clear-gleam),var(--window-mint);
+    border-color:transparent;box-shadow:var(--window-glow);
+  }
+  html[data-glass=mobile] dialog.skillLab[open] .labWrong[aria-pressed=true] {
+    background:#ffe3d4c9;color:#732e19;border-color:#ad523b;
+  }
+  html[data-glass=mobile] dialog[open]:not(.lcGame) :is(input,textarea,select):not(
+    [type=checkbox],[type=radio],[type=range],[type=color],[type=file]
+  ) {
+    font-size:max(16px,1rem);scroll-margin-block:12px;color:var(--glass-text);
+  }
+  html[data-glass=mobile] dialog[open]:not(.lcGame) :is(input,textarea,select):not(
+    [type=checkbox],[type=radio],[type=range],[type=color],[type=file],
+    .aiSearch input,.adSearch input,.skySearch input,.gComposer textarea
+  ) {
+    border-color:var(--glass-hair);background:var(--glass-field),#f6fcff54;
+    box-shadow:inset 0 1px 3px #142b4221,0 1px 1px #fff9;
+  }
+  html[data-glass=mobile] dialog[open]:not(.lcGame) :is(input,textarea)::placeholder {color:#35535c;opacity:1}
+  html[data-glass=mobile] dialog[open]:not(.lcGame) :is(input,textarea,select,button,a,summary):focus-visible {
+    outline:2px solid #00584b;outline-offset:2px;
+  }
+
+  /* On a short landscape viewport the keyboard can leave less room than
+     the fixed search controls. Scroll the whole overlay in that case. */
+  @media (max-height:430px) {
+    html[data-glass=mobile] dialog.aiOverlay[open] {display:block;height:auto;padding-block:0 12px}
+    html[data-glass=mobile] dialog.aiOverlay[open] :is(.aiOptionList,.aiHistoryList) {overflow:visible}
+    html[data-glass=mobile] dialog.aiOverlay[open] .aiOverlayTop {
+      position:sticky;z-index:2;top:0;background:var(--glass-field),#dcebf2;
+    }
+    html[data-glass=mobile] dialog.aiConfirm[open] {padding-block:14px}
+    html[data-glass=mobile] dialog[open] :is(
+      .dialogBody>.split:first-child,.idBody>.idRow:first-child,.sunTitle,.mTop,.labFooter
+    ) {padding-block:5px}
+    html[data-glass=mobile] dialog[open] :is(.tryInterview,.idPreview) textarea {min-height:64px;max-height:32dvh}
+  }
+}

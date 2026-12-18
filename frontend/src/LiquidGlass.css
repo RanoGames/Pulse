@@ -84,4 +84,12 @@
 @media(max-width:670px){
  .gallery .cbHeading .cbAccessibility span{display:none}
  .gallery .cbHeading .cbAccessibility{padding:0}
+ .gallery .cbHeading:has(.glassSwitch){flex-wrap:wrap;row-gap:10px}
+ .gallery .cbHeading .glassSwitch{
+   order:5;flex:1 0 100%;min-height:44px;justify-content:flex-start;padding-inline:14px
+ }
+ .gallery .cbHeading .glassSwitch i{margin-left:auto}
+}
+@media(max-width:360px){
+ .gallery .cbPage .cbHeading h1{font-size:clamp(1.12rem,6.6vw,1.42rem)}
 }

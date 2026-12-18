@@ -7,6 +7,11 @@ const root=document.documentElement
 // should start the effects in the student app.
 const key=()=>studentKey('pulse.appearance.v1')
 const AppearanceAvailable=createContext(false)
+// Separate loaders preserve Vite's distinct CSS preload lists in production.
+const themes={
+  desktop:()=>import('./window/theme'),
+  mobile:()=>import('./mobileTheme'),
+}
 function preference(){
   try{return localStorage.getItem(key())==='glass'}catch{return false}
 }
@@ -24,11 +29,13 @@ function observe(f:()=>void){
 }
 function useGlass(){return useSyncExternalStore(observe,readGlass)}
 
-// A landscape phone can cross the desktop breakpoint.
-const solid=window.matchMedia('(hover: none) and (pointer: coarse), (forced-colors: active), (prefers-reduced-transparency: reduce)')
-function observeSolid(f:()=>void){
-  solid.addEventListener('change',f)
-  return ()=>solid.removeEventListener('change',f)
+// A landscape phone can cross the desktop breakpoint. Keep touch devices on
+// the lightweight material and honour system accessibility in both modes.
+const solid=window.matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)')
+const touch=window.matchMedia('(hover: none) and (pointer: coarse)')
+function observeDisplay(f:()=>void){
+  for(const media of [solid,touch])media.addEventListener('change',f)
+  return ()=>{for(const media of [solid,touch])media.removeEventListener('change',f)}
 }
 function chooseGlass(value:boolean){
   active={owner:key(),value}
@@ -37,26 +44,26 @@ function chooseGlass(value:boolean){
 }
 
 export function StudentAppearance({desktop,disabled,children}:{desktop:boolean,disabled:boolean,children:ReactNode}){
-  const opaque=useSyncExternalStore(observeSolid,()=>solid.matches)
-  const allowed=desktop&&!disabled&&!opaque&&!root.hasAttribute('data-window-preview')
-  const full=useGlass()&&allowed
+  const display=useSyncExternalStore(observeDisplay,()=>solid.matches?'solid':touch.matches?'touch':'fine')
+  const allowed=!disabled&&display!=='solid'&&!root.hasAttribute('data-window-preview')
+  const mode=useGlass()&&allowed?(desktop&&display==='fine'?'desktop':'mobile'):null
   const surface=useRef<HTMLDivElement>(null)
   // Keep the application mounted across changes so the current tab, drafts
-  // and focus survive. Only fetch the desktop effects on explicit opt-in.
+  // and focus survive. Phones never load the desktop lens engine.
   useLayoutEffect(()=>{
-    if(!full)return
+    if(!mode)return
     const el=surface.current!,page=el.parentElement!
     let cancelled=false,detach:(()=>void)|undefined
-    import('./window/theme').then(({applyGlass})=>{
+    themes[mode]().then(({applyGlass})=>{
       if(!cancelled)detach=applyGlass(page,el)
     }).catch(()=>{
       if(!cancelled)chooseGlass(false)
     })
     return ()=>{cancelled=true;detach?.()}
-  },[full])
+  },[mode])
   return <AppearanceAvailable.Provider value={allowed}>
     <div className="studentTheme">
-      {full&&<div className="plate" aria-hidden="true"/>}
+      {mode==='desktop'&&<div className="plate" aria-hidden="true"/>}
       <div ref={surface}>{children}</div>
     </div>
   </AppearanceAvailable.Provider>
