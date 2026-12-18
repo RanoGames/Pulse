@@ -100,9 +100,15 @@
   .studentAuth form[aria-busy=true] .gPrimary svg {animation:none}
 }
 @media (forced-colors:none) {
-  html[data-glass=desktop] .studentAuth.authCompact {
+  html:is([data-glass=desktop],[data-glass=mobile]) :is(.studentAuth.authCompact,.authLegacySlot > .cbFold) {
     background:var(--glass-panel);box-shadow:var(--clear-button);border-color:transparent;
     --fg:var(--glass-text);--muted:var(--glass-soft);--green:var(--glass-strong);
+  }
+  html:is([data-glass=desktop],[data-glass=mobile]) .authLegacySlot > .cbFold {
+    border-radius:20px;padding:4px clamp(14px,2.1vw,26px);
+  }
+  html:is([data-glass=desktop],[data-glass=mobile]) .authLegacySlot > .cbFold[open] {
+    padding-bottom:18px;
   }
   html[data-glass=desktop] .studentAuth .authField input:not([type=checkbox]) {
     background:var(--glass-field);box-shadow:var(--clear-button);border-color:var(--glass-hair);

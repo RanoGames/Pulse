@@ -1,5 +1,5 @@
 /* Inner surfaces in the desktop-only preview */
-.windowSurface .gallery :is(.gMenu,.jobCard,.profileSection,.cbGroup:not(.cbHome),.skyPanel,.aiHeader,.mCompose){
+.windowSurface .gallery :is(.gMenu,.jobCard,.profileSection,.cbGroup:not(.cbHome,.cbWelcome),.skyPanel,.aiHeader,.mCompose){
   background:var(--glint),linear-gradient(130deg,#ffffffb3,#ffffff57);
   border:0;box-shadow:var(--bevel);backdrop-filter:blur(15px) saturate(115%);
 }
