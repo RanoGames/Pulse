@@ -32,11 +32,25 @@ self.addEventListener('fetch', event => {
 })
 
 async function loadHome(request) {
-  try {
-    const response = await fetch(request, {cache:'no-store'})
-    if (response.status < 500) return response
-  } catch {
-    // A cold start without a connection still gets a minimal, non-personal shell.
+  // Only retry a public top-level GET. Never replay a form, API call or link with a query.
+  for (const timeout of [6000, 9000]) {
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    if (request.signal.aborted) break
+    request.signal.addEventListener('abort', cancel, {once:true})
+    const timer = setTimeout(cancel, timeout)
+    try {
+      const response = await fetch(request, {cache:'no-store', signal:controller.signal})
+      if (response.status >= 500) break
+      // The public index is small. Cover a stall after headers as well.
+      if (response.status === 200) await response.clone().arrayBuffer()
+      return response
+    } catch {
+      if (request.signal.aborted || self.navigator.onLine === false) break
+    } finally {
+      clearTimeout(timer)
+      request.signal.removeEventListener('abort', cancel)
+    }
   }
   return new Response(offline, {headers:{
     'Content-Type':'text/html; charset=utf-8',

@@ -1,5 +1,5 @@
 import {useEffect,useState,type ReactNode} from 'react'
-import {ArrowLeft,BriefcaseBusiness,Type} from 'lucide-react'
+import {ArrowLeft,BriefcaseBusiness,Download,Type} from 'lucide-react'
 import App from './App'
 import {Access,Logo,Sheet,useAccess} from './GalleryUI'
 import {partnerId,type Partner} from './demoStudent'
@@ -11,6 +11,9 @@ import StudentAuth from './StudentAuth'
 import './StudentEntry.css'
 
 type OldCabinet={minor:boolean,guardian:boolean,locked?:boolean}
+
+const params=new URLSearchParams(location.search)
+const appClient=['windows','linux'].includes(params.get('desktop')??'')||params.get('mobile')==='android'
 
 function entry():Mode{
   return location.hash==='#login'||location.hash.startsWith('#attend=')?'login':'register'
@@ -38,6 +41,10 @@ function AuthPage({mode,link}:{mode:Mode,link?:OldCabinet}){
         <a className="authEmployer" href="/hr"><BriefcaseBusiness size={18}/>Работодателям</a>
         <button type="button" className="gRound" aria-label="Доступность" onClick={()=>show(true)}><Type size={20}/></button>
       </div>
+      {!appClient&&<a className="authDownload" data-testid="auth-download" href="/download/" target="_blank" rel="noopener noreferrer"
+        title="Скачать Пульс для Android, Linux или Windows в новой вкладке">
+        <Download size={18} aria-hidden="true"/>Скачать приложение
+      </a>}
     </header>
     <main className="gMain">
       {legacy&&mode==='login'?<section className="studentAuth authCompact oldCabinet"><div className="authPanel">

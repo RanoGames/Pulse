@@ -1,0 +1,7 @@
+# Include inside the public UI location only. API and authentication replies
+# have separate locations and do not inherit these compression settings.
+gzip on;
+gzip_vary on;
+gzip_min_length 1024;
+gzip_comp_level 4;
+gzip_types text/css text/javascript application/javascript image/svg+xml;

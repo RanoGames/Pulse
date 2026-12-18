@@ -1,0 +1,4 @@
+# Per-site TLS settings. No changes to listeners shared with other sites.
+ssl_session_cache shared:PulseTrackSessions:5m;
+ssl_session_timeout 10m;
+keepalive_timeout 90s;
