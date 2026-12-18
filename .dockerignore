@@ -61,6 +61,7 @@
 !backend/handout.py
 !backend/identity.py
 !backend/interview.py
+!backend/interview_ai.py
 !backend/legacy_scores.py
 !backend/skill_lab.py
 !backend/skill_lab_bank.py

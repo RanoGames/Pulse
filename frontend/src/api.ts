@@ -13,8 +13,9 @@ export type Track=Role&{added?:boolean,methodVersion?:number,mentorNote?:string,
   remediation?:{answered:number,mistakes:number,items:{skill:string,task:string,material_id?:string,title?:string,url?:string}[]},
   event?:ScheduleEvent|null,event_reason?:string,hours?:number,paused?:boolean,gaps?:string[],communication?:number,exercise?:string,school?:string,
   school_area?:string,continuation?:Item[],lab?:{score:number,total:number,advice:string}}
+export type InterviewAnalysis={status:'used'|'local'|'unavailable'|'insufficient'|'limit'|'private',reasons?:Record<string,string>}
 export type Plan={signature:string,engine:Mode,tracks:Track[],event:ScheduleEvent|null,version?:number,methodVersion?:number,stepLimit?:number,
-  portrait?:{artSeed?:string,signals:string[],grade?:string,minor?:boolean,directionFit?:Record<string,number>,axes?:Axis[],tests:{logic?:number,numeric?:number}}}
+  portrait?:{artSeed?:string,signals:string[],grade?:string,minor?:boolean,directionFit?:Record<string,number>,interviewAI?:InterviewAnalysis,axes?:Axis[],tests:{logic?:number,numeric?:number}}}
 export type Dialogue={engine?:Mode,fallback?:boolean,role:'user'|'assistant',text:string}
 export type SearchProfile={job_status?:'looking'|'open'|'inactive',job_since?:string,experience_months?:number}
 export type Journey=SearchProfile&{plan:Plan,admission?:Record<string,string>,legacyVisual?:string,started?:string[],selected?:string,done:Record<string,string[]>,played:Record<string,number[]>,history?:Record<string,Dialogue[]>,chats?:import('./chatThreads').ChatBook,openChat?:boolean}
@@ -110,17 +111,18 @@ export function studentHeaders(demoPractice=false):Record<string,string>{
     ...(isGuest()?{'X-Pulse-Guest':'1'}:{}),
     ...(demoPractice?{'X-Pulse-Practice':'demo'}:{})}
 }
-async function post(path:string,body:unknown,artSeed?:string,demoPractice=false){
+async function post(path:string,body:unknown,artSeed?:string,demoPractice=false,interviewAI=false){
   const res=await fetch(path,{method:'POST',headers:{...studentHeaders(demoPractice),'Content-Type':'application/json','X-Pulse-Session':conversation(),
     ...(path==='/api/v1/plan'?{'X-Pulse-Steps':'10'}:{}),
+    ...(path==='/api/v1/plan'&&interviewAI?{'X-Pulse-Interview-AI':'1'}:{}),
     ...(document.documentElement.hasAttribute('data-simple')?{'X-Pulse-Simple':'1'}:{}),
     ...(artSeed&&/^[0-9a-f]{24}$/.test(artSeed)?{'X-Pulse-Art-Seed':artSeed}:{})},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(35000)})
   if(res.headers.has('X-Pulse-AI-Remaining'))window.dispatchEvent(new CustomEvent('pulse:ai-left',{detail:Number(res.headers.get('X-Pulse-AI-Remaining'))}))
   updateMeter(res)
   return res
 }
-export async function makePlan(p:Profile,answers:Answer[],artSeed?:string):Promise<Plan>{
-  const res=await post('/api/v1/plan',payload(p,answers,true),artSeed)
+export async function makePlan(p:Profile,answers:Answer[],artSeed?:string,interviewAI=false):Promise<Plan>{
+  const res=await post('/api/v1/plan',payload(p,answers,true),artSeed,false,interviewAI)
   if(!res.ok)throw Error((await res.json().catch(()=>({}))).detail || 'Не удалось собрать карту. Попробуй ещё раз.')
   return res.json()
 }

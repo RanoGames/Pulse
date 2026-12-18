@@ -123,6 +123,9 @@ async def build_snapshot(payload,request):
         raise HTTPException(422,"Нужен хотя бы один ответ для подбора.")
     payload=prepare(payload)
     result=interview(payload.model_copy(update={"finish": True}))
+    from interview_ai import analyse
+    analysis=await analyse(payload,request)
+    analysis.select(payload,result)
     snapshot=await run_in_threadpool(build_plan,payload,result)
     if not snapshot["tracks"]:
         raise HTTPException(422,"Пока не удалось подобрать роль. Уточни, чем хочешь заниматься.")
@@ -130,13 +133,16 @@ async def build_snapshot(payload,request):
     snapshot["version"]=1
     from mentor import portrait
     from site_stats import is_guest
-    snapshot["portrait"]=portrait(payload)
+    snapshot["portrait"]=portrait(payload,inferred=analysis.inferred)
+    analysis.apply(snapshot["portrait"])
     if is_guest() and not payload.minor:
         # A guest has not declared their age or consented to data transfer.
         snapshot["portrait"].pop("minor", None)
     snapshot["portrait"]["artSeed"]=seeds[0] if seeds else secrets.token_hex(12)
     decorate(snapshot,snapshot["portrait"])
     await request.app.state.coach.personalize(payload,snapshot)
+    if analysis.status=="used":
+        snapshot["engine"]="gigachat"
     return snapshot
 
 

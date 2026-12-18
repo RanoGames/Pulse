@@ -8,6 +8,7 @@ import Career,{Tuning,type CoursePanel} from './Career'
 import Cabinet,{clearCabinetSession,session} from './Cabinet'
 import {isGuest} from './guestProfile'
 import {FitBadge} from './DirectionFit'
+import {InterviewAction,InterviewPending,InterviewSwitch,transferNotice} from './InterviewAI'
 import './GuestEntry.css'
 import {clearStudentPractice} from './StudentStorage'
 import {registered,student,flushMap} from './studentSession'
@@ -29,9 +30,9 @@ import {StudentAppearance} from './LiquidGlass'
 import PracticePreview from './PracticePreview'
 import {Sheet,Audit,AxisList,Logo,useAccess,Access,Progress,StageArt} from './GalleryUI'
 import {makePlan,initial,interview,restore,sample,sensitive,stash,withProject} from './api'
-import type {Session,Step,Profile,Answer,Survey,Journey,Track,Axis} from './api'
+import type {Session,Step,Profile,Answer,Survey,Journey,Track,Axis,InterviewAnalysis,Plan} from './api'
 
-type Modal='help'|'history'|'reset'|'access'|'menu'|'audit'|'imports'|'sber'|'stage'|'jobs'|null
+type Modal='help'|'history'|'reset'|'access'|'menu'|'audit'|'imports'|'sber'|'stage'|'jobs'|'interviewAI'|null
 type Options={embedded?:boolean,onChoice?:(role:string)=>void,notify?:(r:Track)=>void,seed?:Partial<Profile>}
 const titles:Record<string,string>={goal:'Цель',interest:'Интересы',experience:'Опыт',behavior:'В команде',values:'Приоритеты',clarify:'Уточнение',trial:'Пробная задача'}
 const stages=[
@@ -52,6 +53,10 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  const [reason,setReason]=useState('restart')
  const [modal,open]=useState<Modal>(null)
  const [busy,working]=useState(false)
+ // One final analysis only. Consent is never part of a saved session.
+ const [allowAI,setAllowAI]=useState(false)
+ const [analyzing,setAnalyzing]=useState(false)
+ const [aiFallback,setAIFallback]=useState<InterviewAnalysis['status']>()
  const [dictating,mic]=useState(false)
  const [err,error]=useState('')
  const [edit,editing]=useState<string>()
@@ -68,6 +73,14 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  const answerBox=useRef<HTMLTextAreaElement>(null)
  const {person:p,step,answers,survey,draft,journey}=s
  const signedIn=!embedded&&!demoStudent&&registered()
+ const guest=!embedded&&isGuest()
+ function canAnalyze(profile:Profile){
+   return (signedIn||guest)&&!embedded&&!demoStudent&&!s.sampleMode&&!profile.sber&&
+     !student?.minor&&!profile.minor&&!journey?.plan.portrait?.minor&&
+     profile.stage!=='school'&&!profile.year.endsWith('класс')
+ }
+ const offerAI=canAnalyze(p)
+ useEffect(()=>{if(!offerAI)setAllowAI(false)},[offerAI])
  const saveError=useStudentSave(signedIn&&!s.sampleMode&&step==='results'?journey:undefined)
  useRemoteMap(s,signedIn&&!isPlaying&&!busy&&!modal&&!dictating,setS)
  const gameStatus=useGameSync(planetSeed,signedIn&&!s.sampleMode)
@@ -97,6 +110,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    close();editing(undefined);error('');update({step:next})
  }
  function reset(){
+   setAllowAI(false);setAIFallback(undefined)
    if(page!=='map')visit('map')
    endConversation(reason);setReason('restart')
    close();error('');editing(undefined);correct('');mic(false);play(false);rate(0);setTuning(undefined);showAll(false);setUndo(undefined)
@@ -105,16 +119,39 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
    else{if(!signedIn)clearCabinetSession();setS(initial)}
  }
  function loadCabinet(next:Journey){
+   setAllowAI(false);setAIFallback(undefined)
    if(page!=='map')visit('map')
    endConversation()
    close();error('');editing(undefined);setUndo(undefined);play(false);mic(false)
    setS({...initial,person:{...initial.person,sber:p.sber,minor:next.plan.portrait?.minor},step:'results',journey:next,restored:true})
  }
  function begin(stage:Profile['stage'],demo=false){
+   setAllowAI(false);setAIFallback(undefined)
    close();error('');mic(false);setUndo(undefined);showAll(false);rate(0)
    const prev=p.stage===stage&&!s.sampleMode
    const base=demo?{...sample,firstName:'',lastName:'',email:''}:prev?p:{...initial.person,year:stage==='graduate'?'Выпускник':''}
    setS({...initial,person:{...base,stage,sber:p.sber,minor:student?.minor,guardian:student?.guardian},step:'education',sampleMode:demo})
+ }
+ function buildJourney(plan:Plan):Journey{
+   const done:Journey['done']={}
+   for(const t of plan.tracks)done[t.id]=(journey?.done[t.id]??[]).filter(id=>t.steps.some(x=>x.id===id))
+   return {plan,done,played:{},admission:journey?.admission}
+ }
+ const artSeed=journey?.plan.portrait?.artSeed??journey?.legacyVisual
+ async function analyzeReview(){
+   if(busy||dictating||!offerAI||!journey||step!=='review'||modal!=='interviewAI')return
+   close();working(true);setAnalyzing(true);setAllowAI(false);error('')
+   try{
+     const plan=await makePlan(p,answers,artSeed,true)
+     const status=plan.portrait?.interviewAI?.status
+     if(status!=='used'){
+       setAIFallback(!status||status==='local'?'unavailable':status)
+       return
+     }
+     update({journey:buildJourney(plan)})
+     setAIFallback(undefined);rate(0);showAll(false);setTuning(undefined);setUndo(undefined)
+   }catch{setAIFallback('unavailable')}
+   finally{working(false);setAnalyzing(false)}
  }
  async function request(list:Answer[],finish=false,after?:(r:Survey)=>Partial<Session>,profile=p){
    if(busy)return
@@ -123,16 +160,23 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
      const r=await interview(profile,list,finish)
      let next:Journey|undefined
      if(!r.question){
-       const plan=await makePlan(profile,list,journey?.plan.portrait?.artSeed??journey?.legacyVisual)
-       const done:Journey['done']={}
-       for(const t of plan.tracks)done[t.id]=(journey?.done[t.id]??[]).filter(id=>t.steps.some(x=>x.id===id))
-       next={plan,done,played:{},admission:journey?.admission}
+       const sendAI=allowAI&&canAnalyze(profile)&&(step==='chat'||step==='education')
+       setAllowAI(false);setAnalyzing(sendAI);setAIFallback(undefined)
+       const plan=await makePlan(profile,list,artSeed,sendAI).catch(e=>{
+         if(!sendAI)throw e
+         setAnalyzing(false)
+         return makePlan(profile,list,artSeed)
+       })
+       const status=plan.portrait?.interviewAI?.status
+       if(sendAI&&(!status||status==='local'))setAIFallback('unavailable')
+       next=buildJourney(plan)
+       rate(0)
        if(step==='review'&&journey)setUndo(s)
      }
      update({answers:list,journey:next,survey:r,draft:'',forward:[],step:r.question?'chat':'review',person:profile,...after?.(r)})
      editing(undefined);correct('');close()
    }catch(e){error(warning(e))}
-   finally{working(false)}
+   finally{working(false);setAnalyzing(false)}
  }
  async function previous(index:number){
     const original=answers[index]
@@ -172,8 +216,9 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
      </label>
     </div>
     {!school&&<button className="gText gAttach" type="button" onClick={()=>open('imports')}><PenLine size={16}/>{p.tests||p.project?'Проверить опыт и баллы':'Добавить резюме или баллы тестов'}</button>}
+    {offerAI&&<InterviewSwitch checked={allowAI} onChange={setAllowAI} disabled={busy}/>}
     {alert}
-    <button className="gPrimary" data-testid="next" disabled={busy}>{busy?'Готовим вопрос…':'Начать беседу'}<ArrowRight size={19}/></button>
+    <button className="gPrimary" data-testid="next" disabled={busy}>{analyzing?<InterviewPending/>:busy?'Готовим вопрос…':'Начать беседу'}<ArrowRight size={19}/></button>
    </form>
   </section>
  }
@@ -223,8 +268,9 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
       <div className="gFoot">
        {(!embedded||n>0)?back(()=>n?previous(n-1):go('education')):<span/>}
        {question.id==='interest'&&!busy&&!dictating&&<InterestDeck onApply={value=>{update({draft:value.slice(0,700)});error('');answerBox.current?.focus()}}/>}
-       {busy?<span role="status">Сверяю с каталогом…</span>:!!n&&<button className="gText" disabled={dictating} onClick={history}><History size={16}/>Мои ответы</button>}
+       {analyzing?<InterviewPending/>:busy?<span role="status">Сверяю с каталогом…</span>:!!n&&<button className="gText" disabled={dictating} onClick={history}><History size={16}/>Мои ответы</button>}
       </div>
+      {offerAI&&<InterviewSwitch compact checked={allowAI} onChange={setAllowAI} disabled={busy}/>}
     </section>
  }
  function review(){
@@ -232,6 +278,8 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
   const editingAnswer=collected.find(a=>a.id===edit)
   const axes=journey.plan.portrait?.axes||[]
   const scores=journey.plan.portrait?.directionFit
+  const analysis=journey.plan.portrait?.interviewAI
+  const aiStatus=aiFallback??analysis?.status??'local'
   const matches=journey.plan.tracks.filter(t=>(scores?.[t.id]??0)>0)
     .sort((a,b)=>(scores?.[b.id]??0)-(scores?.[a.id]??0)).slice(0,2)
   const facts=survey.profile
@@ -242,10 +290,19 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
     <div className="heroIntro">
     <div className="gOver"><span/>Профиль интересов</div>
     <h1 ref={title} tabIndex={-1}>Похоже на тебя?</h1>
-    {!full&&matches.length>0?<div className="reviewMatches" data-testid="review-matches">
-      {matches.map(t=><div key={t.id}><span>{t.title}</span><FitBadge score={scores?.[t.id]}/></div>)}
-      <small>Совпадение интересов с задачами профессии по твоим ответам. Нажми на интерес, чтобы уточнить оценку.</small>
-    </div>:<p className="gIntro">{matches.length?'Нажми на интерес, чтобы узнать, как он связан с твоими ответами.':'Для оценки пока мало деталей. Уточни, чем любишь заниматься, или выбери задачу для пробы.'}</p>}
+    <div className="interviewSummary">
+      {!full&&matches.length>0?<div className="reviewMatches" data-testid="review-matches">
+        {matches.map(t=>{
+          const reason=offerAI&&aiStatus==='used'&&analysis?.reasons?.[t.id]
+          return <div key={t.id}><span>{t.title}</span><FitBadge score={scores?.[t.id]}/>
+            {reason&&<small data-testid="interview-ai-reason" data-direction={t.id}>{reason}</small>}
+          </div>
+        })}
+        <small>Совпадение интересов с задачами профессии по твоим ответам. Нажми на интерес, чтобы уточнить оценку.</small>
+      </div>:<p className="gIntro">{matches.length?'Нажми на интерес, чтобы узнать, как он связан с твоими ответами.':'Для оценки пока мало деталей. Уточни, чем любишь заниматься, или выбери задачу для пробы.'}</p>}
+      {offerAI&&<InterviewAction status={aiStatus} pending={analyzing} onAnalyze={()=>open('interviewAI')}
+        disabled={busy||!!edit||dictating||!!tuning||(!full&&rating>0&&rating<5)}/>}
+    </div>
     <div className="reviewDecisions">
     <div className="gRating" role="group" aria-label="Оцени совпадение">
       {([5,3,1] as const).map((v,i)=><button type="button" key={v} data-testid={'match-'+v}
@@ -258,7 +315,7 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
        </label>
     </div>}
     {tuning&&<Tuning key={tuning.id} journey={journey} track={journey.plan.tracks[0]} still={access.still||access.contrast} initialAxis={tuning} save={next=>{setUndo(s);update({journey:next});rate(0)}} close={()=>setTuning(undefined)}/>}
-    {undo&&<div className="gFoot" role="status">Проверь обновлённый профиль<button className="gText" onClick={()=>{setS(undo);setUndo(undefined);editing(undefined);error('')}}>Отменить правку</button></div>}
+    {undo&&<div className="gFoot" role="status">Проверь обновлённый профиль<button className="gText" disabled={busy} onClick={()=>{setS(undo);setUndo(undefined);setAIFallback(undefined);editing(undefined);error('')}}>Отменить правку</button></div>}
     <div className="gReviewActions">
       {rating===5&&<button className="gPrimary" data-testid="confirm" disabled={busy||!!edit} onClick={()=>{update({step:'results',journey:{...journey,selected:undefined}});showAll(false);setUndo(undefined)}}>Показать направления<ArrowRight size={19}/></button>}
       <button className="gText" data-testid="review-edit" aria-expanded={full} disabled={busy||dictating} onClick={()=>{showAll(!full);editing(undefined);rate(0)}}><PenLine size={16}/>{full?'Скрыть ответы':'Уточнить ответы'}</button>
@@ -291,7 +348,6 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
  const progress=step==='contact'?0:step==='education'?.12:step==='chat'?Math.min(.93,.22+answers.length*.14):1
  const minor=journey?.plan.portrait?.minor??p.minor
  const stage=step==='contact'
- const guest=!embedded&&isGuest()
  const client=/[?&](?:desktop=(?:windows|linux)|mobile=(?:android|ios))(?:&|$)/.test(location.search)
  const result=step==='results'&&journey
  const phone=usePhoneLayout()
@@ -385,6 +441,14 @@ export default function App({embedded=false,onChoice,notify,seed}:Options){
       {p.sber&&<strong role="status">Демо-профиль подключён</strong>}
    </Sheet>}
    {modal==='access'&&<Sheet title="Доступность" close={close}><Access access={access} toggle={toggle}/></Sheet>}
+   {modal==='interviewAI'&&offerAI&&step==='review'&&<Sheet title="Разобрать ответы с GigaChat?" close={close}>
+     <p>{transferNotice}</p>
+     <p>Появятся пояснения к профессиям. Проценты совпадения могут измениться.</p>
+     <div className="gEditActions">
+       <button type="button" className="softAction" data-testid="interview-ai-cancel" onClick={close}>Отмена</button>
+       <button type="button" className="gPrimary" data-testid="interview-ai-confirm" disabled={busy} onClick={analyzeReview}>Разрешить и разобрать</button>
+     </div>
+   </Sheet>}
    {modal==='audit'&&<Sheet title="Данные и ИИ" close={close}><Audit/></Sheet>}
    {modal==='imports'&&<Sheet title="Опыт и тесты" close={close}>
      <Resume onApply={value=>change({project:value})}/><ScoresImport onApply={value=>change({tests:true,results:value})}/>

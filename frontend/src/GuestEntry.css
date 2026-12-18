@@ -8,8 +8,57 @@
 .gallery .guestLinks .guestLogin{background:var(--accent-soft)}
 .gallery .guestLinks a:hover{color:var(--text-inverse);background:var(--accent-primary)}
 .gallery .reviewMatches{display:grid;gap:7px;max-width:430px;margin:12px 0}
-.gallery .reviewMatches>div{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+.gallery .reviewMatches>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 10px;font-weight:600}
+.gallery .reviewMatches>div small{grid-column:1/-1;font-weight:400;overflow-wrap:anywhere}
 .gallery .reviewMatches small{color:var(--muted);font-size:.87rem;line-height:1.4}
+.gallery .interviewChoice{
+  border:1px solid var(--edge);border-radius:17px;margin-top:12px;padding:1px 14px 12px;
+  background:linear-gradient(110deg,var(--accent-soft),transparent 90%)
+}
+.gallery .interviewChoice.compact{background:none;border:none;border-top:1px solid var(--edge);border-radius:0;padding:0;margin-top:6px}
+.gallery .interviewChoice button{
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:9px;
+  text-align:left;width:100%;min-height:44px;font-size:.95rem;font-weight:600;
+  color:var(--fg);border-radius:9px
+}
+.gallery .interviewChoice.compact button{font-size:.89rem}
+.gallery .interviewChoice button svg,.gallery .interviewChoice button:hover{color:var(--green)}
+.gallery .interviewChoice small,.gallery .interviewResult small{
+  display:block;color:var(--muted);font-size:.825rem;line-height:1.4;text-wrap:pretty
+}
+.gallery .interviewKnob{
+  display:block;width:40px;height:24px;padding:3px;border-radius:20px;
+  background:var(--muted);transition:background .18s ease
+}
+.gallery .interviewKnob::after{
+  content:"";display:block;width:18px;height:18px;background:var(--bg-surface);
+  border-radius:50%;transition:transform .18s ease
+}
+.gallery [aria-checked=true] .interviewKnob{background:var(--accent-primary)}
+.gallery [aria-checked=true] .interviewKnob::after{transform:translateX(16px);background:var(--text-inverse)}
+.gallery .interviewResult,.gallery .interviewSummary>.interviewPending{margin:8px 0 16px}
+.gallery .interviewResult small{margin:0 0 8px}
+.gallery .interviewPending,.gallery .interviewBadge,.gallery .interviewResult button{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font-weight:600;font-size:.89rem;line-height:1.3
+}
+.gallery .interviewResult button,.gallery .interviewBadge{
+  border-radius:16px;background:var(--accent-soft);color:var(--green);padding:8px 12px;min-height:44px
+}
+.gallery .interviewResult button:hover:enabled{color:var(--text-inverse);background:var(--accent-primary)}
+.gallery .interviewBadge{border-radius:30px;font-size:.81rem;padding:6px 10px;min-height:0}
+.gallery .interviewPending svg,.gallery .interviewResult svg{flex-shrink:0}
+@keyframes interviewAnalyze{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-still]) .gallery .interviewPending svg{animation:interviewAnalyze 1s linear infinite}
+}
+@media(max-width:599px){
+  .gallery .gReview .interviewSummary{grid-area:3/1}
+  .gallery .reviewMatches{margin:4px auto 8px}
+  .gallery .interviewResult,.gallery .interviewSummary>.interviewPending{text-align:center;margin:8px 0}
+  .gallery .interviewChoice{padding-inline:10px}
+  .gallery .interviewChoice button{gap:7px;font-size:.9rem}
+}
 @media(max-width:940px){
   .gallery .guestLinks{gap:4px}
   .gallery .guestLinks .guestDownload{width:42px;padding:0}

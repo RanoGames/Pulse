@@ -1,4 +1,4 @@
-"""GigaChat transport. Interview text is private. Direct questions require opt-in."""
+"""GigaChat transport. Direct questions and interview text require separate opt-ins."""
 
 import ast
 import asyncio
@@ -231,6 +231,37 @@ class GigaChat:
         # A personal project has one generation stream, shared with the mentor.
         self.stream = asyncio.Lock()
         self.legacy_until = 0.0
+        self._survey_balance_until = 0.0
+
+    async def survey_available(self):
+        """Only the project's personal, prepaid Freemium allocation is eligible.
+
+        A balance alone does not identify a tariff. Fail closed on PAYG, team
+        scopes, an unknown allocation or a model outside the verified package.
+        No credential or balance is included in the reply or analytics.
+        """
+        if self.mode != "gigachat" or os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS") != "GIGACHAT_API_PERS":
+            return False
+        if time.monotonic() < self._survey_balance_until:
+            return True
+        async with _client() as client:
+            token = await self.authorize(client)
+            response = await client.get("https://api.giga.chat/v1/balance",
+                                        headers={"Authorization": "Bearer " + token})
+            if response.status_code != 200:
+                return False
+            data = response.json()
+        caps = {"GigaChat":250_000_000, "GigaChat-Pro":40_000_000,
+                "GigaChat-Max":25_000_000, "GigaChat-Ultra":50_000_000}
+        rows = data.get("balance") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or len(rows) != len(caps):
+            return False
+        balances = {r["usage"]:r["value"] for r in rows if isinstance(r,dict)}
+        if (balances.keys() != caps.keys() or any(type(v) not in (int,float) or not 0 <= v <= caps[k]
+                                                for k,v in balances.items()) or balances["GigaChat"] < 10000):
+            return False
+        self._survey_balance_until = time.monotonic() + 60
+        return True
 
     @property
     def mode(self) -> str:
