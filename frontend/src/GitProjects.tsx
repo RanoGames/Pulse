@@ -74,17 +74,20 @@ export function GitReport({report:r,choice='off'}:{report:Review,choice?:CloudCh
   return <section className="gitReport" data-testid="git-report">
     <div className="gitLine"><strong><GitBranch size={16}/>{r.source}</strong>
       {r.points!=null&&<span className="gitPoints" data-testid="git-points">{points?'+'+points+' из 5':'Без баллов'}</span>}</div>
+    <div className="gitOverview">
+    <dl><div><dt>По структуре</dt><dd>{r.complexity}</dd></div><div><dt>Готовность</dt><dd>{r.readiness}</dd></div></dl>
     {!r.fork&&r.source!=='Локальная папка'&&<small className="gitReason" data-testid="git-control-status">
       {r.control_verified?'На момент разбора подтверждён доступ на запись. Личный вклад указан со слов студента.':
         r.points==null?'Доступ на запись не подтверждён.':
         'Доступ на запись не подтверждён. Для баллов повтори разбор с проверочным файлом.'}</small>}
     {r.score_reason&&(r.control_verified||r.fork||r.source==='Локальная папка')&&<small className="gitReason">{r.score_reason}</small>}
-    <dl><div><dt>По структуре</dt><dd>{r.complexity}</dd></div><div><dt>Готовность</dt><dd>{r.readiness}</dd></div></dl>
     {r.languages&&!!Object.keys(r.languages).length&&<div className="gitLang">{Object.entries(r.languages).map(([name,n])=>
       <span key={name}>{name} · {n}</span>)}</div>}
     <small>{r.signals.join(' · ')||'Признаков для оценки пока мало.'}</small>
     {r.partial&&<small>Площадка или браузер показали только часть проекта.</small>}
     {r.fork&&<small>Это форк. Вклад в исходный проект нужно показать отдельно. Баллы за копию не начисляются.</small>}
+    </div>
+    <div className="gitAnalysis">
     {r.next&&<small className="gitMode" data-testid="git-engine">{label(r,choice)}</small>}
     {!!r.code_selected&&<small>Разобрано фрагментов — {r.code_samples_used??0} из {r.code_selected} отобранных. ИИ может ошибаться. Сверь выводы с кодом проекта.</small>}
     {r.code_groups?.[0]&&<strong>Разбор 1 · {r.code_groups[0].languages.join(' + ')}</strong>}
@@ -96,6 +99,7 @@ export function GitReport({report:r,choice='off'}:{report:Review,choice?:CloudCh
       <summary>Разбор {index+2} · {group.languages.join(' + ')}</summary>
       <p>{group.assessment}</p><strong>Как проверить</strong><p>{group.next}</p><p>{group.question}</p>
     </details>)}
+    </div>
     <small>Код не запускался. Навыки и личный вклад требуют подтверждения.</small>
     {r.points!=null&&<details><summary>Как считаются баллы</summary>
       <small>{r.score_reason?'Компактный проект даёт 1 балл, модульный — 2, многокомпонентный — 3. Ещё по баллу за README с зависимостями и за тесты с настройкой CI. При неполном обзоре максимум 2. Папки, форки и проекты без кода баллов не дают.':'Сохранённый разбор по прежним правилам.'}</small>
@@ -229,8 +233,9 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
             if(proof)info('Для обновления баллов нужен новый проверочный файл.') }}>Уточнить вклад</button>}
           <button type="button" onClick={reset} disabled={busy}>Другой проект<ChevronRight size={16}/></button>
         </div>
-      </div>:<form className="gitStack" onSubmit={e=>{e.preventDefault();check()}}>
+      </div>:<form className="gitStack gitReviewForm" onSubmit={e=>{e.preventDefault();check()}}>
         <button type="button" className="gitBack" disabled={busy} onClick={reset}><ArrowLeft size={16}/>Источники</button>
+        <div className="gitStack gitRepository">
         <div className="gitMeta"><strong>{chosen.name}</strong>
           {chosen.language&&<small>Основной язык · {chosen.language}</small>}
           {chosen.description&&<p>{chosen.description}</p>}
@@ -249,6 +254,8 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
           </>:<><small>Для разбора кода файл не нужен. Подтверди доступ на запись, если хочешь получить баллы.</small>
             <button type="button" data-testid="git-challenge" disabled={busy} onClick={issueProof}>Получить имя проверочного файла</button></>}
         </section>}
+        </div>
+        <div className="gitStack gitContribution">
         <label>Название для портфолио<input data-testid="git-title" value={form.title} onChange={e=>set({...form,title:e.target.value})} minLength={2} maxLength={100} required/></label>
         <label>Что ты сделал сам?<textarea data-testid="git-contribution" value={form.contribution} onChange={e=>set({...form,contribution:e.target.value})}
           placeholder="Например, спроектировал API и проверил обработку ошибок" required minLength={5} maxLength={320}/></label>
@@ -279,6 +286,7 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
         {!form.ai&&<small>Выбери вариант участия ИИ в разработке, чтобы начать разбор.</small>}
         <button className="gitPrimary" disabled={busy||!form.ai||engine==='checking'} data-testid="git-review">
           {includeCode?'Разобрать код с GigaChat':cloudModel?useModel?'Разобрать с GigaChat':'Разобрать без ИИ':'Разобрать проект'}</button>
+        </div>
       </form>}</>:<>
       <div className="gitTabs">
         <button type="button" aria-pressed={!local} disabled={busy} onClick={()=>{clear();folderMode(false)}}><Link2 size={16}/>По ссылке</button>
@@ -292,7 +300,7 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
         {loaded&&sources.map(s=><div className="gitSource" key={s.host}>
           <button type="button" disabled={busy} onClick={()=>{update(s.url);browse(s.url)}}><GitBranch size={17}/>{s.url.replace('https://','')}</button>
           <button type="button" disabled={busy} aria-label={'Отключить '+s.host} title="Отключить профиль" onClick={()=>disconnect(s.url)}><Unlink size={16}/></button></div>)}
-        <form className="gitStack" onSubmit={e=>{e.preventDefault();if(canBrowse)browse(url,!matching)}}>
+        <form className="gitStack gitConnect" onSubmit={e=>{e.preventDefault();if(canBrowse)browse(url,!matching)}}>
           <label>Ссылка на профиль или проект
             <input autoComplete="off" autoCapitalize="off" inputMode="url" required minLength={8} maxLength={240}
               data-testid="git-url" placeholder="https://github.com/user/project" value={url} disabled={busy} aria-invalid={loaded&&!!linkIssue}
@@ -320,7 +328,7 @@ export function GitProjects({token,onSaved,inline,initialUrl=''}:Props){
   </div>
   if(inline)return body
   return <details className="gitFold" data-testid="git-projects" open={opened} onToggle={e=>toggle(e.currentTarget.open)}>
-    <summary><FolderGit2 size={21}/><span>Разбор Git-проектов<small>Подключить GitHub, GitVerse или GitLab</small></span><ChevronDown size={17}/></summary>
+    <summary><FolderGit2 size={21}/><span>Разбор Git-проектов<small>GitHub, GitVerse, GitLab или папка на устройстве</small></span><ChevronDown size={17}/></summary>
     {opened&&body}
   </details>
 }

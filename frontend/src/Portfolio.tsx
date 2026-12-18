@@ -83,20 +83,23 @@ export function Portfolio({token,openRanking}:{token:string,openRanking?:()=>voi
    })
  }
  const names=state?.skills.filter(x=>x.toLowerCase().includes(tag.toLowerCase())&&!draft?.skills.includes(x))??[]
- return <div className="cbGroup cbProject workList">
-  <div className="cbLine"><h3><FolderOpen/>Портфолио</h3>
+ return <div className="cbProject workList">
+  <div className="cbLine workHeading">
+   <div><h3><FolderOpen/>Портфолио</h3>
+    {!draft&&state&&!state.items.length&&<small>Добавь проект, диплом или стажировку. Ты выбираешь, какие работы показать работодателю.</small>}
+   </div>
    {!draft&&state&&<button type="button" className="cbAction" data-testid="work-add" disabled={busy} onClick={()=>start()}><Plus size={16}/>Добавить</button>}</div>
   {feedback}
   {!state&&!busy&&<button className="cbLink" onClick={refresh}>Повторить</button>}
   {!state&&busy&&<p role="status">Открываю работы…</p>}
   {state&&!draft&&<>
     <GitProjects key={token} token={token} onSaved={s=>{set(s);approve('');warn('');info('')}}/>
-    {state.items.some(i=>i.review)&&<div className="cbLine">
+    {state.items.some(i=>i.review)&&<div className="cbLine workScore">
       <small data-testid="git-total">Баллы за проекты · {projectPoints(state)}</small>
       {openRanking&&<button type="button" className="cbLink" data-testid="portfolio-ranking" onClick={openRanking}>Общий рейтинг</button>}
     </div>}
   </>}
-  {draft&&<form className="cbGroup" onSubmit={e=>{e.preventDefault();save()}}>
+  {draft&&<form className="cbGroup workEditor" onSubmit={e=>{e.preventDefault();save()}}>
     {state?.items.find(i=>i.id===draft.id)?.review&&<p>После ручной правки разбор и баллы этой работы сбросятся.</p>}
     <div className="workFields"><label>Тип<select value={draft.kind} onChange={e=>edit({...draft,kind:e.target.value})}>{kinds.map(k=><option key={k}>{k}</option>)}</select></label>
     <label>Когда завершил<input type="date" min="1950-01-01" max={today()} value={draft.when} required onChange={e=>edit({...draft,when:e.target.value})}/></label></div>
@@ -121,7 +124,6 @@ export function Portfolio({token,openRanking}:{token:string,openRanking?:()=>voi
      <button type="button" className="cbLink" disabled={busy} onClick={()=>{edit(undefined);select(undefined);warn('')}}>Отмена</button></div>
   </form>}
   {!draft&&state&&<>
-   {!state.items.length&&<small>Добавь проект, диплом или стажировку. Можно будет показать выбранные работы работодателю.</small>}
    {state.items.map(e=><article key={e.id} className="cbBlock" data-testid="work-entry">
      <Work item={e}/>
      <small>{e.shared?'Видно работодателю':'Только для тебя'}</small>
